@@ -388,13 +388,31 @@ func offer_first_show(id: String) -> bool:
 func grant_purchase(id: String, now: int) -> bool:
 	if not iap_available(id, now):
 		return false
+	return grant_paid(id)
+
+## Grants a purchase the store has been paid for: no offer window applies
+## (a payment can complete after a limited pack has run out), only "once".
+func grant_paid(id: String) -> bool:
 	var p := iap(id)
+	if p.is_empty() or (p.get("once", false) and data.purchases.has(id)):
+		return false
 	add_coins(int(p.get("coins", 0)))
 	for k in p.get("boosters", {}):
 		add_booster(k, int(p.boosters[k]))
 	if p.get("no_ads", false):
 		data.no_ads = true
 	data.purchases[id] = int(data.purchases.get(id, 0)) + 1
+	return true
+
+## A one-time pack bought on an earlier install: its flag comes back (no
+## more ads, the pack stays hidden) but not its coins and boosters.
+func restore_purchase(id: String) -> bool:
+	var p := iap(id)
+	if p.is_empty() or data.purchases.has(id):
+		return false
+	if p.get("no_ads", false):
+		data.no_ads = true
+	data.purchases[id] = 1
 	return true
 
 # ---------------------------------------------------------------- candy house

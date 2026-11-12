@@ -6,6 +6,7 @@ extends RefCounted
 const Lang = preload("res://scripts/core/lang.gd")
 const USD_PER_YUAN := 0.99 / 6.0
 const Art = preload("res://scripts/game/art.gd")
+const Store = preload("res://scripts/services/purchase_service.gd")
 
 const BROWN := Color("#6B2404")
 const CREAM := Color("#FFF6D5")
@@ -161,6 +162,11 @@ static func currency() -> String:
 ## ($0.99), that tier in yen (¥160) or won (₩1,500); in Chinese yuan, whole
 ## without decimals, else one decimal (¥3, ¥0.1).
 static func price_text(p: Dictionary) -> String:
+	if Store.live:
+		# Google Play's own price in the player's currency; "…" until Play
+		# has answered (the buy button then says it is not available yet).
+		var play := Store.play_price(String(p.id))
+		return play if play != "" else "…"
 	var usd := float(p.get("usd", 0.99))
 	match currency():
 		"cny":
@@ -176,6 +182,11 @@ static func price_text(p: Dictionary) -> String:
 ## Dollars follow the store tiers, where ¥6 sells at $0.99; yen and won
 ## convert those dollars at the tiers' rate, rounded like store prices.
 static func money(yuan: float) -> String:
+	if Store.live:
+		var micros := Store.play_micros(REF_PACK)
+		if micros <= 0:
+			return ""
+		return money_like(Store.play_price(REF_PACK), yuan / REF_YUAN * micros / 1000000.0)
 	var usd := yuan * USD_PER_YUAN
 	match currency():
 		"cny":
@@ -191,6 +202,63 @@ static func _tier(usd: float, col: int, rate: float, step: int) -> int:
 	if PRICE_TIERS.has(key):
 		return int(PRICE_TIERS[key][col])
 	return int(roundf(usd * rate / step)) * step
+
+## On Google Play, what a pack is worth is priced like the smallest coin
+## pack (600 coins, ¥6 in the yuan table) in the player's own currency.
+const REF_PACK := "coins_600"
+const REF_YUAN := 6.0
+
+## How many times its price a pack is worth (worth given in yuan).
+static func value_times(p: Dictionary, worth_yuan: float) -> float:
+	if Store.live:
+		var ref := Store.play_micros(REF_PACK)
+		var own := Store.play_micros(String(p.id))
+		if ref <= 0 or own <= 0:
+			return 0.0
+		return worth_yuan / REF_YUAN * ref / own
+	if Lang.is_zh():
+		return worth_yuan / float(p.price)
+	return worth_yuan * USD_PER_YUAN / float(p.get("usd", 0.99))
+
+## `amount` written the way Play wrote `template` ("US$0.99", "1,99 €",
+## "₩1,500", "¥160"): same symbol, same separators, same decimals.
+static func money_like(template: String, amount: float) -> String:
+	var first := -1
+	var last := -1
+	for i in template.length():
+		if template[i].is_valid_int():
+			if first < 0:
+				first = i
+			last = i
+	if first < 0:
+		return template
+	var num := template.substr(first, last - first + 1)
+	var dec_sep := ""
+	var decimals := 0
+	var group_sep := ""
+	for i in range(num.length() - 1, -1, -1):
+		if not num[i].is_valid_int():
+			var tail := num.length() - 1 - i
+			if tail != 3:
+				dec_sep = num[i]
+				decimals = tail
+			else:
+				group_sep = num[i]
+			break
+	for c in num.substr(0, num.length() - (decimals + 1 if dec_sep != "" else 0)):
+		if not c.is_valid_int():
+			group_sep = c
+			break
+	var whole := int(floor(amount)) if decimals > 0 else int(roundf(amount))
+	var body := _thousands(whole)
+	body = body.replace(",", group_sep)
+	if decimals > 0:
+		var frac := int(roundf((amount - whole) * pow(10, decimals)))
+		if frac >= int(pow(10, decimals)):
+			frac = 0
+			body = _thousands(whole + 1).replace(",", group_sep)
+		body += dec_sep + str(frac).pad_zeros(decimals)
+	return template.substr(0, first) + body + template.substr(last + 1)
 
 static func _thousands(n: int) -> String:
 	var s := str(n)

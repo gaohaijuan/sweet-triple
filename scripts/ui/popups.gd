@@ -180,7 +180,7 @@ func settings() -> void:
 		hit.size = Vector2(777, 97)
 		hit.pressed.connect(func():
 			if title == "恢复购买":
-				app.iap.restore(func(_list): app.toast("没有需要恢复的购买"))
+				app.iap.restore(func(list): app.toast("已恢复购买" if not list.is_empty() else "没有需要恢复的购买"))
 			else:
 				app.toast(msg))
 		row.add_child(hit)
@@ -558,7 +558,7 @@ func offer(id: String) -> void:
 	var worth := int(p.coins) / 100.0
 	for k in p.get("boosters", {}):
 		worth += int(p.boosters[k]) * int(app.economy.booster_price.get(k, 0)) / 100.0
-	var times := worth / float(p.price) if Lang.is_zh() else worth * Kit.USD_PER_YUAN / float(p.get("usd", 0.99))
+	var times := Kit.value_times(p, worth)
 	var times_text := ("%d" % int(times)) if times >= 10 else ("%.1f" % times)
 	# Worth, struck through, then the price: the bargain at a glance.
 	var was := Kit.text_at(root, Lang.t("价值 %s") % Kit.money(worth), Rect2(240, 1175 + drop, 300, 70), 52, Color("#FFE9EF"), Color("#7A1E3A"), 8)
@@ -583,13 +583,20 @@ func offer(id: String) -> void:
 		Kit.text_at(root, Lang.t("超值 %s 倍") % times_text, Rect2(585, 1182 + drop, 225, 60), 44, Color("#FFF7E0"), Color("#3D7415"), 7)
 		_pulse(deal)
 	was.modulate.a = 0.95
+	if Kit.money(worth) == "" or times <= 0.0:
+		# Google Play has not priced the packs yet: no made-up comparison.
+		was.visible = false
+		strike.visible = false
 	var buy := Kit.pill(Lang.t("仅需 %s") % Kit.price_text(p), "pink", Vector2(861, 209))
 	buy.position = Vector2(108, 1300 + drop)
 	root.add_child(buy)
 	buy.pressed.connect(func():
 		app.sound.play("tap")
+		if not app.iap.can_buy(id):
+			app.toast("该商品暂不可购买")
+			return
 		app.iap.buy(id, func(success):
-			if success and app.profile.grant_purchase(id, app.now()):
+			if success and app.profile.grant_paid(id):
 				close(info)
 				app.save()
 				purchase_done(id, p)
@@ -606,7 +613,7 @@ func offer(id: String) -> void:
 
 func purchase(product_id: String) -> void:
 	var p: Dictionary = app.profile.iap(product_id)
-	if p.is_empty() or not app.profile.iap_available(product_id, app.now()):
+	if p.is_empty() or not app.profile.iap_available(product_id, app.now()) or not app.iap.can_buy(product_id):
 		app.toast("该商品暂不可购买")
 		return
 	# Mockup M10 (upper): panel 930 wide; body origin (145, 253).
@@ -620,7 +627,7 @@ func purchase(product_id: String) -> void:
 	_pill_at(box, "确认", "pink", Rect2(Vector2(546, 714) - o, Vector2(373, 163)), func():
 		close(info)
 		app.iap.buy(product_id, func(success):
-			if success and app.profile.grant_purchase(product_id, app.now()):
+			if success and app.profile.grant_paid(product_id):
 				app.save()
 				purchase_done(product_id, p)
 			else:

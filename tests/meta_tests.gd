@@ -4,6 +4,7 @@ extends SceneTree
 const Profile = preload("res://scripts/meta/profile.gd")
 const Lang = preload("res://scripts/core/lang.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const Store = preload("res://scripts/services/purchase_service.gd")
 
 var failures := 0
 var checks := 0
@@ -35,6 +36,7 @@ func _init() -> void:
 	_perfect_chests()
 	_house()
 	_language()
+	_play_store()
 	print("checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -145,6 +147,15 @@ func _purchases() -> void:
 	var c0: int = r.data.coins
 	check(r.grant_purchase("limited", t + 100) and r.data.coins == c0 + 200 and not r.iap_available("limited", t + 200), "limited pack buys once")
 	check(q.grant_purchase("no_ads", t) and q.data.no_ads, "no-ads purchase")
+	# A store payment completing after the limited window still pays out.
+	var late := fresh(t)
+	late.data.unlocked = 5
+	late.start_offers(t)
+	check(not late.iap_available("limited", t + 5 * 86400) and late.grant_paid("limited") and not late.grant_paid("limited"), "paid limited pack granted once even after its window")
+	var re := fresh(t)
+	var rc: int = re.data.coins
+	check(re.restore_purchase("no_ads") and re.data.no_ads and re.data.coins == rc and not re.restore_purchase("no_ads"), "restore brings back no-ads only")
+	check(re.restore_purchase("starter") and re.data.coins == rc and not re.iap_available("starter", t), "restored starter pack hidden, no coins again")
 
 func _persistence() -> void:
 	var t := 1_800_000_000
@@ -251,3 +262,22 @@ func _language() -> void:
 	check(Lang.code == "en", "unknown language falls back to English")
 	for it in economy.iap:
 		check(float(it.get("usd", 0)) > 0, "%s has a dollar price" % it.id)
+
+## Google Play prices: shown as Play wrote them, comparisons in micros.
+func _play_store() -> void:
+	Lang.use("en")
+	check(Kit.money_like("US$0.99", 12.5) == "US$12.50", "Play-style dollars")
+	check(Kit.money_like("1,99 €", 3.0) == "3,00 €", "Play-style euros with a decimal comma")
+	check(Kit.money_like("₩1,500", 12345.0) == "₩12,345", "Play-style won with grouping")
+	check(Kit.money_like("¥160", 450.4) == "¥450", "Play-style yen without decimals")
+	Store.live = true
+	Store.offers = {
+		"coins_600": {"formatted_price": "¥160", "price_amount_micros": 160000000, "price_currency_code": "JPY"},
+		"limited": {"formatted_price": "¥160", "price_amount_micros": 160000000, "price_currency_code": "JPY"},
+	}
+	var lim := {"id": "limited", "price": 0.1, "usd": 0.99}
+	check(Kit.price_text(lim) == "¥160", "live price is Play's own string")
+	check(Kit.price_text({"id": "coins_3300"}) == "…", "unpriced product waits for Play")
+	check(Kit.money(12.0) == "¥320" and is_equal_approx(Kit.value_times(lim, 12.0), 2.0), "worth priced like the smallest coin pack")
+	Store.live = false
+	Store.offers = {}

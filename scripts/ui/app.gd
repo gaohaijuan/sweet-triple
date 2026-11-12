@@ -76,6 +76,11 @@ func _ready() -> void:
 	add_child(ads)
 	iap = PurchaseService.new()
 	add_child(iap)
+	iap.on_unclaimed = _unclaimed_purchase
+	iap.prices_changed.connect(func():
+		if page_name in ["shop", "home"] and popup_layer.get_child_count() == 0:
+			goto(page_name))
+	iap.setup(economy)
 	popups = Popups.new(self)
 	popup_layer = Control.new()
 	popup_layer.size = size
@@ -127,6 +132,18 @@ func apply_settings() -> void:
 	sound.start_music()
 
 ## Persist and tell every widget the wallet may have changed.
+## A Google Play purchase that finished outside a buy popup (a pending
+## payment completed later, or one found unhandled at start-up), or a
+## one-time pack restored from an earlier install.
+func _unclaimed_purchase(id: String, restore_only: bool) -> void:
+	var ok: bool = profile.restore_purchase(id) if restore_only else profile.grant_paid(id)
+	if not ok:
+		return
+	save()
+	if restore_only:
+		return
+	popups.purchase_done(id, profile.iap(id))
+
 func save() -> void:
 	# Level-gated offers (the ¥0.1 limited pack) start their clock on reaching their level.
 	profile.start_offers(now())

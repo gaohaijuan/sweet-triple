@@ -16,7 +16,7 @@
 - 带价格的美术(限时礼包贴纸、主页礼包图标)要换成**无价格底图 + 程序文字**,文字按“框上文字要融为一体”的规矩做。日/韩价格图因此不再使用。
 
 ## 3. 内购接入(Godot)
-- 插件:Godot 官方 GodotGooglePlayBilling(godot-sdk-integrations,v3.x,基于结算库 8.x,支持 Godot 4.2+)。需要开启 Gradle 构建(`gradle_build/use_gradle_build=true`)。
+- 插件:Godot 官方 GodotGooglePlayBilling 3.3.0(结算库 9.1.0),已放进 addons/ 并在 project.godot 启用。需要开启 Gradle 构建(`gradle_build/use_gradle_build=true`)。
 - 接口:`BillingClient.start_connection()` → `query_product_details(ids, ProductType.INAPP)` → `purchase(id)` → 信号 `on_purchase_updated` → 消耗型 `consume_purchase(token)`、非消耗型 `acknowledge_purchase(token)`;启动时 `query_purchases(INAPP)` 补发未处理订单。
 - **3 天内必须 consume 或 acknowledge**,否则 Google 自动退款并收回。
 - `PENDING` 状态(待付款)不能发货,等变成 `PURCHASED`。
@@ -41,3 +41,7 @@
 2. Codex(Windows):装两个插件、Android 构建模板、JDK 17、Android SDK(build-tools、platform 36);导出 AAB/APK(测试广告 ID、调试签名);出无价格礼包底图(image_gen)。
 3. 用户:Google Play 开发者账号、建应用、定包名、上传密钥;Play 后台按上表建 9 个商品(默认美元价按现有档位);许可测试人员;AdMob 账号、应用、广告位;隐私政策网址。
 4. 联测:内部测试轨道 + 真机,逐项测购买/恢复/广告/同意弹窗。
+
+## 6. 进度
+- 2026-11-12 包名 com.candyhouse.game(用户已注册);应用名英文/日/韩 “Candy House”,中文 “甜蜜糖果屋”(config/name_localized);开启 Gradle 构建,target SDK 36。
+- 内购代码完成(purchase_service.gd):有插件时走 Play——价格取 Play 的本地化字符串,未取到显示“…”且不能买;礼包“价值/超值 N 倍”按 coins_600 的本地价折算;购买后金币包 consume、一次性包 acknowledge;启动时补发未处理订单;等待付款的订单到账后自动发放;恢复购买只恢复去广告/礼包已买标记,不重复发金币;data/store.json 的 public_key 填上 Play 后台的应用公钥后开启签名校验。电脑上仍是模拟购买。
