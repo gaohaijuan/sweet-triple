@@ -242,5 +242,7 @@
  "带锁的方块暂时不能拿\n消除带钥匙的甜点就能开锁": "Locked tiles can't be taken\nMatch the key to unlock",
  "生日蜡烛": "Candles",
  "蜡烛上的数字是剩余步数\n烧完之前一定要把它拿走": "The number is moves left.\nTake the candle in time!",
- "免费": "Free"
+ "免费": "Free",
+ "隐私选项": "Privacy Options",
+ "已恢复购买": "Purchases restored"
 }

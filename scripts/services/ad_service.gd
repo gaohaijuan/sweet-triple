@@ -1,7 +1,8 @@
 extends Node
-## Ads behind one interface. This is the mock used until a real ad SDK is
-## wired in: it shows a short "ad playing" overlay, then reports the result.
-## A real implementation keeps the same two calls and the same callbacks.
+## Ads behind one interface. On Android with the AdMob plugin the ads are
+## real (admob_backend.gd: consent form, then rewarded and interstitial ads);
+## elsewhere a mock shows a short "ad playing" overlay, then reports the
+## result. Both keep the same two calls and the same callbacks.
 
 signal ad_finished(placement: String, rewarded: bool)
 
@@ -13,6 +14,23 @@ var busy := false
 ## Returns true when the player bought "remove ads": rewarded ads then grant
 ## at once and interstitials are skipped.
 var ad_free := Callable()
+var backend: Node              # AdMob, when the native plugin is there
+
+## Starts real ads where the AdMob plugin is built in (Android).
+func setup() -> void:
+	if OS.get_name() != "Android" or not Engine.has_singleton("PoingGodotAdMob"):
+		return
+	backend = load("res://scripts/services/admob_backend.gd").new()
+	add_child(backend)
+	backend.start()
+
+## Whether settings should show "Privacy options" (consent may be changed).
+func privacy_options_required() -> bool:
+	return backend != null and backend.privacy_options_required()
+
+func show_privacy_options() -> void:
+	if backend:
+		backend.show_privacy_options()
 
 func _skip() -> bool:
 	return ad_free.is_valid() and bool(ad_free.call())
@@ -30,6 +48,9 @@ func show_rewarded(placement: String, done: Callable) -> void:
 		_toast("广告加载失败,请稍后再试")
 		done.call(false)
 		return
+	if backend:
+		_real(placement, done)
+		return
 	_play(placement, done, true)
 
 ## Interstitial between levels; `done` always runs afterwards.
@@ -37,7 +58,34 @@ func show_interstitial(done: Callable) -> void:
 	if busy or _skip():
 		done.call()
 		return
+	if backend:
+		busy = true
+		_mute(true)
+		backend.show_interstitial(func():
+			_mute(false)
+			busy = false
+			ad_finished.emit("interstitial", false)
+			done.call())
+		return
 	_play("interstitial", func(_ok): done.call(), false)
+
+func _real(placement: String, done: Callable) -> void:
+	if not backend.has_rewarded():
+		backend.show_rewarded(func(_e): pass)    # starts loading one
+		_toast("广告加载失败,请稍后再试")
+		done.call(false)
+		return
+	busy = true
+	_mute(true)
+	backend.show_rewarded(func(earned: bool):
+		_mute(false)
+		busy = false
+		ad_finished.emit(placement, earned)
+		done.call(earned))
+
+## Game sound off while an ad plays its own.
+func _mute(on: bool) -> void:
+	AudioServer.set_bus_mute(0, on)
 
 func _play(placement: String, done: Callable, rewarded: bool) -> void:
 	busy = true

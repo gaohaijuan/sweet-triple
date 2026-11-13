@@ -74,6 +74,7 @@ func _ready() -> void:
 	apply_settings()
 	ads = AdService.new()
 	add_child(ads)
+	ads.setup()
 	iap = PurchaseService.new()
 	add_child(iap)
 	iap.on_unclaimed = _unclaimed_purchase

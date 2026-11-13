@@ -170,6 +170,9 @@ func settings() -> void:
 	body.add_child(lang_row)
 	body.add_child(_fixed_row(14))
 	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"], ["恢复购买", ""]]
+	if app.ads.privacy_options_required():
+		# Where the consent law applies, players can change their ad choice.
+		links.insert(2, ["隐私选项", ""])
 	for i in links.size():
 		var title: String = links[i][0]
 		var msg: String = links[i][1]
@@ -179,7 +182,9 @@ func settings() -> void:
 		hit.focus_mode = Control.FOCUS_NONE
 		hit.size = Vector2(777, 97)
 		hit.pressed.connect(func():
-			if title == "恢复购买":
+			if title == "隐私选项":
+				app.ads.show_privacy_options()
+			elif title == "恢复购买":
 				app.iap.restore(func(list): app.toast("已恢复购买" if not list.is_empty() else "没有需要恢复的购买"))
 			else:
 				app.toast(msg))
