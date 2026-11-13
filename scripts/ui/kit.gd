@@ -137,8 +137,8 @@ static func text_at(parent: Control, text: String, rect: Rect2, size: int, color
 ## -> [art size, blank in the art's own pixels, tilt]. The blank is the flat
 ## red middle of the burst, measured on the art.
 const PRICE_BLANKS := {
-	"icon_pack_limited_blank": [Vector2(560, 478), Rect2(170, 92, 250, 92), -0.05],
-	"sticker_price_blank": [Vector2(600, 492), Rect2(95, 175, 400, 150), -0.05],
+	"icon_pack_limited_blank": [Vector2(560, 478), Rect2(172, 88, 256, 96), -0.05],
+	"sticker_price_blank": [Vector2(600, 492), Rect2(105, 166, 390, 140), -0.05],
 }
 
 ## The pack's price written into a price-less burst the way the old art
