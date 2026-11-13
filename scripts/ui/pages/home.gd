@@ -69,10 +69,17 @@ func setup(owner_app, _args: Dictionary) -> void:
 	if shown != "":
 		var pk: Dictionary = app.profile.iap(shown)
 		var art := "icon_pack_" + shown
-		var own_art := Kit.words(art) != null
+		# Play sets the price, so the limited pack's burst comes blank and
+		# the price is written in; the older art had one painted on.
+		var blank := shown == "limited" and Kit.tex("icon_pack_limited_blank") != null
+		if blank:
+			art = "icon_pack_limited_blank"
+		var own_art := blank or Kit.words(art) != null
 		if not own_art:
 			art = "starter_gift" if shown == "starter" else "chest_small"
 		var gift := Kit.art_button(mid, art, Rect2(27, 760, 256, 236), "礼包", Color("#F5B82E"))
+		if blank:
+			Kit.price_on(gift.get_child(0), art, Kit.price_text(pk))
 		gift.pressed.connect(func(): app.popups.offer(shown))
 		gift.pivot_offset = gift.size / 2
 		var bob := gift.create_tween().set_loops()

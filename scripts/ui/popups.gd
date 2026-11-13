@@ -532,7 +532,11 @@ func offer(id: String) -> void:
 		else:
 			Kit.art(root, "ribbon_limited", Rect2(770, 400, 230, 135), "", Color("#E53935"))
 			Kit.text_at(root, offer_time_left(id), Rect2(800, 425, 175, 60), 40, Kit.CREAM, Color("#B33319"), 7).rotation = 0.17
-		if Kit.words("sticker_price_limited"):
+		if Kit.tex("sticker_price_blank"):
+			var burst := Kit.art(root, "sticker_price_blank", Rect2(40, 470, 270, 222))
+			Kit.price_on(burst, "sticker_price_blank", Kit.price_text(p))
+			_pulse(burst)
+		elif Kit.words("sticker_price_limited"):
 			_pulse(Kit.art(root, "sticker_price_limited", Rect2(40, 470, 270, 222)))
 	var items: Array = [["coin_pile_small", "%d" % int(p.coins)]]
 	var icons := {"undo": "icon_undo", "move_out": "icon_move_out", "shuffle": "icon_shuffle", "magnet": "icon_magnet", "extra_slot": "icon_extra_slot"}

@@ -133,6 +133,31 @@ static func text_at(parent: Control, text: String, rect: Rect2, size: int, color
 	parent.add_child(l)
 	return l
 
+## Price-less burst art (Google Play sets the price, so none is painted in)
+## -> [art size, blank in the art's own pixels, tilt]. The blank is the flat
+## red middle of the burst, measured on the art.
+const PRICE_BLANKS := {
+	"icon_pack_limited_blank": [Vector2(560, 478), Rect2(170, 92, 250, 92), -0.05],
+	"sticker_price_blank": [Vector2(600, 492), Rect2(95, 175, 400, 150), -0.05],
+}
+
+## The pack's price written into a price-less burst the way the old art
+## painted it (yellow candy letters, dark red rim). `art` shows the picture
+## keep-aspect centred; the words are its child, so they move with it.
+static func price_on(art: Control, art_name: String, price: String) -> Label:
+	var spec: Array = PRICE_BLANKS[art_name]
+	var k: float = minf(art.size.x / spec[0].x, art.size.y / spec[0].y)
+	var at: Vector2 = (art.size - spec[0] * k) / 2 + spec[1].position * k
+	var r := Rect2(at, spec[1].size * k)
+	var l := text_at(art, price, r, int(r.size.y * 1.05), Color("#FFE45C"), Color("#8E1E12"), maxi(4, int(r.size.y * 0.2)))
+	l.add_theme_color_override("font_shadow_color", Color("#6E0F0A"))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", maxi(2, int(r.size.y * 0.07)))
+	l.add_theme_constant_override("shadow_outline_size", maxi(4, int(r.size.y * 0.2)))
+	l.pivot_offset = r.size / 2
+	l.rotation = spec[2]
+	return l
+
 ## One row of like labels (tabs, booster names) all take the smallest size
 ## any of them had to shrink to, so they share one size and baseline.
 static func same_size(ls: Array) -> void:
