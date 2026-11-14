@@ -8,6 +8,16 @@ uniform vec4 glow_color : source_color = vec4(1.0, 0.78, 0.18, 1.0);
 uniform vec4 edge_color : source_color = vec4(1.0, 1.0, 0.92, 1.0);
 uniform float width = 10.0;   // gold band width in texture pixels
 
+// A piece can lean along a wall or lie along the floor: its corners are
+// mapped through bend_x / bend_y / bend_o (identity by default).
+uniform vec2 bend_x = vec2(1.0, 0.0);
+uniform vec2 bend_y = vec2(0.0, 1.0);
+uniform vec2 bend_o = vec2(0.0, 0.0);
+
+void vertex() {
+	VERTEX = bend_x * VERTEX.x + bend_y * VERTEX.y + bend_o;
+}
+
 float reach(sampler2D tex, vec2 uv, vec2 px, float w) {
 	float m = 0.0;
 	for (int i = 0; i < 16; i++) {

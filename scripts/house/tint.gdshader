@@ -22,6 +22,16 @@ vec3 hsv2rgb(vec3 c) {
 	return c.z * clamp(p - 1.0, 0.0, 1.0);
 }
 
+// A piece can lean along a wall or lie along the floor: its corners are
+// mapped through bend_x / bend_y / bend_o (identity by default).
+uniform vec2 bend_x = vec2(1.0, 0.0);
+uniform vec2 bend_y = vec2(0.0, 1.0);
+uniform vec2 bend_o = vec2(0.0, 0.0);
+
+void vertex() {
+	VERTEX = bend_x * VERTEX.x + bend_y * VERTEX.y + bend_o;
+}
+
 void fragment() {
 	vec4 c = texture(TEXTURE, UV) * COLOR;
 	if (enabled) {

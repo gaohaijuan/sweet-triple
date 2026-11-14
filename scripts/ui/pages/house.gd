@@ -185,6 +185,8 @@ func _draw_slot(slot_id: String) -> void:
 			# Wall pieces hang behind the furniture; furniture sorts by depth.
 			var on_wall := slot_id == "wall_deco"
 			var n := _item_sprite(slot_id, layer.curtain if on_wall else layer.items, item.id, item, color, Vector2(cfg.pos[0], cfg.pos[1]), float(item.get("width", cfg.width)), on_wall)
+			if cfg.has("bend"):
+				_bend(n, cfg.bend, Vector2(cfg.pos[0], cfg.pos[1]))
 			# Furniture is drawn back to front; the rug always lies under it.
 			n.set_meta("depth", -1.0 if slot_id == "rug" else float(cfg.pos[1]))
 			hit[slot_id].append(Rect2(n.position + n.size * 0.12, n.size * 0.76))
@@ -231,6 +233,9 @@ func _draw_gifts(fresh := false) -> void:
 			r.set_meta("slot", sup.slot)
 		r.position = at - Vector2(g.anchor[0], g.anchor[1]) * (w / t.get_width())
 		r.set_meta("depth", depth)
+		if g.has("bend"):
+			r.material = _tint(TINT, {}, -1)
+			_bend(r, g.bend, at)
 		(layer.curtain if g.layer == "before_furniture" else layer.items).add_child(r)
 		gift_nodes.append(r)
 		if fresh and have == int(g.tier):
@@ -264,6 +269,18 @@ func _item_sprite(slot_id: String, parent: Control, art: String, item: Dictionar
 	parent.add_child(n)
 	drawn[slot_id].append(n)
 	return n
+
+## Leans a piece along a wall or lays it along the floor: `axes` are where
+## the picture's right and down directions go, pivoting on the floor point
+## `at`. Drawn by the piece's material; tapping maps back through it.
+func _bend(n: Control, axes: Array, at: Vector2) -> void:
+	var x := Vector2(axes[0][0], axes[0][1])
+	var y := Vector2(axes[1][0], axes[1][1])
+	var p := at - n.position
+	var xf := Transform2D(x, y, p - x * p.x - y * p.y)
+	n.set_meta("bend", xf)
+	for k in [["bend_x", xf.x], ["bend_y", xf.y], ["bend_o", xf.origin]]:
+		(n.material as ShaderMaterial).set_shader_parameter(k[0], k[1])
 
 ## A wallpaper or floor pattern laid on one surface of the room, multiplied
 ## with the plain surface so the room's own light and shadow stay.
@@ -403,7 +420,10 @@ func _opaque_at(n: Node, at: Vector2) -> bool:
 	if not (n is TextureRect) or n.texture == null or n.is_queued_for_deletion():
 		return n is Control and Rect2(n.position, n.size).has_point(at)
 	var r: TextureRect = n
-	var local := (at - r.position) / r.size
+	var p := at - r.position
+	if r.has_meta("bend"):
+		p = (r.get_meta("bend") as Transform2D).affine_inverse() * p
+	var local := p / r.size
 	if local.x < 0 or local.y < 0 or local.x >= 1 or local.y >= 1:
 		return false
 	var img: Image = alpha_cache.get(r.texture)
@@ -470,6 +490,10 @@ func _highlight(id: String) -> void:
 			var m := ShaderMaterial.new()
 			m.shader = OUTLINE
 			m.set_shader_parameter("width", 11.0 * r.texture.get_width() / r.size.x)
+			if r.has_meta("bend"):
+				var xf: Transform2D = r.get_meta("bend")
+				for k in [["bend_x", xf.x], ["bend_y", xf.y], ["bend_o", xf.origin]]:
+					m.set_shader_parameter(k[0], k[1])
 			ring.material = m
 			r.add_child(ring)
 			glow.append(ring)
