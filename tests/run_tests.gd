@@ -41,6 +41,10 @@ func _init() -> void:
 	_test_full_tray_rescue(by_id[3])
 	_test_authored(levels)
 	_test_start_boosters(levels)
+	_test_twins()
+	_test_cloches()
+	_test_jam()
+	_test_gifts()
 	print("checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -428,3 +432,82 @@ func _test_seed_variety(level: Dictionary) -> void:
 		if a[i].type == b[i].type:
 			same += 1
 	check(same < a.size(), "different seeds give different deals")
+
+## A hand-made one-layer board: `specs` are [type, extra keys] left to right.
+func _row(specs: Array, extra := {}) -> GameState:
+	var tiles: Array = []
+	for i in specs.size():
+		var t := {"id": i, "layer": 0, "x": i * 2, "y": 0, "type": specs[i][0]}
+		t.merge(specs[i][1] if specs[i].size() > 1 else {})
+		tiles.append(t)
+	var def := {"id": 900, "seed": 1, "types": 4, "max_open": 1, "board": {"tiles": tiles, "order": range(tiles.size())}}
+	def.merge(extra)
+	return GameState.new(def)
+
+func _test_twins() -> void:
+	var s := _row([[0, {"twin": 1}], [1, {"twin": 0}], [0], [0], [1], [1]])
+	check(s.twin_of(0) == 1 and s.can_pick(1), "a twin can be tapped from either side")
+	var r := s.pick(1)
+	check(r.ok and s.tray.size() == 2 and s.tiles[0].place == "tray" and r.twin.id == 0, "tapping a twin takes both")
+	check(s.undo().ok and s.tiles[0].place == "board" and s.tiles[1].place == "board" and s.tray.is_empty(), "undo returns both twins")
+	# Covered partner: neither can be taken.
+	var c := _row([[0, {"twin": 1}], [1, {"twin": 0}], [2]])
+	c.tiles[2].layer = 1
+	c.tiles[2].x = 2
+	c.cover = BoardRules.coverers(c.tiles.values())
+	check(not c.can_pick(0), "a twin waits for its partner to be free")
+	# Room for both: one usable slot is not enough...
+	var j := _row([[0, {"twin": 1}], [1, {"twin": 0}], [0], [0], [1], [1]])
+	j.jam = j.tray_size - 1
+	check(not j.can_pick(0), "a twin needs room for both")
+	# ...unless the first one finishes a triple and makes room.
+	j.jam = 0
+	j.pick(2)
+	j.pick(3)
+	j.jam = j.tray_size - 3
+	check(j.can_pick(0), "a twin may go when the first one completes a triple")
+	r = j.pick(0)
+	check(r.ok and r.matched.size() == 3 and j.tray.size() == 1, "the first twin's triple clears before the second lands")
+	# The twin is free again once its partner left by other means.
+	var m := _row([[0, {"twin": 1}], [1, {"twin": 0}], [1], [1]])
+	m.tiles[1].place = "gone"
+	check(m.twin_of(0) == -1 and m.can_pick(0), "a twin whose partner is gone is a plain tile")
+
+func _test_cloches() -> void:
+	var s := _row([[2, {"cloche": 0}], [0], [0], [0], [2], [2]])
+	check(s.is_domed(0) and not s.can_pick(0), "a domed tile cannot be taken")
+	s.pick(1)
+	s.pick(2)
+	var r := s.pick(3)
+	check(r.lifted == [0] and not s.is_domed(0) and s.can_pick(0), "a triple of the dome's dessert lifts it")
+	var o := _row([[2, {"cloche": 1}], [0], [0], [0]])
+	o.pick(1); o.pick(2)
+	check(o.pick(3).lifted.is_empty() and o.is_domed(0), "other desserts leave the dome on")
+
+func _test_jam() -> void:
+	var s := _row([[0], [0], [0], [1], [2], [3], [1], [2], [3]], {"jam": 2})
+	check(s.capacity() == s.tray_size - 2, "jammed slots are not usable")
+	s.pick(0); s.pick(1)
+	var r := s.pick(2)
+	check(r.wiped == 1 and s.jam == 1 and s.capacity() == s.tray_size - 1, "each triple wipes one jammed slot")
+	var f := _row([[0], [1], [2], [3], [0], [1], [2], [3]], {"jam": 3})
+	for i in 4:
+		f.pick(i)
+	check(f.is_lost() and f.lose_reason() == "tray", "a tray full up to the jam loses")
+
+func _test_gifts() -> void:
+	# Spot x=2 holds a gift of three type-3 tiles between two neighbours.
+	var tiles: Array = [{"id": 0, "layer": 0, "x": 0, "y": 0, "type": 0}, {"id": 4, "layer": 0, "x": 4, "y": 0, "type": 0},
+		{"id": 5, "layer": 0, "x": 6, "y": 0, "type": 0}]
+	for d in 3:
+		tiles.append({"id": 1 + d, "layer": 0, "x": 2, "y": 0, "type": 3, "gift": 0, "gd": d})
+	var s := GameState.new({"id": 901, "seed": 1, "types": 4, "max_open": 1, "board": {"tiles": tiles, "order": [0, 4, 5, 3, 2, 1]}})
+	check(s.gift_closed(3) and not s.type_known(3) and not s.can_pick(3), "a boxed-in gift is shut and its dessert unseen")
+	s.pick(0)
+	check(s.gift_closed(3), "one neighbour gone is not enough")
+	var r := s.pick(4)
+	check(not s.gift_closed(3) and s.type_known(3) and s.can_pick(3), "the gift opens once its neighbours are gone")
+	check(not s.can_pick(2), "the gift's desserts come off one by one from the top")
+	s.pick(5)
+	s.pick(3); s.pick(2)
+	check(s.pick(1).matched.size() == 3 and s.is_won(), "a gift is a whole triple")

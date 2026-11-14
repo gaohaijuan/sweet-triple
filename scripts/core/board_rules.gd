@@ -6,30 +6,43 @@ static func overlaps(a: Dictionary, b: Dictionary) -> bool:
 
 ## Board tiles are covered by overlapping tiles on higher layers; box tiles are
 ## covered by any deeper-placed tile in the same box. The two never touch.
+## A gift is three tiles in one board spot: the upper ones cover the lower,
+## and the box stays shut until its neighbours are gone (see `coverers`).
 static func covered(tile: Dictionary, others: Array) -> bool:
-	if tile.has("stack"):
-		for o in others:
-			if o.has("stack") and int(o.stack) == int(tile.stack) and int(o.depth) > int(tile.depth):
-				return true
-		return false
 	for o in others:
-		if not o.has("stack") and int(o.layer) > int(tile.layer) and overlaps(tile, o):
+		if _covers(o, tile):
 			return true
 	return false
 
+static func _covers(o: Dictionary, t: Dictionary) -> bool:
+	if o.id == t.id:
+		return false
+	if t.has("stack"):
+		return o.has("stack") and int(o.stack) == int(t.stack) and int(o.depth) > int(t.depth)
+	if o.has("stack"):
+		return false
+	if t.has("gift") and o.has("gift") and int(o.gift) == int(t.gift):
+		return int(o.gd) > int(t.gd)
+	return int(o.layer) > int(t.layer) and overlaps(t, o)
+
+## Same-layer tiles right beside a gift (left, right, above, below): the
+## gift opens once these and everything on top of it are gone.
+static func beside(t: Dictionary, o: Dictionary) -> bool:
+	if o.has("stack") or o.has("gift") or int(o.layer) != int(t.layer):
+		return false
+	var dx := absi(int(o.x) - int(t.x))
+	var dy := absi(int(o.y) - int(t.y))
+	return (dx == 2 and dy == 0) or (dx == 0 and dy == 2)
+
 ## For every tile, the ids of tiles that could ever cover it. Geometry never
 ## changes during a level, so this is computed once and checked cheaply later.
+## A gift's neighbours count as covering it: taking them is what opens it.
 static func coverers(tiles: Array) -> Dictionary:
 	var out := {}
 	for t in tiles:
 		var list: Array = []
 		for o in tiles:
-			if o.id == t.id:
-				continue
-			if t.has("stack"):
-				if o.has("stack") and int(o.stack) == int(t.stack) and int(o.depth) > int(t.depth):
-					list.append(o.id)
-			elif not o.has("stack") and int(o.layer) > int(t.layer) and overlaps(t, o):
+			if _covers(o, t) or (t.has("gift") and beside(t, o)):
 				list.append(o.id)
 		out[t.id] = list
 	return out

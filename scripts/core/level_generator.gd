@@ -35,18 +35,31 @@ static func author_candidate(level: Dictionary, rng: RandomNumberGenerator) -> D
 	var tiles := positions(level)
 	if tiles.size() % 3 != 0:
 		return {}
+	_peek = BoardRules.peeking(tiles)
+	if not _place_gifts(tiles, int(level.get("gifts", 0)), rng):
+		return {}
+	_peek = BoardRules.peeking(tiles)
+	if not _place_twins(tiles, int(level.get("twins", 0)), rng):
+		return {}
 	_place_mechanics(tiles, {"mystery": level.get("mystery", 0)}, rng)
+	# Each gift holds one whole triple; the other desserts go anywhere.
+	var groups := _group_types(tiles.size() / 3, int(level.types), rng)
+	var gift_count := int(level.get("gifts", 0))
 	var types: Array = []
-	for g in _group_types(tiles.size() / 3, int(level.types), rng):
+	for g in groups.slice(gift_count):
 		types.append_array([g, g, g])
 	_shuffle(types, rng)
-	for i in tiles.size():
-		tiles[i]["type"] = types[i]
+	var k := 0
+	for t in tiles:
+		if t.has("gift"):
+			t["type"] = groups[int(t.gift)]
+		else:
+			t["type"] = types[k]
+			k += 1
 	var cover := BoardRules.coverers(tiles)
-	_peek = BoardRules.peeking(tiles)
 	var order: Array = []
 	for beam in [150, 600]:
-		order = Solver.solve(tiles, cover, beam)
+		order = Solver.solve(tiles, cover, beam, [], int(level.get("jam", 0)))
 		if order.size() == tiles.size():
 			break
 	if order.size() != tiles.size():
@@ -55,9 +68,115 @@ static func author_candidate(level: Dictionary, rng: RandomNumberGenerator) -> D
 		return {}
 	if not _place_locks(tiles, order, int(level.get("locks", 0)), rng):
 		return {}
+	if not _place_cloches(tiles, order, int(level.get("cloches", 0)), rng, cover):
+		return {}
 	if not _place_candles(tiles, order, level.get("candles", []), rng, int(level.get("candle_min", 5))):
 		return {}
 	return {"tiles": tiles, "order": order}
+
+## Gifts: a visible board tile with at least two same-layer neighbours (so
+## the player sees it boxed in) becomes a box of three tiles in that spot;
+## as many plain top-layer tiles are dropped to keep a multiple of three.
+## Ids are renumbered afterwards.
+static func _place_gifts(tiles: Array, count: int, rng: RandomNumberGenerator) -> bool:
+	if count <= 0:
+		return true
+	var top := _top_layer(tiles)
+	for g in count:
+		var spots: Array = []
+		for t in tiles:
+			if t.has("stack") or t.has("gift") or not _peek.has(t.id) or int(t.layer) == 0:
+				continue
+			var around := 0
+			var near_gift := false
+			for o in tiles:
+				if BoardRules.beside(t, o):
+					around += 1
+				if o.has("gift") and (BoardRules.beside(o, t) or BoardRules.overlaps(o, t)):
+					near_gift = true
+			if around >= 2 and not near_gift:
+				spots.append(t)
+		if spots.is_empty():
+			return false
+		var spot: Dictionary = spots[rng.randi_range(0, spots.size() - 1)]
+		spot["gift"] = g
+		spot["gd"] = 0
+		for d in [1, 2]:
+			tiles.append({"id": -1, "layer": spot.layer, "x": spot.x, "y": spot.y, "gift": g, "gd": d})
+	# Two extra tiles per gift: drop two top-layer tiles away from the gifts.
+	for i in count * 2:
+		var spare: Array = []
+		for t in tiles:
+			if t.has("stack") or t.has("gift") or int(t.layer) != top:
+				continue
+			if not tiles.any(func(o): return o.has("gift") and (BoardRules.beside(o, t) or BoardRules.overlaps(o, t))):
+				spare.append(t)
+		if spare.is_empty():
+			return false
+		tiles.erase(spare[rng.randi_range(0, spare.size() - 1)])
+	for i in tiles.size():
+		tiles[i].id = i
+	return true
+
+## Ribbon twins: two visible plain tiles side by side on the same layer.
+static func _place_twins(tiles: Array, count: int, rng: RandomNumberGenerator) -> bool:
+	for n in count:
+		var pairs: Array = []
+		for a in tiles:
+			if not _twin_ok(a):
+				continue
+			for b in tiles:
+				if int(b.id) > int(a.id) and _twin_ok(b) and BoardRules.beside(a, b):
+					pairs.append([a, b])
+		if pairs.is_empty():
+			return false
+		var p: Array = pairs[rng.randi_range(0, pairs.size() - 1)]
+		p[0]["twin"] = p[1].id
+		p[1]["twin"] = p[0].id
+	return true
+
+static func _twin_ok(t: Dictionary) -> bool:
+	return not t.has("stack") and not t.has("gift") and not t.has("twin") and _peek.has(t.id)
+
+## Glass domes: a visible tile the winning order takes only after a triple
+## of the dessert shown on the dome is complete, so following the order the
+## dome has always lifted. The dessert is the one finished last before then,
+## and tiles lying over others are preferred, so the dome holds play up.
+static func _place_cloches(tiles: Array, order: Array, count: int, rng: RandomNumberGenerator, cover: Dictionary) -> bool:
+	if count <= 0:
+		return true
+	var top := _top_layer(tiles)
+	var holds := {}
+	for id in cover:
+		for c in cover[id]:
+			holds[c] = int(holds.get(c, 0)) + 1
+	# last_kind[p]: the dessert whose first triple was completed last before p.
+	var seen := {}
+	var last_kind: Array = []
+	var latest := -1
+	for p in order.size():
+		last_kind.append(latest)
+		var ty := int(tiles[order[p]].type)
+		var c := int(seen.get(ty, 0)) + 1
+		if c == 3 and not seen.has(-ty - 1):
+			latest = ty
+			seen[-ty - 1] = true
+		seen[ty] = c
+	var used := {}
+	for n in count:
+		var picks: Array = []
+		for p in range(order.size() / 5, order.size() * 4 / 5):
+			var t: Dictionary = tiles[order[p]]
+			if _plain(t) and not t.has("twin") and _visible(t, top) and int(last_kind[p]) >= 0 and not used.has(last_kind[p]):
+				picks.append(p)
+		if picks.is_empty():
+			return false
+		picks.sort_custom(func(a, b): return int(holds.get(order[a], 0)) > int(holds.get(order[b], 0)))
+		var best := picks.slice(0, maxi(1, mini(4, picks.size())))
+		var p: int = best[rng.randi_range(0, best.size() - 1)]
+		tiles[order[p]]["cloche"] = int(last_kind[p])
+		used[last_kind[p]] = true
+	return true
 
 ## Ice of strength v goes on a visible tile that the winning order takes only
 ## after at least v triples have been cleared, so it has thawed by then. Ice
@@ -145,7 +264,7 @@ static func _place_mechanics(tiles: Array, level: Dictionary, rng: RandomNumberG
 	# player can reach them early, the rest deeper. Never on the bottom layer:
 	# by the time the player digs down there the level is as good as won
 	# (producer, 2026-11-10).
-	var pool := board.filter(func(t): return int(t.layer) > 0)
+	var pool := board.filter(func(t): return int(t.layer) > 0 and not t.has("gift") and not t.has("twin"))
 	_shuffle(pool, rng)
 	var want := int(level.get("mystery", 0))
 	var near: Array = pool.filter(func(t): return int(t.layer) >= top - 1)
@@ -182,7 +301,8 @@ static func group_end(tiles: Array, order: Array, i: int) -> int:
 	return order.size() - 1
 
 static func _plain(t: Dictionary) -> bool:
-	return not (t.get("mystery", false) or int(t.get("ice", 0)) > 0 or t.has("key") or t.has("lock") or t.has("fuse") or t.has("stack"))
+	return not (t.get("mystery", false) or int(t.get("ice", 0)) > 0 or t.has("key") or t.has("lock") or t.has("fuse") or t.has("stack")
+		or t.has("twin") or t.has("cloche") or t.has("gift"))
 
 static func _top_layer(tiles: Array) -> int:
 	var top := 0

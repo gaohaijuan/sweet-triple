@@ -97,14 +97,24 @@ static func _visible_counts(s) -> Dictionary:
 			out[t.type] = int(out.get(t.type, 0)) + 1
 	return out
 
-static func _score(s, t: Dictionary, counts: Dictionary, size: int, visible: Dictionary) -> float:
+static func _score(s, t: Dictionary, counts: Dictionary, size: int, visible: Dictionary, follow := true) -> float:
+	# A ribbon twin comes along: judge the pair, the second as if the first
+	# had landed.
+	var other: int = s.twin_of(t.id) if follow and t.place == "board" else -1
+	if other >= 0:
+		var c2 := counts.duplicate()
+		c2[t.type] = int(c2.get(t.type, 0)) + 1
+		var first := _score(s, t, counts, size, visible, false)
+		var second := _score(s, s.tiles[other], c2, size + (1 if int(counts.get(t.type, 0)) < 2 else -2), visible, false)
+		return minf(first, second) if minf(first, second) <= -900 else (first + second) / 2.0
+	var last: int = s.capacity() - 1
 	if not s.type_known(t.id):
 		# Unknown dessert: a gamble that gets worse as the tray fills.
-		return -900.0 if size >= 6 else -12.0 - 6.0 * size
+		return -900.0 if size >= last else -12.0 - 6.0 * size
 	var have := int(counts.get(t.type, 0))
 	if have == 2:
 		return 100.0
-	if size >= 6:
+	if size >= last:
 		return -1000.0
 	var seen := int(visible.get(t.type, 0)) - (1 if t.place == "board" else 0)
 	var sc := 0.0
@@ -172,12 +182,12 @@ static func _plan_pick(s, options: Array, rng: RandomNumberGenerator) -> int:
 	var plain: Array = []
 	for t in board:
 		var p := {"id": t.id, "type": int(guess.get(t.id, t.type))}
-		for k in ["ice", "lock", "key", "fuse"]:
+		for k in ["ice", "lock", "key", "fuse", "cloche", "twin"]:
 			if t.has(k):
 				p[k] = t[k]
 		plain.append(p)
 	var tray_types: Array = s.tray.map(func(id): return int(s.tiles[id].type))
-	var order: Array = Solver.solve_rules(plain, s.cover, int(s.get_meta("plan_width", 12)), tray_types)
+	var order: Array = Solver.solve_rules(plain, s.cover, int(s.get_meta("plan_width", 12)), tray_types, s.jam)
 	var allowed := {}
 	for t in options:
 		allowed[t.id] = true
