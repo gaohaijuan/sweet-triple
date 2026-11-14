@@ -267,9 +267,11 @@ func _test_design(levels: Array) -> void:
 	var seen := {}
 	for level in levels:
 		var kinds: Array = []
-		for k in ["mystery", "ice", "stacks", "locks", "candles"]:
+		for k in ["mystery", "ice", "stacks", "locks", "candles", "twins", "cloches", "jam", "gifts"]:
 			if level.has(k):
 				kinds.append(k)
+		# Levels 51-100: at most three mechanics at once (producer, 2026-11-14).
+		check(int(level.id) <= 50 or kinds.size() <= 3, "L%d uses at most three mechanics" % level.id)
 		for k in kinds:
 			if not seen.has(k):
 				seen[k] = level.id
@@ -299,6 +301,12 @@ func _test_design(levels: Array) -> void:
 					check(peek.has(t.id), "L%d ice visible at the start" % level.id)
 				if t.get("mystery", false):
 					check(int(t.layer) > 0, "L%d mystery tile not on the bottom layer" % level.id)
+				if t.has("twin"):
+					check(peek.has(t.id) and BoardRules.beside(t, s.tiles[int(t.twin)]), "L%d twins visible and side by side" % level.id)
+				if t.has("cloche"):
+					check(peek.has(t.id) and not s.can_pick(t.id), "L%d dome visible and shut at the start" % level.id)
+				if t.has("gift") and int(s.gift_top[t.gift]) == int(t.id):
+					check(peek.has(t.id) and s.gift_closed(t.id), "L%d gift visible and shut at the start" % level.id)
 			var g: GameState = s.clone()
 			var plan: Array = s.solution.duplicate()
 			check(g.wins_with(plan), "L%d has a winning order (trial %d)" % [level.id, trial])
