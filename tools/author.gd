@@ -158,8 +158,9 @@ static func _measure_players(level: Dictionary, trials: int, pass_no: int) -> Di
 static func _strip(level: Dictionary) -> Dictionary:
 	var out := level.duplicate(true)
 	for t in out.board.tiles:
-		for k in ["ice", "key", "lock", "fuse", "mystery"]:
+		for k in ["ice", "key", "lock", "fuse", "mystery", "twin", "cloche"]:
 			t.erase(k)
+	out.erase("jam")
 	return out
 
 func _save(id: int, best: Dictionary) -> void:

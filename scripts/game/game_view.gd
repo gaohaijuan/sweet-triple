@@ -3,6 +3,7 @@ extends Control
 ## calls on GameState and animates the result. Rules never live here.
 
 const GameState = preload("res://scripts/core/game_state.gd")
+const BoardRules = preload("res://scripts/core/board_rules.gd")
 const TileView = preload("res://scripts/game/tile_view.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Art = preload("res://scripts/game/art.gd")
@@ -16,6 +17,7 @@ const MERGE_GATHER := 0.12
 const MERGE_VANISH := 0.2
 const DIM_TIME := 0.15
 const COMBO_WINDOW := 3.0
+const TWIN_DELAY := 0.1        # the second twin leaves just after the first
 
 var layout: Dictionary
 var levels: Array
@@ -38,6 +40,7 @@ var gift_tags := {}           # booster kind -> "送" tag shown on the button
 var revived := false
 var sound: Node
 var box_nodes: Array = []
+var jam_nodes: Array = []      # jammed tray slots, left to right
 var box_badges: Array = []
 var combo := 0
 var last_match_time := -100.0
@@ -444,7 +447,7 @@ func start_level(index: int) -> void:
 	hud.level.get_child(0).text = tr("第 %d 关") % levels[index].id
 	_fit_board()
 	var by_layer := state.tiles.values()
-	by_layer.sort_custom(func(a, b): return a.layer < b.layer or (a.layer == b.layer and (a.y < b.y or (a.y == b.y and a.x < b.x))))
+	by_layer.sort_custom(_draw_before)
 	var order := 0
 	for t in by_layer:
 		var v := TileView.new(t.id, t.type, _tile_side(t))
@@ -454,6 +457,11 @@ func start_level(index: int) -> void:
 		v.key_id = int(t.get("key", -1))
 		v.lock_id = int(t.get("lock", -1))
 		v.fuse = int(t.get("fuse", -1))
+		v.cloche = int(t.get("cloche", -1))
+		if t.has("gift"):
+			var shut := state.gift_closed(t.id)
+			v.gift_closed = shut and int(state.gift_top[t.gift]) == int(t.id)
+			v.visible = not shut or v.gift_closed
 		board_layer.add_child(v)
 		views[t.id] = v
 		var target := _board_pos(t)
@@ -465,6 +473,8 @@ func start_level(index: int) -> void:
 		tw.tween_property(v, "modulate:a", 1.0, 0.18).set_delay(delay)
 		order += 1
 	_build_boxes()
+	_tie_ribbons()
+	_build_jam()
 	_refresh_cover(false)
 	_refresh_hud()
 	busy_until = Time.get_ticks_msec() / 1000.0 + 1.2
@@ -488,7 +498,7 @@ func start_level(index: int) -> void:
 func _open_intro(intro: Dictionary) -> void:
 	var def: Dictionary = levels[level_index]
 	var mechanic := ""
-	for k in ["candles", "locks", "stacks", "ice", "mystery"]:
+	for k in ["candles", "locks", "stacks", "ice", "mystery", "twins", "cloches", "jam", "gifts"]:
 		if def.has(k):
 			mechanic = k
 			break
@@ -526,7 +536,62 @@ func _board_pos(t: Dictionary) -> Vector2:
 		if dir < 0:
 			x -= side
 		return Vector2(x, anchor.y + float(step[1]) * int(t.depth))
-	return board_origin + Vector2(t.x, t.y) * tile_px / 2 - Vector2(0, t.layer * layout.layer_lift)
+	var lift: float = t.layer * layout.layer_lift
+	if t.has("gift"):
+		# A gift's three desserts sit in a little pile, the top one highest.
+		lift += int(t.gd) * tile_px * 0.07
+	return board_origin + Vector2(t.x, t.y) * tile_px / 2 - Vector2(0, lift)
+
+## Drawing order on the board: lower layers first, then top to bottom and
+## left to right; a gift's pile bottom up.
+func _draw_before(a: Dictionary, b: Dictionary) -> bool:
+	if a.layer != b.layer:
+		return a.layer < b.layer
+	if a.y != b.y:
+		return a.y < b.y
+	if a.x != b.x:
+		return a.x < b.x
+	return int(a.get("gd", 0)) < int(b.get("gd", 0))
+
+## Twins still on the board get their ribbon, drawn by the later of the two.
+func _tie_ribbons() -> void:
+	for t in state.board_tiles():
+		if views.has(t.id):
+			views[t.id].ribbon_to = Vector2.ZERO
+	for t in state.board_tiles():
+		var other := state.twin_of(t.id)
+		if other < 0 or not views.has(t.id):
+			continue
+		var o: Dictionary = state.tiles[other]
+		if _draw_before(o, t):
+			views[t.id].ribbon_to = _board_pos(o) - _board_pos(t)
+
+## Jam over the rightmost tray slots while the level still has some.
+func _build_jam() -> void:
+	for n in jam_nodes:
+		n.queue_free()
+	jam_nodes.clear()
+	var side: float = _tray_tile()
+	for i in range(state.capacity(), state.tray_size):
+		var c := Kit.art(self, "jam_slot", Rect2(_tray_slot(i) - Vector2.ONE * side * 0.52, Vector2.ONE * side * 1.04), "", Color(0.86, 0.12, 0.25, 0.82))
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		move_child(c, fly_layer.get_index())
+		jam_nodes.append(c)
+
+## One jammed slot wiped clean (the leftmost, next to the free slots).
+func _wipe_jam(count: int) -> void:
+	for i in count:
+		if jam_nodes.is_empty():
+			return
+		var c: Control = jam_nodes.pop_front()
+		c.pivot_offset = c.size / 2
+		var tw := c.create_tween()
+		tw.tween_property(c, "scale", Vector2(1.15, 0.85), 0.1)
+		tw.tween_property(c, "scale", Vector2(0.1, 0.1), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(c, "modulate:a", 0.0, 0.22)
+		tw.tween_callback(c.queue_free)
+		_burst(c.position + c.size / 2, Color("#E53950"))
+		sound.play("unlock", 0.9)
 
 ## Side piles sit beside the hold row and move with it on tall screens.
 func _stack_anchor(i: int) -> Vector2:
@@ -729,12 +794,13 @@ func _any_tile_at(point: Vector2) -> int:
 		if Rect2(_hold_slot(state.hold.find(id)) - Vector2.ONE * _hold_tile() / 2, Vector2.ONE * _hold_tile()).has_point(point):
 			return id
 	var best := -1
-	var best_layer := -1
+	var best_height := -1
 	for t in state.board_tiles():
 		var ts := _tile_side(t)
-		if Rect2(_board_pos(t), Vector2(ts, ts)).has_point(point) and int(t.layer) > best_layer:
+		var height: int = int(t.layer) * 10 + int(t.get("gd", 0))
+		if Rect2(_board_pos(t), Vector2(ts, ts)).has_point(point) and height > best_height and views[t.id].visible:
 			best = t.id
-			best_layer = int(t.layer)
+			best_height = height
 	return best
 
 func _tile_at(point: Vector2) -> int:
@@ -742,14 +808,19 @@ func _tile_at(point: Vector2) -> int:
 		if Rect2(_hold_slot(state.hold.find(id)) - Vector2.ONE * _hold_tile() / 2, Vector2.ONE * _hold_tile()).has_point(point):
 			return id
 	var best := -1
-	var best_layer := -1
+	var best_height := -1
 	for t in state.board_tiles():
 		var side := _tile_side(t)
-		if Rect2(_board_pos(t), Vector2(side, side)).has_point(point) and t.layer > best_layer:
+		var height: int = int(t.layer) * 10 + int(t.get("gd", 0))
+		if Rect2(_board_pos(t), Vector2(side, side)).has_point(point) and height > best_height:
 			best = t.id
-			best_layer = t.layer
+			best_height = height
 	if best >= 0 and not state.is_free(best):
 		_nudge(best)
+		return -1
+	if best >= 0 and state.is_domed(best):
+		_nudge(best)
+		_float_text(_board_pos(state.tiles[best]) + Vector2(tile_px / 2, -10), "罩着呢", Color("#3A86C8"), 40)
 		return -1
 	if best >= 0 and state.is_locked(best):
 		_nudge(best)
@@ -777,42 +848,84 @@ func _pick(id: int) -> void:
 		return
 	_hide_hand()
 	tutorial_picks += 1
-	var v: Control = views[id]
 	sound.play("tap", randf_range(0.95, 1.08))
+	var twin: Dictionary = r.get("twin", {})
+	if twin.is_empty():
+		_land(id, r.index, r.matched, state.tray.duplicate(), r.from == "hold")
+	else:
+		# The tray as it stood between the two landings: the second twin not
+		# yet in, the pair it completed (if any) still there.
+		var between: Array = state.tray.duplicate()
+		between.erase(twin.id)
+		var others: Array = twin.matched.filter(func(x): return x != twin.id)
+		for i in others.size():
+			between.insert(int(twin.index) - 2 + i, others[i])
+		views[id].ribbon_to = Vector2.ZERO
+		views[twin.id].ribbon_to = Vector2.ZERO
+		_land(id, r.index, r.matched, between, false)
+		get_tree().create_timer(TWIN_DELAY).timeout.connect(func():
+			sound.play("tap", 1.1)
+			_land(twin.id, twin.index, twin.matched, state.tray.duplicate(), false))
+	_refresh_cover(true)
+	_refresh_hud()
+	var later: float = TWIN_DELAY if not twin.is_empty() else 0.0
+	if not r.thawed.is_empty():
+		get_tree().create_timer(FLY_TIME + MERGE_GATHER + later).timeout.connect(_thaw.bind(r.thawed))
+	if not r.unlocked.is_empty():
+		get_tree().create_timer(FLY_TIME + MERGE_GATHER + later).timeout.connect(_unlock.bind(r.unlocked))
+	if not r.lifted.is_empty():
+		get_tree().create_timer(FLY_TIME + MERGE_GATHER + later).timeout.connect(_lift.bind(r.lifted))
+	if int(r.wiped) > 0:
+		get_tree().create_timer(FLY_TIME + MERGE_GATHER + later).timeout.connect(_wipe_jam.bind(int(r.wiped)))
+	_burn(r.burning)
+	if r.won:
+		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.3 + later).timeout.connect(_show_win)
+	elif r.lost:
+		get_tree().create_timer(FLY_TIME + 0.05 + later).timeout.connect(_show_lose)
+	elif levels[level_index].get("tutorial", false) and tutorial_picks < 3:
+		get_tree().create_timer(FLY_TIME + 0.4).timeout.connect(_show_hand)
+
+## One tile flies into its tray slot. `tray_now` is the tray right after it
+## landed (its own triple, if any, already gone): the triple is drawn there
+## until it merges.
+func _land(id: int, index: int, matched: Array, tray_now: Array, from_hold: bool) -> void:
+	var v: Control = views[id]
 	v.fuse = -1
+	v.cloche = -1
 	if v.face_down:
 		_reveal(v, true)
 	var start := v.global_position
 	v.reparent(fly_layer)
 	v.global_position = start
-	display_tray = state.tray.duplicate()
-	if not r.matched.is_empty():
-		var at: int = r.index - 2
-		for i in r.matched.size():
-			display_tray.insert(at + i, r.matched[i])
+	display_tray = tray_now
+	if not matched.is_empty():
+		var at: int = index - 2
+		for i in matched.size():
+			display_tray.insert(at + i, matched[i])
 	_reflow(display_tray, [id])
 	var slot: Vector2 = _tray_slot(display_tray.find(id)) - _tile_anchor(_tray_tile())
 	var press := create_tween()
 	press.tween_property(v, "scale", Vector2(0.93, 0.93), 0.06)
 	press.tween_property(v, "scale", Vector2.ONE, 0.06)
 	_fly(v, start, slot, FLY_TIME, _tray_tile())
-	if r.from == "hold":
+	if from_hold:
 		_layout_hold()
-	_refresh_cover(true)
-	_refresh_hud()
-	if not r.matched.is_empty():
-		get_tree().create_timer(FLY_TIME).timeout.connect(_merge.bind(r.matched))
-	if not r.thawed.is_empty():
-		get_tree().create_timer(FLY_TIME + MERGE_GATHER).timeout.connect(_thaw.bind(r.thawed))
-	if not r.unlocked.is_empty():
-		get_tree().create_timer(FLY_TIME + MERGE_GATHER).timeout.connect(_unlock.bind(r.unlocked))
-	_burn(r.burning)
-	if r.won:
-		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.3).timeout.connect(_show_win)
-	elif r.lost:
-		get_tree().create_timer(FLY_TIME + 0.05).timeout.connect(_show_lose)
-	elif levels[level_index].get("tutorial", false) and tutorial_picks < 3:
-		get_tree().create_timer(FLY_TIME + 0.4).timeout.connect(_show_hand)
+	if not matched.is_empty():
+		get_tree().create_timer(FLY_TIME).timeout.connect(_merge.bind(matched))
+
+## Glass domes whose dessert was just cleared lift off.
+func _lift(ids: Array) -> void:
+	if not ids.is_empty():
+		sound.play("unlock", 1.1)
+	for id in ids:
+		if not views.has(id):
+			continue
+		var v: Control = views[id]
+		var tw := v.create_tween()
+		tw.tween_property(v, "scale", Vector2(1.12, 1.12), 0.1)
+		tw.tween_callback(func(): v.cloche = -1)
+		tw.tween_property(v, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_burst(v.global_position - global_position + v.size / 2, Color("#BDE6FF"))
 
 ## `from` is the tile's global position, `to` a point in this view (slots and
 ## board positions are local; on tall screens the view itself is offset).
@@ -934,6 +1047,9 @@ func _on_booster(kind: String) -> void:
 			var r := state.undo()
 			if r.ok:
 				_animate_back(r.id, r.to)
+				if int(r.twin) >= 0:
+					_animate_back(int(r.twin), "board")
+					get_tree().create_timer(FLY_TIME).timeout.connect(_tie_ribbons)
 		"move_out":
 			var r := state.move_out()
 			if r.ok:
@@ -1090,7 +1206,7 @@ func _animate_back(id: int, to: String) -> void:
 
 func _restack() -> void:
 	var board := state.board_tiles()
-	board.sort_custom(func(a, b): return a.layer < b.layer or (a.layer == b.layer and (a.y < b.y or (a.y == b.y and a.x < b.x))))
+	board.sort_custom(_draw_before)
 	for t in board:
 		board_layer.move_child(views[t.id], -1)
 
@@ -1107,16 +1223,47 @@ func _layout_hold() -> void:
 func _refresh_cover(animate: bool) -> void:
 	for t in state.board_tiles():
 		var v: Control = views[t.id]
+		if v.gift_closed and not state.gift_closed(t.id):
+			_open_gift(int(t.gift), animate)
 		var free := state.is_free(t.id)
 		# Box tiles show their dessert once on top; mystery tiles stay hidden
 		# until they are taken (see _pick).
 		if free and v.blank:
 			_reveal(v, animate)
+		if t.has("gift"):
+			# A shut gift is waiting on its neighbours, not buried: it only
+			# darkens under tiles actually lying on it.
+			free = not state.cover[t.id].any(func(c): return state.tiles[c].place == "board" and not BoardRules.beside(t, state.tiles[c]))
 		var target := 0.0 if free else 1.0
 		if animate and not is_equal_approx(v.dim, target):
 			create_tween().tween_property(v, "dim", target, DIM_TIME)
 		else:
 			v.dim = target
+
+## A gift's neighbours are gone: the box pops open and its three desserts
+## show as a little pile.
+func _open_gift(g: int, animate: bool) -> void:
+	var top: Control = views[int(state.gift_top[g])]
+	var pile: Array = state.board_tiles().filter(func(t): return t.has("gift") and int(t.gift) == g)
+	if not animate:
+		top.gift_closed = false
+		for t in pile:
+			views[t.id].visible = true
+		return
+	sound.play("unlock", 1.25)
+	var tw := top.create_tween()
+	tw.tween_property(top, "scale", Vector2(1.2, 0.85), 0.1)
+	tw.tween_property(top, "scale", Vector2(0.9, 1.15), 0.1)
+	tw.tween_callback(func():
+		top.gift_closed = false
+		for t in pile:
+			var v: Control = views[t.id]
+			v.visible = true
+			if v != top:
+				v.scale = Vector2(0.3, 0.3)
+				v.create_tween().tween_property(v, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_burst(top.global_position - global_position + top.size / 2, Color("#FFD54F")))
+	tw.tween_property(top, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 ## Flip a face-down tile (mystery or buried box tile) to show its dessert.
 func _reveal(v: Control, animate: bool) -> void:
@@ -1176,10 +1323,10 @@ func _arm_magnet(on: bool) -> void:
 
 ## Magnet: the tapped dessert flies out with two of its kind, wherever they are.
 func _use_magnet(id: int) -> void:
-	if state.is_locked(id) or state.is_frozen(id):
+	if state.is_locked(id) or state.is_frozen(id) or state.is_domed(id) or state.gift_closed(id):
 		# Stay armed: the player picks another dessert.
 		sound.play("nope")
-		app.toast("带锁或冰封的甜点吸不走")
+		app.toast("带锁或冰封的甜点吸不走" if not (state.is_domed(id) or state.gift_closed(id)) else "罩住或包着的甜点吸不走")
 		return
 	var r := state.magnet(id)
 	_arm_magnet(false)
@@ -1193,6 +1340,8 @@ func _use_magnet(id: int) -> void:
 		if v.face_down or v.blank:
 			_reveal(v, true)
 		v.fuse = -1
+		v.cloche = -1
+		v.ribbon_to = Vector2.ZERO
 		var start := v.global_position
 		v.reparent(fly_layer)
 		v.global_position = start
@@ -1212,6 +1361,9 @@ func _use_magnet(id: int) -> void:
 		sound.play("match")
 		_unlock(r.unlocked)
 		_thaw(r.thawed)
+		_lift(r.lifted)
+		_wipe_jam(int(r.wiped))
+		_tie_ribbons()
 		_refresh_cover(true)
 		_refresh_hud()
 		if state.is_won():

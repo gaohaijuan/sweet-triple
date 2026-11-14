@@ -155,6 +155,67 @@ PLAN = [
     ("grand", 8, {"mystery": 8, "ice": [3, 3, 4], "stacks": [8, 8], "locks": 2, "candles": [9]}, 25),
     # Eased 2026-11-09: with every mechanic at full strength no board was winnable without boosters.
     ("grand", 8, {"mystery": 8, "ice": [3, 3, 4], "stacks": [8, 8], "locks": 2, "candles": [10, 12], "boss": True}, 18),
+    # Levels 51-100 (producer, 2026-11-14): four new mechanics, each a
+    # one-line rule seen at a glance; the effort goes into the board.
+    # Ribbon twins x5
+    ("brick", 7, {"twins": 2, "intro": "twin"}, 0),
+    ("heart3", 7, {"twins": 3}, 0),
+    ("diamond", 7, {"twins": 3}, 0),
+    ("butterfly", 7, {"twins": 4}, 0),
+    ("flower", 7, {"twins": 5}, 0),
+    # Glass domes x5
+    ("brick3", 7, {"cloches": 2, "intro": "cloche"}, 0),
+    ("heart3", 7, {"cloches": 2}, 0),
+    ("diamond", 7, {"cloches": 3}, 0),
+    ("cake", 7, {"cloches": 3}, 0),
+    ("tower", 7, {"cloches": 4}, 0),
+    # Twins + domes x5
+    ("brick3", 7, {"twins": 2, "cloches": 2}, 0),
+    ("heart3", 7, {"twins": 3, "cloches": 2}, 0),
+    ("butterfly", 7, {"twins": 3, "cloches": 3}, 0),
+    ("flower", 7, {"twins": 4, "cloches": 3}, 0),
+    ("grand", 7, {"twins": 4, "cloches": 4}, 0),
+    # Jam x5
+    ("brick", 7, {"jam": 1, "intro": "jam"}, 0),
+    ("heart3", 7, {"jam": 1}, 0),
+    ("diamond", 7, {"jam": 2}, 0),
+    ("butterfly", 7, {"jam": 2}, 0),
+    ("cake", 7, {"jam": 2}, 0),
+    # Gifts x5
+    ("brick3", 7, {"gifts": 1, "intro": "gift"}, 0),
+    ("heart3", 7, {"gifts": 2}, 0),
+    ("diamond", 7, {"gifts": 2}, 0),
+    ("flower", 7, {"gifts": 3}, 0),
+    ("tower", 7, {"gifts": 3}, 0),
+    # Jam + gifts x5
+    ("brick3", 7, {"jam": 1, "gifts": 1}, 0),
+    ("heart3", 7, {"jam": 1, "gifts": 2}, 0),
+    ("butterfly", 7, {"jam": 2, "gifts": 2}, 0),
+    ("cake", 7, {"jam": 2, "gifts": 2}, 0),
+    ("grand", 7, {"jam": 2, "gifts": 3}, 0),
+    # A new mechanic with an earlier one x10
+    ("heart3", 7, {"twins": 3, "ice": [2, 3]}, 0),
+    ("diamond", 7, {"cloches": 2, "mystery": 6}, 0),
+    ("butterfly", 7, {"jam": 1, "candles": [10]}, 0),
+    ("flower", 7, {"gifts": 2, "locks": 2}, 0),
+    ("cake", 7, {"twins": 3, "stacks": [7, 7]}, 0),
+    ("brick3", 7, {"cloches": 2, "ice": [2, 3]}, 0),
+    ("heart3", 7, {"gifts": 2, "mystery": 6}, 0),
+    ("diamond", 7, {"jam": 1, "locks": 2}, 0),
+    ("butterfly", 7, {"twins": 3, "candles": [9]}, 0),
+    ("tower", 7, {"cloches": 3, "stacks": [8, 8]}, 0),
+    # Three mechanics x5
+    ("heart3", 7, {"twins": 2, "cloches": 2, "ice": [2, 3]}, 0),
+    ("diamond", 7, {"jam": 1, "gifts": 2, "mystery": 6}, 0),
+    ("butterfly", 7, {"twins": 3, "gifts": 2, "locks": 2}, 0),
+    ("flower", 7, {"cloches": 2, "jam": 1, "candles": [10]}, 0),
+    ("cake", 7, {"twins": 3, "cloches": 3, "stacks": [7, 7]}, 0),
+    # Mixed, the last a finale
+    ("brick3", 7, {"twins": 3, "jam": 1, "ice": [2, 3]}, 0),
+    ("diamond", 7, {"cloches": 3, "gifts": 2, "candles": [10]}, 0),
+    ("flower", 7, {"twins": 3, "cloches": 2, "gifts": 2}, 0),
+    ("tower", 7, {"jam": 2, "twins": 3, "locks": 2}, 0),
+    ("grand", 8, {"twins": 3, "cloches": 3, "gifts": 2, "boss": True}, 0),
 ]
 
 INTROS = {
@@ -163,6 +224,10 @@ INTROS = {
     "box": {"title": "甜点盒", "text": "两侧的甜点盒一次只能拿最上面一块"},
     "lock": {"title": "糖果锁", "text": "带锁的方块暂时不能拿\n消除带钥匙的甜点就能开锁"},
     "candle": {"title": "生日蜡烛", "text": "蜡烛上的数字是剩余步数\n烧完之前一定要把它拿走"},
+    "twin": {"title": "缎带双胞胎", "text": "缎带绑着的两块会一起进托盘\n记得给它们留出位置"},
+    "cloche": {"title": "玻璃罩", "text": "罩子里的甜点暂时不能拿\n消掉罩子上画的甜点就能打开"},
+    "jam": {"title": "果酱格", "text": "托盘被果酱糊住的格子不能用\n每消除一组,擦掉一格果酱"},
+    "gift": {"title": "礼物盒", "text": "清空礼物盒旁边和上面的甜点\n它就会打开,里面是三块一样的甜点"},
 }
 
 def build(overrides=None):
@@ -179,7 +244,7 @@ def build(overrides=None):
                  "layers": trim(SHAPES[shape], stacks)}
         if stacks:
             level["stacks"] = [{"count": c} for c in stacks]
-        for key in ("mystery", "ice", "locks", "candles"):
+        for key in ("mystery", "ice", "locks", "candles", "twins", "cloches", "jam", "gifts"):
             if mech.get(key):
                 level[key] = mech[key]
         if mech.get("tutorial"):
@@ -210,9 +275,15 @@ BLOCK_TARGETS = {
     "pair": [6.0, 6.5, 7.0, 7.5, 8.8],
     "triple": [6.5, 7.0, 7.5, 8.0, 9.0],
     "finale": [9.0, 9.3],
+    # Levels 81-90: two blocks of a new mechanic with an earlier one.
+    "pair10": [6.0, 6.5, 7.0, 7.5, 8.0, 6.5, 7.0, 7.5, 8.0, 8.8],
+    "late": [7.0, 7.5, 8.0, 9.0, 9.3],
 }
 BLOCKS = [("basics", 3), ("mystery", 5), ("single", 5), ("pair", 5), ("single", 5), ("single", 5),
-          ("pair", 5), ("single", 5), ("pair", 5), ("triple", 5), ("finale", 2)]
+          ("pair", 5), ("single", 5), ("pair", 5), ("triple", 5), ("finale", 2),
+          # 51-100
+          ("single", 5), ("single", 5), ("pair", 5), ("single", 5), ("single", 5), ("pair", 5),
+          ("pair10", 10), ("triple", 5), ("late", 5)]
 
 def targets():
     out = []
@@ -247,7 +318,7 @@ def plan():
         # A mechanic's first level must make it matter (producer 2026-11-09:
         # ice that is gone after two triples teaches nothing): the careful
         # player's win rate must drop this much when the mechanic is on.
-        if L.get("intro") and not L.get("stacks"):
+        if L.get("intro") and not L.get("stacks") and not L.get("gifts"):
             L["impact"] = 0.2
     return levels
 

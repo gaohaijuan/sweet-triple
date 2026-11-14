@@ -1,7 +1,8 @@
 extends Control
 ## Looping demo for a new mechanic's intro popup: a few real tiles, a small
 ## tray and the tutorial hand acting the rule out (mystery, ice, stacks,
-## locks, candles). Built from the same tile art as the board.
+## locks, candles, twins, glass domes, jam, gifts). Built from the same tile
+## art as the board.
 
 const TileView = preload("res://scripts/game/tile_view.gd")
 const Art = preload("res://scripts/game/art.gd")
@@ -50,6 +51,10 @@ func _run() -> void:
 		"stacks": _stacks(tw)
 		"locks": _locks(tw)
 		"candles": _candles(tw)
+		"twins": _twins(tw)
+		"cloches": _cloches(tw)
+		"jam": _jam(tw)
+		"gifts": _gifts(tw)
 	tw.tween_interval(1.4)
 	var me := run_id
 	tw.tween_callback(func():
@@ -303,5 +308,100 @@ func _candles(tw: Tween) -> void:
 		_sparkle(candle.position + candle.size / 2))
 	for v in a:
 		_take(tw, v)
+	_fade_hand(tw)
+	_clear3(tw)
+
+## Twins: the two tiles tied by the ribbon fly into the tray together.
+func _twins(tw: Tween) -> void:
+	var left := _tile(A, _cell(1, 0.5))
+	var right := _tile(A, _cell(2, 0.5))
+	right.ribbon_to = left.position - right.position
+	var a3 := _tile(A, _cell(4, 0))
+	_tile(B, _cell(4, 1))
+	_tile(C, _cell(0, 1))
+	tw.tween_interval(0.5)
+	tw.tween_callback(func(): right.ribbon_to = Vector2.ZERO)
+	_take(tw, left)
+	_take(tw, right)
+	tw.tween_interval(0.3)
+	_take(tw, a3)
+	_fade_hand(tw)
+	_clear3(tw)
+
+## Glass dome: the domed tile waits until the dessert on the dome is cleared.
+func _cloches(tw: Tween) -> void:
+	var domed := _tile(C, _cell(2, 0.5))
+	domed.cloche = A
+	var a := [_tile(A, _cell(0, 0)), _tile(A, _cell(0, 1)), _tile(A, _cell(4, 0.5))]
+	tw.tween_interval(0.5)
+	_tap(tw, domed)
+	_shake(tw, domed)
+	for v in a:
+		_take(tw, v)
+	_clear3(tw)
+	tw.tween_callback(func():
+		domed.cloche = -1
+		_sparkle(domed.position + domed.size / 2))
+	_pop(tw, domed)
+	tw.tween_interval(0.3)
+	_take(tw, domed)
+	_fade_hand(tw)
+
+## Jam: the jammed tray cells come clean one per cleared group.
+func _jam(tw: Tween) -> void:
+	var jams: Array = []
+	for i in [5, 6]:
+		var c := TextureRect.new()
+		var cell: float = TS * tray_k * 1.04
+		c.texture = Art.ui("jam_slot")
+		c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		c.size = Vector2(cell, cell)
+		c.position = tray_slots[i] - c.size / 2
+		c.pivot_offset = c.size / 2
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if c.texture == null:
+			var r := ColorRect.new()
+			r.color = Color(0.86, 0.12, 0.25, 0.82)
+			r.size = c.size
+			c.add_child(r)
+		add_child(c)
+		jams.append(c)
+	var a := [_tile(A, _cell(0, 0)), _tile(A, _cell(2, 0)), _tile(A, _cell(4, 0))]
+	var b := [_tile(B, _cell(1, 1)), _tile(B, _cell(2, 1)), _tile(B, _cell(3, 1))]
+	tw.tween_interval(0.5)
+	for n in 2:
+		for v in [a, b][n]:
+			_take(tw, v)
+		_clear3(tw)
+		var jam: Control = jams[n]
+		tw.tween_callback(func(): _sparkle(jam.position + jam.size / 2))
+		tw.tween_property(jam, "scale", Vector2.ZERO, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	_fade_hand(tw)
+
+## Gift: once the tiles beside it are gone the box opens into three alike.
+func _gifts(tw: Tween) -> void:
+	var lift := TS * 0.07
+	var pile: Array = []
+	for d in 3:
+		var v := _tile(C, _cell(2, 0.5) - Vector2(0, d * lift))
+		v.visible = d == 2
+		pile.append(v)
+	pile[2].gift_closed = true
+	var b := [_tile(B, _cell(1, 0.5)), _tile(B, _cell(3, 0.5)), _tile(B, _cell(0, 1))]
+	tw.tween_interval(0.5)
+	_tap(tw, pile[2])
+	_shake(tw, pile[2])
+	for v in b:
+		_take(tw, v)
+	_clear3(tw)
+	tw.tween_callback(func():
+		pile[2].gift_closed = false
+		for v in pile:
+			v.visible = true
+		_sparkle(pile[2].position + pile[2].size / 2))
+	_pop(tw, pile[2])
+	tw.tween_interval(0.3)
+	for d in [2, 1, 0]:
+		_take(tw, pile[d])
 	_fade_hand(tw)
 	_clear3(tw)

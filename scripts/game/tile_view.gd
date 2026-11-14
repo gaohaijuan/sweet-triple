@@ -51,6 +51,22 @@ var ice := 0:
 	set(value):
 		ice = value
 		queue_redraw()
+## Glass dome: the dessert painted on it (-1 none).
+var cloche := -1:
+	set(value):
+		cloche = value
+		queue_redraw()
+## Shut gift box drawn over the top tile of a gift.
+var gift_closed := false:
+	set(value):
+		gift_closed = value
+		queue_redraw()
+## Ribbon to the twin drawn before this tile: the offset from this tile to
+## it (zero = none). Drawn by the later tile so it lies over both.
+var ribbon_to := Vector2.ZERO:
+	set(value):
+		ribbon_to = value
+		queue_redraw()
 
 func _init(id: int, kind: int, side: float) -> void:
 	tile_id = id
@@ -86,7 +102,9 @@ func _draw() -> void:
 		face.shadow_size = int(s * 0.05)
 		face.shadow_offset = Vector2(0, s * 0.06)
 		draw_style_box(face, Rect2(Vector2.ZERO, size))
-	if blank:
+	if gift_closed:
+		_draw_gift(shade)
+	elif blank:
 		pass
 	elif face_down:
 		_draw_mystery(icon_rect, shade)
@@ -108,6 +126,10 @@ func _draw() -> void:
 		_draw_key(icon_rect, shade)
 	if fuse >= 0 and not face_down:
 		_draw_candle(icon_rect, shade)
+	if cloche >= 0 and not gift_closed:
+		_draw_cloche(shade)
+	if ribbon_to != Vector2.ZERO:
+		_draw_ribbon(shade)
 	if dim > 0.0 and not base:
 		var overlay := StyleBoxFlat.new()
 		overlay.bg_color = Color(cover_tint, cover_tint.a * dim)
@@ -264,3 +286,77 @@ func _draw_candle(rect: Rect2, shade: Color) -> void:
 	var fs := int(r * 1.3)
 	var w := Art.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(Art.font, Vector2(c.x - w / 2, c.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, (Color("#D32F2F") if danger else Color("#8A4A12")) * shade)
+
+## Placeholder art until the approved slices arrive: a glass dome over the
+## face with the dessert that lifts it on a round plate at the top.
+func _draw_cloche(shade: Color) -> void:
+	var face := _face_rect()
+	var tex := Art.ui("cloche_glass")
+	if tex:
+		_draw_onto(tex, Rect2(0, 0, tex.get_width(), tex.get_height()), face.grow(face.size.x * 0.06), shade)
+	else:
+		var glass := StyleBoxFlat.new()
+		glass.bg_color = Color(0.86, 0.95, 1.0, 0.38)
+		glass.border_color = Color(1, 1, 1, 0.9) * shade
+		glass.set_border_width_all(int(face.size.x * 0.035))
+		glass.corner_radius_top_left = int(face.size.x * 0.48)
+		glass.corner_radius_top_right = int(face.size.x * 0.48)
+		glass.corner_radius_bottom_left = int(face.size.x * 0.1)
+		glass.corner_radius_bottom_right = int(face.size.x * 0.1)
+		draw_style_box(glass, face.grow(face.size.x * 0.04))
+		draw_line(face.position + face.size * Vector2(0.22, 0.3), face.position + face.size * Vector2(0.3, 0.16), Color(1, 1, 1, 0.85), face.size.x * 0.05)
+	var r := face.size.x * 0.2
+	var c := face.position + Vector2(face.size.x / 2, r * 0.35)
+	var plate := Art.ui("cloche_badge")
+	if plate:
+		draw_texture_rect(plate, Rect2(c - Vector2(r, r) * 1.1, Vector2(r, r) * 2.2), false, shade)
+	else:
+		_badge_circle(c, r, Color("#FFF8EE") * shade, Color("#E9A8C0") * shade)
+	var icon := Art.dessert_icon(cloche)
+	if icon:
+		draw_texture_rect(icon, Rect2(c - Vector2(r, r) * 0.78, Vector2(r, r) * 1.56), false, shade)
+
+## A shut gift box over the whole tile.
+func _draw_gift(shade: Color) -> void:
+	var face := _face_rect()
+	var tex := Art.ui("gift_box")
+	if tex:
+		_draw_onto(tex, Rect2(0, 0, tex.get_width(), tex.get_height()), face.grow(face.size.x * 0.02), shade)
+		return
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#F48FB1") * shade
+	box.border_color = Color("#C2185B") * shade
+	box.set_border_width_all(int(face.size.x * 0.04))
+	box.set_corner_radius_all(int(face.size.x * 0.16))
+	draw_style_box(box, face.grow(-face.size.x * 0.04))
+	var gold := Color("#FFD54F") * shade
+	draw_rect(Rect2(face.position + Vector2(face.size.x * 0.43, face.size.y * 0.04), Vector2(face.size.x * 0.14, face.size.y * 0.92)), gold)
+	draw_rect(Rect2(face.position + Vector2(face.size.x * 0.04, face.size.y * 0.43), Vector2(face.size.x * 0.92, face.size.y * 0.14)), gold)
+	var top := face.position + Vector2(face.size.x / 2, face.size.y * 0.12)
+	draw_circle(top + Vector2(-face.size.x * 0.12, 0), face.size.x * 0.11, gold)
+	draw_circle(top + Vector2(face.size.x * 0.12, 0), face.size.x * 0.11, gold)
+	draw_circle(top, face.size.x * 0.07, Color("#FFB300") * shade)
+
+## The ribbon from this tile's face centre to its twin's, with a bow halfway.
+func _draw_ribbon(shade: Color) -> void:
+	var face := _face_rect()
+	var a := face.get_center()
+	var b := a + ribbon_to
+	var mid := (a + b) / 2
+	var horizontal := absf(ribbon_to.x) > absf(ribbon_to.y)
+	var tex := Art.ui("ribbon_h" if horizontal else "ribbon_v")
+	var band := face.size.x * 0.13
+	if tex:
+		var span := absf(ribbon_to.x if horizontal else ribbon_to.y)
+		var sz := Vector2(span, band * 2.4) if horizontal else Vector2(band * 2.4, span)
+		draw_texture_rect(tex, Rect2(mid - sz / 2, sz), false, shade)
+		return
+	var pink := Color("#EC5F93") * shade
+	draw_line(a, b, Color("#B83B6B") * shade, band * 1.25)
+	draw_line(a, b, pink, band)
+	var along := (b - a).normalized()
+	for k: float in [-1.0, 1.0]:
+		var loop: Vector2 = mid + along * k * band * 1.1
+		draw_circle(loop, band * 0.95, Color("#B83B6B") * shade)
+		draw_circle(loop, band * 0.75, pink)
+	draw_circle(mid, band * 0.6, Color("#FFD1E1") * shade)
