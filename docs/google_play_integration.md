@@ -48,3 +48,4 @@
 - 广告代码完成(ad_service.gd + admob_backend.gd,插件 poingstudios AdMob 5.1.0 及其 Android 库放在 addons/admob):安卓上先走 UMP 同意(欧洲等地弹窗),再初始化 AdMob,预先各加载一个激励视频和插屏;激励视频没加载好就提示稍后再试;插屏没加载好直接跳过;播放广告时游戏静音;需要时设置页出现“隐私选项”。应用 ID 与广告位在 project.godot [admob] 和 data/ads.json,现在全是 Google 测试 ID;拿到正式 ID 后替换。电脑上仍是模拟广告。
 - 版本 0.2.0(版本号 7)。
 - 2026-11-13 第一个 Gradle 安卓测试包(sweet-apk-play-1,4c2ef9a,debug 签名)通过检包:包名/版本/target 36/中英应用名/内购与广告权限/AdMob 测试应用 ID/两个插件均在包内;桌面 CandyHouse-测试版-0.2.0.apk。包 219 MB 主要是 debug 引擎(两种 CPU 各约 80 MB),正式 AAB 用 release 引擎并按 CPU 分发,下载会小得多。无真机,广告与购买未实测。繁体地区应用名也改为“甜蜜糖果屋”(7e47b4e 之后的包生效)。
+- 2026-11-14 中文名改为“甜蜜三连”(繁体“甜蜜三連”),英/日/韩仍为 Candy House;config/name 不变,以免电脑版存档目录改变。新中文 logo、应用图标、头像由 sweet-rename-logo 出图。

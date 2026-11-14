@@ -18,9 +18,9 @@ config/name="甜点三连 · Sweet Triple"
 config/name_localized={
 "ja": "Candy House",
 "ko": "Candy House",
-"zh": "甜蜜糖果屋",
-"zh_HK": "甜蜜糖果屋",
-"zh_TW": "甜蜜糖果屋"
+"zh": "甜蜜三连",
+"zh_HK": "甜蜜三連",
+"zh_TW": "甜蜜三連"
 }
 run/main_scene="res://scenes/app.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")

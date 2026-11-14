@@ -1,4 +1,4 @@
-# Candy House · 甜蜜糖果屋
+# Candy House · 甜蜜三连
 
 Godot 4.7.2 tile-matching game (English default; 简体中文 / 日本語 / 한국어 in Settings, following the device language until the player picks one).
 
