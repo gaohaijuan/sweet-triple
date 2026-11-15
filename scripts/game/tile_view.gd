@@ -393,11 +393,14 @@ func _draw_ribbon(shade: Color) -> void:
 		draw_set_transform(box.position, 0.0, Vector2(k, k))
 		draw_style_box(sb, Rect2(Vector2.ZERO, box.size / k))
 		draw_set_transform(Vector2.ZERO)
-		# twin_bow.png (400x260): the knot's centre is (200, 108).
-		var w := size.x * 0.72
-		var at := Vector2(mid.x, both.end.y - size.x * 0.06) if horizontal else mid
+		# twin_bow.png (400x260): the knot's centre is (200, 108). The knot
+		# sits on the seam between the two; side by side, the bow turns to
+		# lie along the upright seam (producer 2026-11-15).
+		var w := size.x * (0.6 if horizontal else 0.72)
 		var bk := w / 400.0
-		draw_texture_rect(bow, Rect2(at - Vector2(200, 108) * bk, Vector2(400, 260) * bk), false, shade)
+		draw_set_transform(mid, PI / 2.0 if horizontal else 0.0)
+		draw_texture_rect(bow, Rect2(-Vector2(200, 108) * bk, Vector2(400, 260) * bk), false, shade)
+		draw_set_transform(Vector2.ZERO)
 		return
 	var band := face.size.x * 0.13
 	var pink := Color("#EC5F93") * shade
