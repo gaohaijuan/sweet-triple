@@ -137,9 +137,11 @@ func _fit_screen() -> void:
 ##   simple_settings  settings hold the three switches, the language and the version
 ##   shop             "classic" (coin packs, starter pack, bundle, remove-ads,
 ##                    free coins by ad) or "coin" (boosters for coins only)
+##   capsule          top bars keep the top right free for the WeChat mini-game
+##                    menu capsule (x >= 690, centre ~y 120 of the top band)
 const EDITIONS := {
 	"global": {},
-	"cn": {"iap": false, "zh_only": true, "simple_settings": true, "shop": "coin"},
+	"cn": {"iap": false, "zh_only": true, "simple_settings": true, "shop": "coin", "capsule": true},
 }
 
 func build_value(name: String, fallback: Variant) -> Variant:

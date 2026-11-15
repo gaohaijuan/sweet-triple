@@ -22,8 +22,11 @@ func setup(owner_app, _args: Dictionary) -> void:
 	var bar := Control.new()
 	bar.set_script(CurrencyBar)
 	top.add_child(bar)
-	bar.setup(app)
-	var gear := Kit.art_button(top, "button_settings", Rect2(894, 37, 150, 143), "设")
+	# WeChat: no coins here; settings at the left, lives beside it, the row
+	# level with the menu capsule at the top right (producer 2026-11-15).
+	var capsule: bool = app.build_on("capsule")
+	bar.setup(app, true, not capsule, Vector2(184, 58) if capsule else Vector2(473, 54))
+	var gear := Kit.art_button(top, "button_settings", Rect2(26, 45, 140, 134) if capsule else Rect2(894, 37, 150, 143), "设")
 	gear.pressed.connect(func(): app.popups.settings())
 	Kit.art(mid, "logo", Rect2(92, 239, 902, 543))
 	if not Kit.tex("logo"):

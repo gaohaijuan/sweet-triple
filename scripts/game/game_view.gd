@@ -160,16 +160,24 @@ func _build_static() -> void:
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(bg)
 
+	# WeChat: no coins on the board page and the pause button on the left,
+	# clear of the menu capsule at the top right (producer 2026-11-15).
+	var capsule: bool = app != null and app.build_on("capsule")
+	var pause_rect := _rect("pause_button")
+	if capsule:
+		pause_rect.position.x = 14
 	if Art.ui("button_pause"):
-		hud.pause = _texture_button(_rect("pause_button"), Art.ui("button_pause"), null)
+		hud.pause = _texture_button(pause_rect, Art.ui("button_pause"), null)
 	else:
-		hud.pause = _round_button(_rect("pause_button"), "Ⅱ", Color("#F48FB1"))
+		hud.pause = _round_button(pause_rect, "Ⅱ", Color("#F48FB1"))
 	hud.pause.pressed.connect(_on_pause)
 	if Art.ui("ribbon_level"):
 		hud.level = _textured_label(_rect("level_plaque"), Art.ui("ribbon_level"), _text_style("level_text"), layout.get("ribbon_text_box", []))
 	else:
 		hud.level = _plaque(_rect("level_plaque"), Color("#F48FB1"), Color.WHITE, 52)
-	if Art.ui("coin_pill"):
+	if capsule:
+		pass
+	elif Art.ui("coin_pill"):
 		hud.coins = _textured_label(_rect("coin_pill"), Art.ui("coin_pill"), _text_style("coin_text"), layout.get("coin_text_box", []))
 		# Clipped so a wide balance cannot widen the label past the cream before
 		# _shrink_to_fit measures it (ja digits did: sweet-update-31 C02).
@@ -1524,7 +1532,7 @@ func _refresh_hud() -> void:
 		else:
 			entry.badge.get_child(0).text = str(state.boosters[key])
 			entry.badge.visible = state.boosters[key] > 0
-	if app and is_instance_valid(hud.coins):
+	if app and is_instance_valid(hud.get("coins")):
 		var cl: Label = hud.coins.get_child(0)
 		cl.text = str(app.profile.data.coins)
 		cl.add_theme_font_size_override("font_size", int(_text_style("coin_text").get("size", 40)))

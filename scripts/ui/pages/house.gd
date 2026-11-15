@@ -50,8 +50,10 @@ func setup(owner_app, _args: Dictionary) -> void:
 	back.pressed.connect(func(): app.goto("home"))
 	Kit.art(top, "popup_ribbon", Rect2(213, 13, 590, 170))
 	Kit.ribbon_title(top, "我的糖果屋", Rect2(213, 13, 590, 170))
-	Kit.art(top, "coin_pill", Rect2(792, 36, 272, 92))
-	balance = Kit.text_at(top, "", Kit.pill_text_rect("coin_pill", Rect2(792, 36, 272, 92)), 42, Kit.BROWN)
+	# WeChat: the coins sit under the title, clear of the menu capsule.
+	var pill := Rect2(386, 176, 244, 83) if app.build_on("capsule") else Rect2(792, 36, 272, 92)
+	Kit.art(top, "coin_pill", pill)
+	balance = Kit.text_at(top, "", Kit.pill_text_rect("coin_pill", pill), 42, Kit.BROWN)
 	if Kit.tex("plaque_progress"):
 		# Plaque 648 x 184 shown at 0.68 (0.57 left the words ~28 px, producer
 		# 2026-11-12: too small); its cream plate (between the cream swirls) is

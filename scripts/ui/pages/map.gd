@@ -231,14 +231,16 @@ func _header() -> void:
 	# No chapter titles: the map shows only the level path (producer, 2026-11-10).
 	# Same pill as the shop and the candy house (the smaller one left a
 	# five-digit balance touching the "+").
-	var pill := Rect2(792, 40, 272, 92)
+	# WeChat: larger, at the top centre, clear of the menu capsule.
+	var pill := Rect2(385, 52, 310, 105) if app.build_on("capsule") else Rect2(792, 40, 272, 92)
 	Kit.art(top, "coin_pill", pill)
-	var coins := Kit.text_at(top, str(app.profile.data.coins), Kit.pill_text_rect("coin_pill", pill), 42, Kit.BROWN)
+	var fs := 48 if app.build_on("capsule") else 42
+	var coins := Kit.text_at(top, str(app.profile.data.coins), Kit.pill_text_rect("coin_pill", pill), fs, Kit.BROWN)
 	var hit := Kit.hit_area(top, pill)
 	hit.pressed.connect(func(): app.goto("shop"))
 	app.wallet_changed.connect(func():
 		if is_instance_valid(coins):
-			Kit.set_fit(coins, str(app.profile.data.coins), 42))
+			Kit.set_fit(coins, str(app.profile.data.coins), fs))
 
 func _bottom_bar() -> void:
 	var bottom := Kit.band(self, 1.0)
