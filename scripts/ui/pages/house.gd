@@ -185,8 +185,10 @@ func _draw_slot(slot_id: String) -> void:
 			# Wall pieces hang behind the furniture; furniture sorts by depth.
 			var on_wall := slot_id == "wall_deco"
 			var n := _item_sprite(slot_id, layer.curtain if on_wall else layer.items, item.id, item, color, Vector2(cfg.pos[0], cfg.pos[1]), float(item.get("width", cfg.width)), on_wall)
-			if cfg.has("bend"):
-				_bend(n, cfg.bend, Vector2(cfg.pos[0], cfg.pos[1]))
+			# A piece whose own art sits askew carries its own bend.
+			var bend = item.get("bend", cfg.get("bend"))
+			if bend != null:
+				_bend(n, bend, Vector2(cfg.pos[0], cfg.pos[1]))
 			# Furniture is drawn back to front; the rug always lies under it.
 			n.set_meta("depth", -1.0 if slot_id == "rug" else float(cfg.pos[1]))
 			hit[slot_id].append(Rect2(n.position + n.size * 0.12, n.size * 0.76))
