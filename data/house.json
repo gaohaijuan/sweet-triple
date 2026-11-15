@@ -664,7 +664,7 @@
       ],
       [
        994,
-       792
+       860
       ],
       [
        482,
@@ -694,16 +694,16 @@
     },
     "fixtures": {
      "window_left": [
-      187,
-      465
+      188,
+      466
      ],
      "window_back": [
       555,
-      389
+      391
      ],
      "fireplace": [
-      346,
-      374
+      732,
+      446
      ]
     },
     "front": [
@@ -716,14 +716,14 @@
       556
      ],
      "B": [
-      615,
-      479
+      614,
+      478
      ]
     },
     "markers": {
      "wallpaper": [
-      885,
-      515
+      610,
+      630
      ],
      "floor": [
       640,
@@ -734,103 +734,83 @@
       556
      ],
      "sofa": [
-      330,
-      765
+      298,
+      760
      ],
      "lamp": [
-      165.9,
-      777.0
+      130,
+      780
      ],
      "table": [
-      470,
-      935
-     ],
-     "chair": [
-      660,
-      870
-     ],
-     "rug": [
-      250,
+      426,
       880
      ],
+     "chair": [
+      650,
+      790
+     ],
+     "rug": [
+      262,
+      925
+     ],
      "cabinet": [
-      790,
+      440,
       600
      ],
      "wall_deco": [
-      945,
-      650
+      956,
+      600
      ]
     },
     "slots": {
      "sofa": {
       "pos": [
-       330,
-       800
+       295,
+       842
       ],
       "width": 300
      },
      "table": {
       "pos": [
-       470,
-       985
+       425,
+       930
       ],
-      "width": 210
+      "width": 190
      },
      "chair": {
       "pos": [
-       660,
-       935
+       652,
+       852
       ],
-      "width": 180
+      "width": 160
      },
      "lamp": {
       "pos": [
-       160,
-       815
+       133,
+       852
       ],
-      "width": 114
+      "width": 104
      },
      "rug": {
       "pos": [
-       330,
-       850
+       415,
+       895
       ],
-      "width": 340,
-      "bend": [
-       [
-        0.953,
-        -0.302
-       ],
-       [
-        1.3,
-        0.6
-       ]
-      ]
+      "width": 370
      },
      "cabinet": {
       "pos": [
-       790,
-       700
+       440,
+       683
       ],
-      "width": 185,
-      "bend": [
-       [
-        1,
-        0.455
-       ],
-       [
-        0,
-        1
-       ]
-      ]
+      "width": 205
      },
      "wall_deco": {
       "pos": [
-       945,
-       650
+       965,
+       610
       ],
-      "width": 80
+      "width": 64
      }
     },
     "marker_glow": [
@@ -847,10 +827,10 @@
       "id": "gift_plant",
       "tier": 3,
       "pos": [
-       606.0,
-       701.6
+       936,
+       775
       ],
-      "width": 100,
+      "width": 88,
       "anchor": [
        90.0,
        215.26
@@ -883,28 +863,13 @@
       "id": "gift_clock",
       "tier": 3,
       "pos": [
-       126,
-       615
+       122,
+       608
       ],
       "width": 60,
       "anchor": [
        75.0,
        92.5
-      ],
-      "layer": "before_furniture",
-      "support": null
-     },
-     {
-      "id": "gift_shelf",
-      "tier": 6,
-      "pos": [
-       915,
-       575
-      ],
-      "width": 100,
-      "anchor": [
-       125.0,
-       171.5
       ],
       "layer": "before_furniture",
       "support": null
@@ -934,10 +899,10 @@
       "id": "gift_basket",
       "tier": 6,
       "pos": [
-       515,
-       728
+       716,
+       680
       ],
-      "width": 95,
+      "width": 80,
       "anchor": [
        90.0,
        169.2
@@ -949,30 +914,15 @@
       "id": "gift_bunting",
       "tier": 10,
       "pos": [
-       905,
-       520
+       760,
+       478
       ],
-      "width": 250,
+      "width": 170,
       "anchor": [
        290.0,
        165.0
       ],
-      "layer": "before_furniture",
-      "support": null
-     },
-     {
-      "id": "gift_side_table",
-      "tier": 10,
-      "pos": [
-       815,
-       905
-      ],
-      "width": 130,
-      "anchor": [
-       125.0,
-       359.08
-      ],
-      "layer": "depth_sorted",
+      "layer": "behind_fixtures",
       "support": null
      }
     ]

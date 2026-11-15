@@ -90,7 +90,7 @@ func _build_scene() -> void:
 		_sprite(scene, "room_base", Vector2.ZERO)
 	else:
 		Common.background(scene, "home_bg")
-	for name in ["floor", "wall", "fixtures", "curtain", "items", "front", "fx"]:
+	for name in ["floor", "wall", "wall_gifts", "fixtures", "curtain", "items", "front", "fx"]:
 		var c := Control.new()
 		c.size = Vector2(1080, 1920)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -236,7 +236,9 @@ func _draw_gifts(fresh := false) -> void:
 		if g.has("bend"):
 			r.material = _tint(TINT, {}, -1)
 			_bend(r, g.bend, at)
-		(layer.curtain if g.layer == "before_furniture" else layer.items).add_child(r)
+		# "behind_fixtures" hangs on the wall and tucks behind the fireplace.
+		var into: Control = {"before_furniture": layer.curtain, "behind_fixtures": layer.wall_gifts}.get(g.layer, layer.items)
+		into.add_child(r)
 		gift_nodes.append(r)
 		if fresh and have == int(g.tier):
 			var to := r.position
