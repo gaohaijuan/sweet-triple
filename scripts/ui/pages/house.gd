@@ -151,6 +151,7 @@ func _tint(mat_shader: Shader, item: Dictionary, color: int) -> ShaderMaterial:
 	m.set_shader_parameter("enabled", color >= 0)
 	if color >= 0:
 		m.set_shader_parameter("target", Color(house.colors[color].hex))
+		m.set_shader_parameter("tone", _tone(Color(item.get("main", DEFAULT_MAIN))))
 	return m
 
 ## Redraws one slot from what it shows now.
@@ -763,8 +764,14 @@ func _open_colors(slot_id: String) -> void:
 	var pick := int(e.color) if int(e.color) >= 0 else own
 	for i in house.colors.size():
 		var c: Dictionary = house.colors[i]
-		var b := Kit.round_button("ball_" + c.id, 116, "", Color(c.hex))
-		if Kit.tex("ball_" + c.id) == null:
+		# Every ball is the pink sweet recoloured by the same tint as the
+		# furniture, so a ball shows exactly the colour the piece will take.
+		var b := Kit.round_button("ball_pink", 116, "", Color(c.hex))
+		if i > 0 and b.get_child_count() > 0 and b.get_child(0) is TextureRect:
+			var m := _tint(TINT, {"main": house.colors[0].hex}, i)
+			m.set_shader_parameter("hue_range", 0.16)
+			(b.get_child(0) as TextureRect).material = m
+		if Kit.tex("ball_pink") == null:
 			var dot := Kit.picture("", Vector2(76, 76), "", Color(c.hex))
 			dot.position = Vector2(20, 20)
 			b.add_child(dot)
@@ -819,6 +826,22 @@ func _nearest_color(c: Color) -> int:
 		if d < bd:
 			bd = d
 			best = i
+	return best
+
+## The palette colour an item's art is painted in, by hue alone (a pale
+## pink wall is pink, not cream); cream is a tint, never a tone.
+func _tone(c: Color) -> Color:
+	var best := Color(house.colors[0].hex)
+	var bd := INF
+	for e in house.colors:
+		if e.id == "cream":
+			continue
+		var h := Color(e.hex)
+		var d := absf(c.h - h.h)
+		d = minf(d, 1.0 - d)
+		if d < bd:
+			bd = d
+			best = h
 	return best
 
 # ---------------------------------------------------------------- moments

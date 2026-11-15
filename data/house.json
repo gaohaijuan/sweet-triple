@@ -8,37 +8,37 @@
   {
    "id": "mint",
    "name": "薄荷绿",
-   "hex": "#8CF0AB"
+   "hex": "#8FD1B0"
   },
   {
    "id": "yellow",
    "name": "柠檬黄",
-   "hex": "#FAD56C"
+   "hex": "#F2CB6E"
   },
   {
    "id": "blue",
    "name": "汽水蓝",
-   "hex": "#6BCFF5"
+   "hex": "#86B5DE"
   },
   {
    "id": "purple",
    "name": "葡萄紫",
-   "hex": "#C971F8"
+   "hex": "#AE8FD8"
   },
   {
    "id": "brown",
    "name": "巧克力",
-   "hex": "#A14625"
+   "hex": "#8E5B45"
   },
   {
    "id": "cream",
    "name": "奶油白",
-   "hex": "#F9E0C9"
+   "hex": "#EBD5BD"
   },
   {
    "id": "red",
    "name": "樱桃红",
-   "hex": "#F85669"
+   "hex": "#DC4C63"
   }
  ],
  "rooms": [
