@@ -385,17 +385,7 @@
         501.48
        ],
        "main": "#9B5764",
-       "flip": true,
-       "bend": [
-        [
-         1,
-         -0.19
-        ],
-        [
-         0,
-         1
-        ]
-       ]
+       "flip": true
       },
       {
        "id": "cabinet_cupcake",
