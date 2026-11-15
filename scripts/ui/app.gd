@@ -65,6 +65,8 @@ func _ready() -> void:
 	if debug_args.has("fresh") and FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	profile.load_or_create(now())
+	if debug_args.has("coins"):
+		profile.data.coins = int(debug_args.coins)
 	if debug_args.has("lang"):
 		profile.data.settings.lang = debug_args.lang
 	elif build_on("zh_only"):

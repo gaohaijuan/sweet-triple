@@ -55,7 +55,16 @@ func setup(owner_app, _args: Dictionary) -> void:
 	_header()
 	_bottom_bar()
 	await get_tree().process_frame
-	scroll.scroll_vertical = int(points[current].y - 1000 - Kit.extra)
+	# Opens on the page around the current level. Past levels lie below and
+	# can be scrolled to; the levels ahead stay off the page (producer
+	# 2026-11-15), so the scroll never goes above where it opened.
+	var top := maxi(0, int(points[current].y - 1000 - Kit.extra))
+	scroll.scroll_vertical = top
+	var bar := scroll.get_v_scroll_bar()
+	bar.value_changed.connect(func(v: float):
+		if v < top:
+			bar.set_value_no_signal(top)
+			scroll.scroll_vertical = top)
 
 ## Chapter c spans [top, top + BLOCK); chapter 0 is at the bottom.
 func _block_top(c: int) -> float:

@@ -809,19 +809,34 @@ func checkin() -> void:
 		# Two rows (producer 2026-11-15): the day, set down off the rim, then
 		# the reward's icon on the left and its amount (+150) on the right.
 		Kit.text_at(cell, Lang.t("第%d天") % (i + 1), Rect2(0, 30, w, 54), 48, ink)
+		# Icon and amount sit side by side as one group, centred in the cell,
+		# with the same small gap in every cell (producer 2026-11-15).
+		var parts: Array = []
+		var amount := ""
 		if i == 6:
-			Kit.art(cell, "chest_small", Rect2(w / 2 - 250, 112, 232, 150), "宝箱", Color("#F8BBD0"))
-			Kit.count_label(cell, Lang.t("%d+道具") % int(r.get("coins", 0)), Rect2(w / 2 + 2, 150, 300, 72), 64)
+			parts = [["chest_small", Vector2(232, 150), "宝箱", Color("#F8BBD0")], ["coin_small", Vector2(92, 89), "金", Color("#F5B82E")]]
+			amount = Lang.t("%d+道具") % int(r.get("coins", 0))
+		elif r.has("coins"):
+			parts = [["coin_small", Vector2(92, 89), "金", Color("#F5B82E")]]
+			amount = "+%d" % int(r.coins)
 		else:
-			var amount := ""
-			if r.has("coins"):
-				Kit.art(cell, "coin_small", Rect2(26, 122, 92, 89), "金", Color("#F5B82E"))
-				amount = "+%d" % int(r.coins)
-			else:
-				var k: String = r.boosters.keys()[0]
-				Kit.art(cell, icons.get(k, "icon_shuffle"), Rect2(18, 130, 108, 74), "道具", Color("#C8E6C9"))
-				amount = "×%d" % int(r.boosters[k])
-			Kit.count_label(cell, amount, Rect2(118, 136, w - 130, 62), 54)
+			var k: String = r.boosters.keys()[0]
+			parts = [[icons.get(k, "icon_shuffle"), Vector2(108, 74), "道具", Color("#C8E6C9")]]
+			amount = "×%d" % int(r.boosters[k])
+		var fs := 64 if i == 6 else 54
+		var mid := 187.0 if i == 6 else 167.0
+		var gap := 4.0
+		var count := Kit.count_label(cell, amount, Rect2(0, mid - fs * 0.62, w, fs * 1.2), fs)
+		var tw: float = count.get_theme_font("font").get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 8.0
+		var group := tw
+		for part in parts:
+			group += part[1].x + gap
+		var x := (w - group) / 2.0
+		for part in parts:
+			Kit.art(cell, part[0], Rect2(x, mid - part[1].y / 2.0, part[1].x, part[1].y), part[2], part[3])
+			x += part[1].x + gap
+		count.position.x = x - 6
+		count.size.x = tw + 12
 		if claimed:
 			Kit.art(cell, "check_stamp", Rect2(w - 86, h - 84, 72, 71), "✔", Color("#7CC84A"))
 	if today >= 0:

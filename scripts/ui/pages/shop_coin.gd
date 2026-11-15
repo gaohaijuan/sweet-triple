@@ -44,14 +44,15 @@ func setup(owner_app, _args: Dictionary) -> void:
 	Kit.art(canvas, "button_back", Rect2(16, 27, 100, 104))
 	_hit(Rect2(16, 27, 100, 104), func(): app.goto("home"))
 	_label("商店", Rect2(322, 82, 300, 80), 64, Kit.CREAM, true)
-	_label("我的金币", Rect2(225, 299, 185, 40), 32)
+	_label("我的金币", Rect2(205, 294, 220, 52), 40)
 	Kit.art(canvas, "coin_small", Rect2(438, 280, 78, 80))
 	balance = _label("", Rect2(530, 289, 188, 60), 44)
 	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for definition in ROWS:
 		_add_row(definition)
-	_label("每日签到", Rect2(173, 1492, 250, 84), 32)
-	_label("闯关赚金币", Rect2(517, 1492, 246, 84), 32, Kit.CREAM, true)
+	# Footer words fill their buttons, centred on the painted pill.
+	_label("每日签到", Rect2(158, 1490, 280, 86), 40)
+	_label("闯关赚金币", Rect2(498, 1490, 284, 86), 40, Kit.CREAM, true)
 	_hit(Rect2(147, 1484, 303, 99), func(): app.popups.checkin())
 	_hit(Rect2(488, 1484, 304, 99), func(): app.goto("map"))
 	app.wallet_changed.connect(_refresh)
@@ -83,15 +84,17 @@ func _add_row(definition: Array) -> void:
 	var description := _label(definition[2], Rect2(275, center - 22, 312, 38), 25, Color("#985c3d"))
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Kit.set_fit(description, tr(definition[2]), 25)
-	var count := _label("", Rect2(275, center + 23, 312, 36), 24, Color("#b15a71"))
-	var deficit := _label("", Rect2(275, center + 23, 312, 36), 24, Color("#b15a71"))
+	var count := _label("", Rect2(275, center + 26, 312, 44), 30, Color("#b15a71"))
+	var deficit := _label("", Rect2(275, center + 26, 312, 44), 30, Color("#b15a71"))
 	deficit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var price: int = int(app.economy.booster_price[kind])
 	var price_text: String = tr("%d 金币") % price
-	var price_width: float = Art.font.get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-	var coin_left: float = 719.0 - (41.0 + price_width) / 2.0
-	Kit.art(canvas, "coin_small", Rect2(coin_left, center - 58, 31, 32))
-	var price_label := _label(price_text, Rect2(coin_left + 41, center - 62, price_width + 2, 40), 30, Color("#8c5116"))
+	# Coin and price sit together, centred over the buy button in the strip
+	# between the card's top edge and the button.
+	var price_width: float = Art.font.get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
+	var coin_left: float = 717.0 - (48.0 + price_width) / 2.0
+	Kit.art(canvas, "coin_small", Rect2(coin_left, center - 71, 38, 39))
+	var price_label := _label(price_text, Rect2(coin_left + 48, center - 76, price_width + 2, 48), 36, Color("#8c5116"))
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var muted := Panel.new()
 	muted.position = Vector2(603, center - 20)
@@ -114,10 +117,10 @@ func _refresh() -> void:
 		var price: int = int(app.economy.booster_price[kind])
 		var enough: bool = int(app.profile.data.coins) >= price
 		var count: Label = row.count
-		count.position = Vector2(275, center + 23) if enough else Vector2(423, center - 67)
-		count.size = Vector2(312, 36) if enough else Vector2(164, 36)
+		count.position = Vector2(275, center + 26) if enough else Vector2(423, center - 72)
+		count.size = Vector2(312, 44) if enough else Vector2(164, 44)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enough else HORIZONTAL_ALIGNMENT_RIGHT
-		Kit.set_fit(count, tr("已拥有 %d 个") % app.profile.booster_count(kind), 24)
+		Kit.set_fit(count, tr("已拥有 %d 个") % app.profile.booster_count(kind), 30)
 		row.deficit.visible = not enough
 		row.deficit.text = tr("还差 %d 金币") % maxi(0, price - int(app.profile.data.coins))
 		row.muted.visible = not enough
