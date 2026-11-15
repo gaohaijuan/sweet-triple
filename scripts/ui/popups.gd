@@ -169,7 +169,7 @@ func settings() -> void:
 		Kit.text_at(lang_row, "⌄", Rect2(680, 20, 50, 60), 60, Kit.BROWN)
 	body.add_child(lang_row)
 	body.add_child(_fixed_row(14))
-	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"], ["恢复购买", ""]]
+	var links := [["恢复购买", ""]]
 	if app.ads.privacy_options_required():
 		# Where the consent law applies, players can change their ad choice.
 		links.insert(2, ["隐私选项", ""])

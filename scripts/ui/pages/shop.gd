@@ -1,161 +1,131 @@
 extends Control
-## Shop (mockup M8): starter pack, free coins by ad, six coin packs, booster
-## bundle and remove-ads, in a scrolling list under a fixed header.
-## Card rects are the mockup's, shifted up by the header height.
+## Coin-only shop. Reuses the original game's profile, save, audio and routes.
+## All artwork and text below belong exclusively to this page.
 
 const Kit = preload("res://scripts/ui/kit.gd")
 const Common = preload("res://scripts/ui/pages/_common.gd")
-const Lang = preload("res://scripts/core/lang.gd")
-const TOP := 170.0          # scroll area starts here; content y = mockup y - TOP
-const BOOSTER_ICONS := ["icon_undo", "icon_move_out", "icon_shuffle"]
+const Art = preload("res://scripts/game/art.gd")
+const ROWS := [
+	["undo", "撤回", "撤回上次未消除的拿取", 544.0],
+	["move_out", "移出", "将最多三个甜点暂存", 735.0],
+	["shuffle", "洗牌", "重新排列场上的甜点", 924.0],
+	["extra_slot", "多一格", "本局托盘总格数增至八格", 1114.0],
+	["magnet", "磁铁", "吸取三个同类甜点消除", 1305.0],
+]
+const SLICES := [
+	["header", 0.0, 245.0], ["wallet", 245.0, 150.0],
+	["row_1", 395.0, 245.0], ["row_2", 640.0, 190.0],
+	["row_3", 830.0, 190.0], ["row_4", 1020.0, 190.0],
+	["row_5", 1210.0, 235.0], ["footer", 1445.0, 227.0],
+]
 
 var app
-var content: Control
-var scroll: ScrollContainer
+var canvas: Control
 var balance: Label
+var rows: Dictionary = {}
 
 func setup(owner_app, _args: Dictionary) -> void:
 	app = owner_app
 	Common.background(self, "shop_bg")
-	scroll = ScrollContainer.new()
-	var top := Kit.band(self, 0.0)
-	scroll.position = Vector2(0, TOP + top.position.y)
-	scroll.size = Vector2(1080, 1920 - TOP - top.position.y + Kit.extra)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	add_child(scroll)
-	move_child(top, get_child_count() - 1)
-	content = Control.new()
-	content.mouse_filter = Control.MOUSE_FILTER_PASS
-	scroll.add_child(content)
-	var back := Kit.art_button(top, "button_back", Rect2(18, 14, 131, 132), "返")
-	back.pressed.connect(func(): app.goto("home"))
-	Kit.art(top, "popup_ribbon", Rect2(283, 13, 505, 152))
-	Kit.ribbon_title(top, "商店", Rect2(283, 13, 505, 152))
-	Kit.art(top, "coin_pill", Rect2(792, 36, 272, 92))
-	balance = Kit.text_at(top, "", Kit.pill_text_rect("coin_pill", Rect2(792, 36, 272, 92)), 42, Kit.BROWN)
-	app.wallet_changed.connect(_rebuild)
-	_rebuild()
+	canvas = Control.new()
+	canvas.size = Vector2(941, 1672)
+	canvas.scale = Vector2(1080.0 / 941.0, 1920.0 / 1672.0)
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(canvas)
+	for slice in SLICES:
+		var image := TextureRect.new()
+		image.texture = load("res://assets/ui/coin_shop/%s.png" % slice[0])
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_SCALE
+		image.position = Vector2(0, float(slice[1]))
+		image.size = Vector2(941, float(slice[2]))
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		canvas.add_child(image)
+	Kit.art(canvas, "button_back", Rect2(16, 27, 100, 104))
+	_hit(Rect2(16, 27, 100, 104), func(): app.goto("home"))
+	_label("商店", Rect2(322, 82, 300, 80), 64, Kit.CREAM, true)
+	_label("我的金币", Rect2(225, 299, 185, 40), 32)
+	Kit.art(canvas, "coin_small", Rect2(438, 280, 78, 80))
+	balance = _label("", Rect2(530, 289, 188, 60), 44)
+	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for definition in ROWS:
+		_add_row(definition)
+	_label("每日签到", Rect2(173, 1492, 250, 84), 32)
+	_label("闯关赚金币", Rect2(517, 1492, 246, 84), 32, Kit.CREAM, true)
+	_hit(Rect2(147, 1484, 303, 99), func(): app.popups.checkin())
+	_hit(Rect2(488, 1484, 304, 99), func(): app.goto("map"))
+	app.wallet_changed.connect(_refresh)
+	_refresh()
 
-func _rebuild() -> void:
-	if not is_instance_valid(content):
-		return
-	Kit.set_fit(balance, str(app.profile.data.coins), 42)
-	var keep: int = scroll.scroll_vertical
-	for c in content.get_children():
-		c.queue_free()
-	var t: int = app.now()
-	var y := 179.0 - TOP
-	# Packs: the ¥0.1 limited pack (level 5, 3 days) and the starter pack (always).
-	for id in ["limited", "starter"]:
-		if not app.profile.iap_available(id, t):
-			continue
-		var pk: Dictionary = app.profile.iap(id)
-		var card := _card("card_wide", Rect2(37, y, 1009, 271))
-		if id == "starter":
-			Kit.art(card, "starter_bundle", Rect2(30, 22, 480, 238), "礼包", Color("#FDE0EA"))
-		else:
-			Kit.art(card, "chest_big_open", Rect2(110, 18, 220, 232), "礼包", Color("#FDE0EA"))
-		Kit.text_at(card, String(pk.name), Rect2(370, 24, 330, 72), 60, Kit.BROWN, Kit.CREAM, 6)
-		if pk.has("tag"):
-			# English tags are wider: they go on the gift art, clear of the name.
-			_deal_sticker(card, String(pk.tag), Vector2(330, 60) if Lang.is_zh() else Vector2(120, 52), 0.8)
-		var n := 0
-		for k in pk.get("boosters", {}):
-			n += int(pk.boosters[k])
-		Kit.text_at(card, tr("%d 金币 + %d 个道具") % [int(pk.coins), n], Rect2(345, 102, 380, 42), 36, Kit.BROWN)
-		var pid: String = id
-		_price_button(card, Kit.price_text(pk), "pink", Rect2(707, 124, 265, 109), func(): app.popups.offer(pid))
-		if pk.has("days"):
-			Kit.art(card, "ribbon_limited", Rect2(816, -8, 188, 122), "", Color("#E53935"))
-			Kit.text_at(card, "限时", Rect2(852, 14, 116, 58), 44, Kit.CREAM, Color("#B33319"), 6).rotation = 0.17
-		y += 286
-	var left: int = app.profile.ads_left("free_coins", t)
-	var free := _card("card_wide", Rect2(37, y, 1010, 178))
-	Kit.art(free, "icon_free_coins", Rect2(35, 16, 281, 145), "免费", Color("#C8E6C9"))
-	Kit.text_at(free, "免费金币", Rect2(345, 22, 330, 64), 56, Kit.BROWN, Kit.CREAM, 6)
-	Kit.text_at(free, tr("免费领 %d 金币" if app.profile.data.no_ads else "看广告领 %d 金币") % int(app.economy.ad_free_coins), Rect2(330, 92, 345, 48), 38, Kit.BROWN)
-	var fb := _price_button(free, tr("免费 (%d/%d)") % [left, int(app.economy.ad_limits.free_coins)], "green", Rect2(687, 36, 293, 106), _free_coins)
-	if left <= 0:
-		fb.disabled = true
-		fb.modulate.a = 0.5
-	y += 193
-	var packs: Array = app.economy.iap.filter(func(p): return str(p.id).begins_with("coins_"))
-	for i in packs.size():
-		_pack_card(packs[i], i + 1, Rect2(42 + (i % 2) * 501, y + (i / 2) * 330, 495, 318))
-	y += ceili(packs.size() / 2.0) * 330 + 8
-	var bundle := _card("card_wide", Rect2(37, y, 1010, 201))
-	for k in 3:
-		Kit.art(bundle, BOOSTER_ICONS[k], Rect2(28 + k * 88, 45, 110, 110), "", Color("#FDE0EA"))
-	Kit.text_at(bundle, "道具组合包", Rect2(330, 30, 340, 66), 56, Kit.BROWN, Kit.CREAM, 6)
-	Kit.text_at(bundle, tr("撤回、移出、洗牌 各 %d 个") % int(app.economy.booster_bundle.each), Rect2(320, 104, 360, 48), 36, Kit.BROWN)
-	_price_button(bundle, "%d" % int(app.economy.booster_bundle.price), "pink", Rect2(687, 43, 293, 116), _buy_bundle, "coin_small")
-	y += 216
-	if not app.profile.data.no_ads:
-		var na := _card("card_wide", Rect2(36, y, 1011, 201))
-		Kit.art(na, "icon_no_ads", Rect2(64, 15, 247, 168), "去广告", Color("#FDE0EA"))
-		Kit.text_at(na, "去除广告", Rect2(330, 30, 340, 66), 56, Kit.BROWN, Kit.CREAM, 6)
-		Kit.text_at(na, "去除插屏广告", Rect2(330, 104, 340, 48), 40, Kit.BROWN)
-		_price_button(na, Kit.price_text(app.profile.iap("no_ads")), "pink", Rect2(687, 40, 293, 122), func(): app.popups.purchase("no_ads"))
-		y += 216
-	content.custom_minimum_size = Vector2(1080, y + 40)
-	scroll.set_deferred("scroll_vertical", keep)
+func _label(value: String, rect: Rect2, font_size: int, color := Kit.BROWN, outline := false) -> Label:
+	var label := Kit.label(value, font_size, color, Kit.OUTLINE if outline else Color.TRANSPARENT, 4 if outline else 0)
+	label.add_theme_font_override("font", Art.font)
+	label.position = rect.position
+	label.size = rect.size
+	canvas.add_child(label)
+	return label
 
-## Big tilted red "1折" sticker that pulses, for a pack's deal tag.
-func _deal_sticker(parent: Control, text: String, centre: Vector2, k := 1.0) -> void:
-	Common.deal_sticker(parent, text, centre, k)
-
-## A card frame (nine-sliced) holding absolutely placed children.
-func _card(art: String, rect: Rect2) -> Control:
-	var card := Control.new()
-	card.position = rect.position
-	card.size = rect.size
-	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	content.add_child(card)
-	var k := 0.72 if art == "card_wide" else 0.85
-	Kit.nine(card, art, Rect2(Vector2.ZERO, rect.size), [90, 90, 90, 90], Color("#FFF4DE"), k)
-	return card
-
-func _price_button(card: Control, text: String, style: String, rect: Rect2, action: Callable, icon := "") -> TextureButton:
-	var b := Kit.pill(text, style, rect.size)
-	b.position = rect.position
-	card.add_child(b)
-	if icon != "":
-		Kit.pill_icon(b, icon)
-	else:
-		for c in b.get_children():
-			if c is Label:
-				c.add_theme_font_size_override("font_size", int(rect.size.y * 0.52))
-				Kit.shrink_to_fit(c, rect.size.x - 60)
-	b.pressed.connect(func():
+func _hit(rect: Rect2, action: Callable) -> Button:
+	var button := Kit.hit_area(canvas, rect)
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.pressed.connect(func():
 		app.sound.play("tap")
 		action.call())
-	return b
+	return button
 
-func _pack_card(p: Dictionary, tier: int, rect: Rect2) -> void:
-	var card := _card("card_square", rect)
-	Kit.art(card, "coin_tier_%d" % tier, Rect2(97, 12, 300, 138), "金币", Color("#FFE7A8"))
-	Kit.count_label(card, str(int(p.coins)), Rect2(0, 146, rect.size.x, 60), 54)
-	_price_button(card, Kit.price_text(p), "pink", Rect2(92, 208, 310, 92), func(): app.popups.purchase(p.id))
-	if p.has("bonus"):
-		Kit.art(card, "bonus_tag", Rect2(331, 5, 153, 84), "", Color("#7CC84A"))
-		Kit.text_at(card, str(p.bonus), Rect2(345, 18, 128, 50), 38, Color("#FFF7E0"), Color("#3D7415"), 6)
+func _add_row(definition: Array) -> void:
+	var kind: String = definition[0]
+	var center: float = definition[3]
+	Kit.art(canvas, "icon_" + kind, Rect2(116, center - 61, 124, 124))
+	var name_label := _label(definition[1], Rect2(275, center - 74, 290, 50), 39)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var description := _label(definition[2], Rect2(275, center - 22, 312, 38), 25, Color("#985c3d"))
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.set_fit(description, definition[2], 25)
+	var count := _label("", Rect2(275, center + 23, 312, 36), 24, Color("#b15a71"))
+	var deficit := _label("", Rect2(275, center + 23, 312, 36), 24, Color("#b15a71"))
+	deficit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var price: int = int(app.economy.booster_price[kind])
+	var price_text := "%d 金币" % price
+	var price_width: float = Art.font.get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	var coin_left: float = 719.0 - (41.0 + price_width) / 2.0
+	Kit.art(canvas, "coin_small", Rect2(coin_left, center - 58, 31, 32))
+	var price_label := _label(price_text, Rect2(coin_left + 41, center - 62, price_width + 2, 40), 30, Color("#8c5116"))
+	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var muted := Panel.new()
+	muted.position = Vector2(603, center - 20)
+	muted.size = Vector2(232, 84)
+	muted.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#fff8e5bb")
+	style.set_corner_radius_all(42)
+	muted.add_theme_stylebox_override("panel", style)
+	canvas.add_child(muted)
+	var action_label := _label("", Rect2(610, center - 20, 216, 84), 32, Kit.CREAM, true)
+	_hit(Rect2(603, center - 20, 232, 84), _buy.bind(kind))
+	rows[kind] = {"center": center, "count": count, "deficit": deficit, "muted": muted, "action": action_label}
 
-func _free_coins() -> void:
-	var t: int = app.now()
-	if app.profile.ads_left("free_coins", t) <= 0:
+func _refresh() -> void:
+	Kit.set_fit(balance, str(int(app.profile.data.coins)), 44)
+	for kind in rows:
+		var row: Dictionary = rows[kind]
+		var center: float = row.center
+		var price: int = int(app.economy.booster_price[kind])
+		var enough: bool = int(app.profile.data.coins) >= price
+		var count: Label = row.count
+		count.position = Vector2(275, center + 23) if enough else Vector2(423, center - 67)
+		count.size = Vector2(312, 36) if enough else Vector2(164, 36)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enough else HORIZONTAL_ALIGNMENT_RIGHT
+		Kit.set_fit(count, "已拥有 %d 个" % app.profile.booster_count(kind), 24)
+		row.deficit.visible = not enough
+		row.deficit.text = "还差 %d 金币" % maxi(0, price - int(app.profile.data.coins))
+		row.muted.visible = not enough
+		row.action.text = "购买 ×1" if enough else "金币不足"
+
+func _buy(kind: String) -> void:
+	if not app.profile.buy_booster(kind):
+		app.toast("金币不足，可通过通关、签到和宝箱获得")
 		return
-	app.ads.show_rewarded("free_coins", func(ok):
-		if ok:
-			app.profile.note_ad("free_coins", app.now())
-			app.profile.add_coins(int(app.economy.ad_free_coins))
-			app.save()
-			app.toast(tr("+%d 金币") % int(app.economy.ad_free_coins)))
-
-func _buy_bundle() -> void:
-	if app.profile.buy_bundle():
-		app.sound.play("booster")
-		app.save()
-		app.toast("获得道具组合包")
-	else:
-		app.toast("金币不足")
+	app.save()
+	app.toast("已购买%s ×1" % str(ROWS.filter(func(row): return row[0] == kind)[0][1]))
