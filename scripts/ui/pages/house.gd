@@ -265,7 +265,12 @@ func _item_sprite(slot_id: String, parent: Control, art: String, item: Dictionar
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		n = r
 		var a: Array = item.get("anchor", [t.get_width() / 2.0, t.get_height() * (0.5 if centred else 0.92)])
-		n.position = at - Vector2(a[0], a[1]) * (width / t.get_width())
+		var ax := float(a[0])
+		# Art drawn facing the other wall is mirrored to face this one.
+		if item.get("flip", false):
+			r.flip_h = true
+			ax = t.get_width() - ax
+		n.position = at - Vector2(ax, a[1]) * (width / t.get_width())
 	else:
 		var tint: Color = Color(house.colors[color].hex) if color >= 0 else Color(item.get("main", DEFAULT_MAIN))
 		n = Kit.picture("", Vector2(width, width * 0.8), String(item.name), tint.lerp(Color.WHITE, 0.35))
@@ -436,6 +441,8 @@ func _opaque_at(n: Node, at: Vector2) -> bool:
 		if img.is_compressed():
 			img.decompress()
 		alpha_cache[r.texture] = img
+	if r.flip_h:
+		local.x = 1.0 - local.x
 	var px := Vector2i(local * Vector2(img.get_size()))
 	return img.get_pixelv(px).a > 0.3
 
