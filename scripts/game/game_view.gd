@@ -28,6 +28,7 @@ var display_tray: Array = []        # ids shown in the tray, incl. tiles mid-mer
 var tile_px := 120.0
 var board_origin := Vector2.ZERO
 var board_layer: Control
+var ribbon_views := {}       # later twin's id -> its ribbon-only TileView
 var fly_layer: Control
 var hud: Dictionary = {}
 var booster_buttons: Dictionary = {}
@@ -553,18 +554,43 @@ func _draw_before(a: Dictionary, b: Dictionary) -> bool:
 		return a.x < b.x
 	return int(a.get("gd", 0)) < int(b.get("gd", 0))
 
-## Twins still on the board get their ribbon, drawn by the later of the two.
+## Twins still on the board get their ribbon: a ribbon-only view riding on
+## the later of the two, drawn after every tile of their layer.
 func _tie_ribbons() -> void:
-	for t in state.board_tiles():
-		if views.has(t.id):
-			views[t.id].ribbon_to = Vector2.ZERO
+	for v in ribbon_views.values():
+		v.queue_free()
+	ribbon_views.clear()
 	for t in state.board_tiles():
 		var other := state.twin_of(t.id)
 		if other < 0 or not views.has(t.id):
 			continue
 		var o: Dictionary = state.tiles[other]
 		if _draw_before(o, t):
-			views[t.id].ribbon_to = _board_pos(o) - _board_pos(t)
+			var r := TileView.new(t.id, t.type, _tile_side(t))
+			r.follow = views[t.id]
+			r.position = views[t.id].position
+			r.ribbon_to = _board_pos(o) - _board_pos(t)
+			board_layer.add_child(r)
+			ribbon_views[t.id] = r
+	_order_ribbons()
+
+## Each ribbon goes right after the last tile of its layer.
+func _order_ribbons() -> void:
+	for id in ribbon_views:
+		var r: Control = ribbon_views[id]
+		var layer := int(state.tiles[id].layer)
+		var last := -1
+		for t in state.board_tiles():
+			if int(t.layer) <= layer and views.has(t.id) and views[t.id].get_parent() == board_layer:
+				last = maxi(last, views[t.id].get_index())
+		board_layer.move_child(r, last if r.get_index() < last else last + 1)
+
+## A twin left the board: its ribbon goes with it.
+func _untie(id: int) -> void:
+	for key in ribbon_views.keys():
+		if key == id or state.twin_of(key) == id or int(state.tiles[key].get("twin", -1)) == id:
+			ribbon_views[key].queue_free()
+			ribbon_views.erase(key)
 
 ## Jam over the rightmost tray slots while the level still has some.
 func _build_jam() -> void:
@@ -573,7 +599,10 @@ func _build_jam() -> void:
 	jam_nodes.clear()
 	var side: float = _tray_tile()
 	for i in range(state.capacity(), state.tray_size):
-		var c := Kit.art(self, "jam_slot", Rect2(_tray_slot(i) - Vector2.ONE * side * 0.52, Vector2.ONE * side * 1.04), "", Color(0.86, 0.12, 0.25, 0.82))
+		# jam_slot.png (360x447): the jam's body (19, 31, 321, 334) covers
+		# the slot; its drips hang below.
+		var k := side * 1.04 / 321.0
+		var c := Kit.art(self, "jam_slot", Rect2(_tray_slot(i) - Vector2.ONE * side * 0.52 - Vector2(19, 31) * k, Vector2(360, 447) * k), "", Color(0.86, 0.12, 0.25, 0.82))
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		move_child(c, fly_layer.get_index())
 		jam_nodes.append(c)
@@ -860,8 +889,8 @@ func _pick(id: int) -> void:
 		var others: Array = twin.matched.filter(func(x): return x != twin.id)
 		for i in others.size():
 			between.insert(int(twin.index) - 2 + i, others[i])
-		views[id].ribbon_to = Vector2.ZERO
-		views[twin.id].ribbon_to = Vector2.ZERO
+		_untie(id)
+		_untie(twin.id)
 		_land(id, r.index, r.matched, between, false)
 		get_tree().create_timer(TWIN_DELAY).timeout.connect(func():
 			sound.play("tap", 1.1)
@@ -1209,6 +1238,7 @@ func _restack() -> void:
 	board.sort_custom(_draw_before)
 	for t in board:
 		board_layer.move_child(views[t.id], -1)
+	_order_ribbons()
 
 func _layout_hold() -> void:
 	var tw := create_tween()
@@ -1341,7 +1371,7 @@ func _use_magnet(id: int) -> void:
 			_reveal(v, true)
 		v.fuse = -1
 		v.cloche = -1
-		v.ribbon_to = Vector2.ZERO
+		_untie(tid)
 		var start := v.global_position
 		v.reparent(fly_layer)
 		v.global_position = start

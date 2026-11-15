@@ -67,6 +67,20 @@ var ribbon_to := Vector2.ZERO:
 	set(value):
 		ribbon_to = value
 		queue_redraw()
+## A ribbon-only view: draws just the twins' frame and bow, sitting on
+## `follow` (the later twin) but ordered above the rest of its layer so the
+## next row of tiles does not hide the frame's lower edge.
+var follow: Control = null
+
+func _process(_delta: float) -> void:
+	if follow == null:
+		return
+	if not is_instance_valid(follow):
+		queue_free()
+		return
+	position = follow.position
+	modulate = follow.modulate
+	visible = follow.visible
 
 func _init(id: int, kind: int, side: float) -> void:
 	tile_id = id
@@ -81,6 +95,10 @@ func set_side(side: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if follow != null:
+		if ribbon_to != Vector2.ZERO:
+			_draw_ribbon(Color.WHITE)
+		return
 	var s := size.x
 	var base := Art.ui("tile_base")
 	var icon := Art.dessert_icon(type)
@@ -139,12 +157,20 @@ func _draw() -> void:
 ## Cover art boxes (texture pixels) for drawing overlays over the tile face.
 static var mystery_visible := Rect2(9, 9, 378, 382)
 static var ice_visible := Rect2(10, 9, 388, 382)
+const CLOCHE_FACE := Rect2(89, 195, 335, 323)
 
 func _face_rect() -> Rect2:
 	var s := size.x
 	var k := (s * face_fill) / face_box.size.x
 	var origin := (Vector2(s, s) - visible_box.size * k) / 2 - visible_box.position * k
 	return Rect2(origin + face_box.position * k, face_box.size * k)
+
+## The whole biscuit (face and its lower edge) in this tile's own space.
+func _base_rect() -> Rect2:
+	var s := size.x
+	var k := (s * face_fill) / face_box.size.x
+	var origin := (Vector2(s, s) - visible_box.size * k) / 2 - visible_box.position * k
+	return Rect2(origin + visible_box.position * k, visible_box.size * k)
 
 ## Draws `tex` so its visible box lands exactly on `target`.
 func _draw_onto(tex: Texture2D, vis: Rect2, target: Rect2, modulate_color := Color.WHITE) -> void:
@@ -292,8 +318,12 @@ func _draw_candle(rect: Rect2, shade: Color) -> void:
 func _draw_cloche(shade: Color) -> void:
 	var face := _face_rect()
 	var tex := Art.ui("cloche_glass")
+	# cloche_glass.png (512x588): the tile face fits (89, 195, 335, 323), the
+	# knob's top is at y 47 and the badge sits on it.
+	var knob_top := face.position.y - face.size.y * 0.06
 	if tex:
-		_draw_onto(tex, Rect2(0, 0, tex.get_width(), tex.get_height()), face.grow(face.size.x * 0.06), shade)
+		_draw_onto(tex, CLOCHE_FACE, face, shade)
+		knob_top = face.position.y - (CLOCHE_FACE.position.y - 47.0) * face.size.y / CLOCHE_FACE.size.y
 	else:
 		var glass := StyleBoxFlat.new()
 		glass.bg_color = Color(0.86, 0.95, 1.0, 0.38)
@@ -305,11 +335,12 @@ func _draw_cloche(shade: Color) -> void:
 		glass.corner_radius_bottom_right = int(face.size.x * 0.1)
 		draw_style_box(glass, face.grow(face.size.x * 0.04))
 		draw_line(face.position + face.size * Vector2(0.22, 0.3), face.position + face.size * Vector2(0.3, 0.16), Color(1, 1, 1, 0.85), face.size.x * 0.05)
-	var r := face.size.x * 0.2
-	var c := face.position + Vector2(face.size.x / 2, r * 0.35)
+	var r := face.size.x * 0.17
+	var c := Vector2(face.get_center().x, knob_top - r * 0.8)
 	var plate := Art.ui("cloche_badge")
 	if plate:
-		draw_texture_rect(plate, Rect2(c - Vector2(r, r) * 1.1, Vector2(r, r) * 2.2), false, shade)
+		# cloche_badge.png (256): the cream inside is a circle of radius 102.
+		draw_texture_rect(plate, Rect2(c - Vector2(r, r) * 1.255, Vector2(r, r) * 2.51), false, shade)
 	else:
 		_badge_circle(c, r, Color("#FFF8EE") * shade, Color("#E9A8C0") * shade)
 	var icon := Art.dessert_icon(cloche)
@@ -337,20 +368,38 @@ func _draw_gift(shade: Color) -> void:
 	draw_circle(top + Vector2(face.size.x * 0.12, 0), face.size.x * 0.11, gold)
 	draw_circle(top, face.size.x * 0.07, Color("#FFB300") * shade)
 
-## The ribbon from this tile's face centre to its twin's, with a bow halfway.
+## A ribbon frame round this tile and its twin with a bow on the seam (at
+## the bottom of a side-by-side pair). Both tiles draw the same frame and
+## bow, so whichever is drawn last still shows them whole over its face.
 func _draw_ribbon(shade: Color) -> void:
 	var face := _face_rect()
 	var a := face.get_center()
 	var b := a + ribbon_to
 	var mid := (a + b) / 2
 	var horizontal := absf(ribbon_to.x) > absf(ribbon_to.y)
-	var tex := Art.ui("ribbon_h" if horizontal else "ribbon_v")
-	var band := face.size.x * 0.13
-	if tex:
-		var span := absf(ribbon_to.x if horizontal else ribbon_to.y)
-		var sz := Vector2(span, band * 2.4) if horizontal else Vector2(band * 2.4, span)
-		draw_texture_rect(tex, Rect2(mid - sz / 2, sz), false, shade)
+	var frame := Art.ui("twin_frame")
+	var bow := Art.ui("twin_bow")
+	if frame and bow:
+		var vis := _base_rect()
+		var both := vis.merge(Rect2(vis.position + ribbon_to, vis.size))
+		# twin_frame.png (512): a 28 px band starting 24 px in, nine-slice
+		# margins 112; drawn so the band is 6% of a tile and hugs the pair.
+		var k := size.x * 0.06 / 28.0
+		var box := both.grow(size.x * 0.035 + 24.0 * k)
+		var sb := StyleBoxTexture.new()
+		sb.texture = frame
+		sb.set_texture_margin_all(112)
+		sb.modulate_color = shade
+		draw_set_transform(box.position, 0.0, Vector2(k, k))
+		draw_style_box(sb, Rect2(Vector2.ZERO, box.size / k))
+		draw_set_transform(Vector2.ZERO)
+		# twin_bow.png (400x260): the knot's centre is (200, 108).
+		var w := size.x * 0.72
+		var at := Vector2(mid.x, both.end.y - size.x * 0.06) if horizontal else mid
+		var bk := w / 400.0
+		draw_texture_rect(bow, Rect2(at - Vector2(200, 108) * bk, Vector2(400, 260) * bk), false, shade)
 		return
+	var band := face.size.x * 0.13
 	var pink := Color("#EC5F93") * shade
 	draw_line(a, b, Color("#B83B6B") * shade, band * 1.25)
 	draw_line(a, b, pink, band)

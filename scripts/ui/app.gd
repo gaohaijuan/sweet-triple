@@ -125,7 +125,9 @@ func _fit_screen() -> void:
 ## (set with tools/build_flags.py), else the edition's value, else `fallback`.
 ##   edition          "global" (Google Play: in-app purchases, languages) or
 ##                    "cn" (中文版: no purchases, Chinese, coin shop); it
-##                    presets the switches below, which can still be set one by one
+##                    presets the switches below, which can still be set one by one;
+##                    an exported build takes it from its preset's feature tag
+##                    ("Android 中文版" carries cn, "Android" carries global)
 ##   unlock_all       every level open on the map (test builds)
 ##   ads              false: no ads anywhere, every ad offer is free
 ##   iap              false: no purchases and no pack offers or pop-ups
@@ -146,7 +148,11 @@ func build_value(name: String, fallback: Variant) -> Variant:
 		d = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
 	if d is Dictionary and d.has(name):
 		return d[name]
-	var edition: String = String(debug_args.get("edition", d.get("edition", "global") if d is Dictionary else "global"))
+	var edition: String = String(d.get("edition", "global") if d is Dictionary else "global")
+	for tag in EDITIONS:
+		if OS.has_feature(tag):
+			edition = tag
+	edition = String(debug_args.get("edition", edition))
 	return EDITIONS.get(edition, {}).get(name, fallback)
 
 func build_on(name: String, fallback := false) -> bool:

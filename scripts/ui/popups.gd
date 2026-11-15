@@ -188,7 +188,7 @@ func settings() -> void:
 	Kit.finish_popup(info, 50.0)
 
 func _version_label() -> Label:
-	var v := Kit.label("版本 1.0.0", 38, Kit.BROWN)
+	var v := Kit.label(tr("版本 %s") % ProjectSettings.get_setting("application/config/version", "1.0.0"), 38, Kit.BROWN)
 	v.custom_minimum_size = Vector2(0, 70)
 	return v
 

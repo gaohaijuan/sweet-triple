@@ -144,7 +144,9 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 		sz = {"done": Vector2(186, 150), "open": Vector2(186, 150), "current": Vector2(217, 173), "locked": Vector2(166, 128)}[state]
 	var rect := Rect2(p - sz / 2, sz)
 	if chest and state == "done":
-		rect.position.y -= 50
+		# The open chest's base ends 40 px above its art's bottom (of 300):
+		# set it on the number plate like the shut chest.
+		rect.position.y -= 18
 	if state == "current":
 		var glow := Kit.picture("glow_rays", Vector2(520, 520))
 		glow.position = p - glow.size / 2 + Vector2(0, -30)
@@ -158,13 +160,10 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 		b.pressed.connect(func(): app.popups.level_start(idx))
 	var num := str(i + 1)
 	if chest:
-		if state == "done":
-			# The open chest has a number plate; the art is fitted by height.
-			var k := sz.y / 300.0
-			Kit.text_at(b, num, Rect2(Vector2((sz.x - 230 * k) / 2 + 71 * k, 230 * k), Vector2(95, 37) * k), 40, Kit.BROWN)
-		else:
-			Kit.nine(content, "tag_plate", Rect2(p.x - 62, p.y + 70, 124, 56), [42, 14, 43, 14], Color("#FFF4DE"), 56.0 / 79.0)
-			Kit.text_at(content, num, Rect2(p.x - 62, p.y + 72, 124, 50), 40, Kit.BROWN)
+		# Open or shut, the chest's number sits on the same small plate on
+		# the path under it (the open chest's art no longer carries one).
+		Kit.nine(content, "tag_plate", Rect2(p.x - 62, p.y + 70, 124, 56), [42, 14, 43, 14], Color("#FFF4DE"), 56.0 / 79.0)
+		Kit.text_at(content, num, Rect2(p.x - 62, p.y + 72, 124, 50), 40, Kit.BROWN)
 	elif state != "locked":
 		var outline := Color("#B2133A") if state == "current" else Color("#047363")
 		# Raised 0.06 (sweet-update-30: the digits' ink sat ~10% low on the disc
