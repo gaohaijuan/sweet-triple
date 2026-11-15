@@ -1,0 +1,131 @@
+extends Control
+## Coin-only shop. Reuses the original game's profile, save, audio and routes.
+## All artwork and text below belong exclusively to this page.
+
+const Kit = preload("res://scripts/ui/kit.gd")
+const Common = preload("res://scripts/ui/pages/_common.gd")
+const Art = preload("res://scripts/game/art.gd")
+const ROWS := [
+	["undo", "撤回", "撤回上次未消除的拿取", 544.0],
+	["move_out", "移出", "将最多三个甜点暂存", 735.0],
+	["shuffle", "洗牌", "重新排列场上的甜点", 924.0],
+	["extra_slot", "多一格", "本局托盘总格数增至八格", 1114.0],
+	["magnet", "磁铁", "吸取三个同类甜点消除", 1305.0],
+]
+const SLICES := [
+	["header", 0.0, 245.0], ["wallet", 245.0, 150.0],
+	["row_1", 395.0, 245.0], ["row_2", 640.0, 190.0],
+	["row_3", 830.0, 190.0], ["row_4", 1020.0, 190.0],
+	["row_5", 1210.0, 235.0], ["footer", 1445.0, 227.0],
+]
+
+var app
+var canvas: Control
+var balance: Label
+var rows: Dictionary = {}
+
+func setup(owner_app, _args: Dictionary) -> void:
+	app = owner_app
+	Common.background(self, "shop_bg")
+	canvas = Control.new()
+	canvas.size = Vector2(941, 1672)
+	canvas.scale = Vector2(1080.0 / 941.0, 1920.0 / 1672.0)
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(canvas)
+	for slice in SLICES:
+		var image := TextureRect.new()
+		image.texture = load("res://assets/ui/coin_shop/%s.png" % slice[0])
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_SCALE
+		image.position = Vector2(0, float(slice[1]))
+		image.size = Vector2(941, float(slice[2]))
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		canvas.add_child(image)
+	Kit.art(canvas, "button_back", Rect2(16, 27, 100, 104))
+	_hit(Rect2(16, 27, 100, 104), func(): app.goto("home"))
+	_label("商店", Rect2(322, 82, 300, 80), 64, Kit.CREAM, true)
+	_label("我的金币", Rect2(225, 299, 185, 40), 32)
+	Kit.art(canvas, "coin_small", Rect2(438, 280, 78, 80))
+	balance = _label("", Rect2(530, 289, 188, 60), 44)
+	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for definition in ROWS:
+		_add_row(definition)
+	_label("每日签到", Rect2(173, 1492, 250, 84), 32)
+	_label("闯关赚金币", Rect2(517, 1492, 246, 84), 32, Kit.CREAM, true)
+	_hit(Rect2(147, 1484, 303, 99), func(): app.popups.checkin())
+	_hit(Rect2(488, 1484, 304, 99), func(): app.goto("map"))
+	app.wallet_changed.connect(_refresh)
+	_refresh()
+
+func _label(value: String, rect: Rect2, font_size: int, color := Kit.BROWN, outline := false) -> Label:
+	var label := Kit.label(value, font_size, color, Kit.OUTLINE if outline else Color.TRANSPARENT, 4 if outline else 0)
+	label.add_theme_font_override("font", Art.font)
+	label.position = rect.position
+	label.size = rect.size
+	canvas.add_child(label)
+	return label
+
+func _hit(rect: Rect2, action: Callable) -> Button:
+	var button := Kit.hit_area(canvas, rect)
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.pressed.connect(func():
+		app.sound.play("tap")
+		action.call())
+	return button
+
+func _add_row(definition: Array) -> void:
+	var kind: String = definition[0]
+	var center: float = definition[3]
+	Kit.art(canvas, "icon_" + kind, Rect2(116, center - 61, 124, 124))
+	var name_label := _label(definition[1], Rect2(275, center - 74, 290, 50), 39)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var description := _label(definition[2], Rect2(275, center - 22, 312, 38), 25, Color("#985c3d"))
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.set_fit(description, tr(definition[2]), 25)
+	var count := _label("", Rect2(275, center + 23, 312, 36), 24, Color("#b15a71"))
+	var deficit := _label("", Rect2(275, center + 23, 312, 36), 24, Color("#b15a71"))
+	deficit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var price: int = int(app.economy.booster_price[kind])
+	var price_text: String = tr("%d 金币") % price
+	var price_width: float = Art.font.get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	var coin_left: float = 719.0 - (41.0 + price_width) / 2.0
+	Kit.art(canvas, "coin_small", Rect2(coin_left, center - 58, 31, 32))
+	var price_label := _label(price_text, Rect2(coin_left + 41, center - 62, price_width + 2, 40), 30, Color("#8c5116"))
+	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var muted := Panel.new()
+	muted.position = Vector2(603, center - 20)
+	muted.size = Vector2(232, 84)
+	muted.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#fff8e5bb")
+	style.set_corner_radius_all(42)
+	muted.add_theme_stylebox_override("panel", style)
+	canvas.add_child(muted)
+	var action_label := _label("", Rect2(610, center - 20, 216, 84), 32, Kit.CREAM, true)
+	_hit(Rect2(603, center - 20, 232, 84), _buy.bind(kind))
+	rows[kind] = {"center": center, "count": count, "deficit": deficit, "muted": muted, "action": action_label}
+
+func _refresh() -> void:
+	Kit.set_fit(balance, str(int(app.profile.data.coins)), 44)
+	for kind in rows:
+		var row: Dictionary = rows[kind]
+		var center: float = row.center
+		var price: int = int(app.economy.booster_price[kind])
+		var enough: bool = int(app.profile.data.coins) >= price
+		var count: Label = row.count
+		count.position = Vector2(275, center + 23) if enough else Vector2(423, center - 67)
+		count.size = Vector2(312, 36) if enough else Vector2(164, 36)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enough else HORIZONTAL_ALIGNMENT_RIGHT
+		Kit.set_fit(count, tr("已拥有 %d 个") % app.profile.booster_count(kind), 24)
+		row.deficit.visible = not enough
+		row.deficit.text = tr("还差 %d 金币") % maxi(0, price - int(app.profile.data.coins))
+		row.muted.visible = not enough
+		row.action.text = "购买 ×1" if enough else "金币不足"
+
+func _buy(kind: String) -> void:
+	if not app.profile.buy_booster(kind):
+		app.toast("金币不足，可通过通关、签到和宝箱获得")
+		return
+	app.save()
+	app.toast(tr("已购买%s ×1") % tr(str(ROWS.filter(func(row): return row[0] == kind)[0][1])))

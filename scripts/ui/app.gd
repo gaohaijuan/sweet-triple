@@ -17,6 +17,7 @@ const PAGES := {
 	"home": preload("res://scripts/ui/pages/home.gd"),
 	"map": preload("res://scripts/ui/pages/map.gd"),
 	"shop": preload("res://scripts/ui/pages/shop.gd"),
+	"shop_coin": preload("res://scripts/ui/pages/shop_coin.gd"),
 	"game": preload("res://scripts/ui/pages/game_page.gd"),
 	"house": preload("res://scripts/ui/pages/house.gd"),
 }
@@ -122,6 +123,18 @@ func _build_flag(name: String) -> bool:
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
 	return d is Dictionary and bool(d.get(name, false))
 
+## Two shops: "classic" (coin packs, starter pack, bundle, remove-ads, free
+## coins by ad) and "coin" (boosters for coins only, with check-in and map
+## links). Picked by --shop=<version>, else data/build.json "shop".
+func shop_version() -> String:
+	if debug_args.has("shop"):
+		return String(debug_args.shop)
+	if FileAccess.file_exists("res://data/build.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
+		if d is Dictionary:
+			return String(d.get("shop", "classic"))
+	return "classic"
+
 func now() -> int:
 	return int(Time.get_unix_time_from_system()) + clock_offset
 
@@ -168,7 +181,7 @@ func goto(name: String, args := {}) -> void:
 		page.queue_free()
 	page_name = name
 	page = Control.new()
-	page.set_script(PAGES[name])
+	page.set_script(PAGES["shop_coin" if name == "shop" and shop_version() == "coin" else name])
 	page.size = size
 	add_child(page)
 	move_child(page, popup_layer.get_index())
