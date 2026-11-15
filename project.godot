@@ -25,7 +25,7 @@ config/name_localized={
 config/version="0.3.1"
 run/main_scene="res://scenes/app.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://assets/desserts/macaron.png"
+config/icon="res://assets/brand/app_icon.png"
 
 [display]
 
