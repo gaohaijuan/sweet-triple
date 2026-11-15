@@ -67,9 +67,12 @@ func _ready() -> void:
 	profile.load_or_create(now())
 	if debug_args.has("lang"):
 		profile.data.settings.lang = debug_args.lang
+	elif build_on("zh_only"):
+		profile.data.settings.lang = "zh"
 	Lang.use(String(profile.data.settings.lang))
 	# Test builds may open every level on the map without touching progress.
-	unlock_all = str(debug_args.unlock_all) != "0" if debug_args.has("unlock_all") else _build_flag("unlock_all")
+	unlock_all = build_on("unlock_all")
+	profile.ads_off = not build_on("ads", true)
 	sound = Sound.new()
 	add_child(sound)
 	apply_settings()
@@ -89,7 +92,7 @@ func _ready() -> void:
 	popup_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(popup_layer)
 	ads.overlay_parent = self
-	ads.ad_free = func(): return bool(profile.data.no_ads)
+	ads.ad_free = profile.ad_free
 	if debug_args.has("level"):
 		goto("game", {"level": int(debug_args.level) - 1})
 	elif debug_args.has("page"):
@@ -117,23 +120,28 @@ func _fit_screen() -> void:
 			Kit.inset_top = safe.position.y * k
 			Kit.inset_bottom = (screen.y - safe.end.y) * k
 
-func _build_flag(name: String) -> bool:
-	if not FileAccess.file_exists("res://data/build.json"):
-		return false
-	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
-	return d is Dictionary and bool(d.get(name, false))
-
-## Two shops: "classic" (coin packs, starter pack, bundle, remove-ads, free
-## coins by ad) and "coin" (boosters for coins only, with check-in and map
-## links). Picked by --shop=<version>, else data/build.json "shop".
-func shop_version() -> String:
-	if debug_args.has("shop"):
-		return String(debug_args.shop)
+## Build switches: --name=value on the command line, else data/build.json
+## (set with tools/build_flags.py), else `fallback`.
+##   unlock_all       every level open on the map (test builds)
+##   ads              false: no ads anywhere, every ad offer is free
+##   zh_only          Chinese only, no language choice
+##   simple_settings  settings hold just music, sound and vibration
+##   shop             "classic" (coin packs, starter pack, bundle, remove-ads,
+##                    free coins by ad) or "coin" (boosters for coins only)
+func build_value(name: String, fallback: Variant) -> Variant:
+	if debug_args.has(name):
+		return debug_args[name]
 	if FileAccess.file_exists("res://data/build.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
-		if d is Dictionary:
-			return String(d.get("shop", "classic"))
-	return "classic"
+		if d is Dictionary and d.has(name):
+			return d[name]
+	return fallback
+
+func build_on(name: String, fallback := false) -> bool:
+	return str(build_value(name, fallback)).to_lower() not in ["false", "0", "off", "no"]
+
+func shop_version() -> String:
+	return String(build_value("shop", "classic"))
 
 func now() -> int:
 	return int(Time.get_unix_time_from_system()) + clock_offset

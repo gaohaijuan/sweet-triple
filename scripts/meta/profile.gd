@@ -7,6 +7,7 @@ const SAVE_PATH := "user://profile.json"
 var economy: Dictionary
 var data: Dictionary
 var path := SAVE_PATH
+var ads_off := false      # build without ads (app sets it; not saved)
 
 func _init(economy_def: Dictionary, save_path := SAVE_PATH) -> void:
 	economy = economy_def
@@ -313,11 +314,16 @@ func _roll_ad_day(now: int) -> void:
 	if data.ads_today.date != today:
 		data.ads_today = {"date": today, "counts": {}}
 
+## No ads to watch: bought "remove ads", or a build without ads. Ad offers
+## then give their reward for free.
+func ad_free() -> bool:
+	return ads_off or bool(data.no_ads)
+
 ## Whether an interstitial may show after finishing `level_id` (wins only).
 func interstitial_due(level_id: int, now: int) -> bool:
 	var rule: Dictionary = economy.interstitial
 	data.levels_since_ad = int(data.levels_since_ad) + 1
-	if data.no_ads or level_id < int(rule.from_level):
+	if ad_free() or level_id < int(rule.from_level):
 		return false
 	if int(data.levels_since_ad) < int(rule.every_levels):
 		return false

@@ -43,12 +43,12 @@ func _button(info: Dictionary, text: String, style: String, action: Callable, sz
 
 ## Ad button caption: after "remove ads" the reward is free, so no "watch ad".
 func _ad_label(text: String) -> String:
-	if not app.profile.data.no_ads:
+	if not app.profile.ad_free():
 		return text
 	return text.replace("看广告 ", "免费 ").replace("看广告", "免费").replace("免费 免费", "免费")  # i18n: parts; the results are in the tables
 
 func _ad_icon() -> String:
-	return "" if app.profile.data.no_ads else "icon_ad_tv"
+	return "" if app.profile.ad_free() else "icon_ad_tv"
 
 ## Rewarded-ad button that respects the daily limit; `reward` runs on success.
 func _ad_button(info: Dictionary, text: String, kind: String, reward: Callable) -> TextureButton:
@@ -142,32 +142,13 @@ func settings() -> void:
 			_style_toggle(toggle, on))
 		row.add_child(toggle)
 		body.add_child(row)
-	# Language: a plain settings row, the current language (in its own name)
-	# and a down arrow on the right; a tap opens a drop-down list of the
-	# languages under the row (producer 2026-11-11).
-	var lang_row := _fixed_row(120)
-	var lang_hit := Button.new()
-	lang_hit.flat = true
-	lang_hit.focus_mode = Control.FOCUS_NONE
-	lang_hit.size = Vector2(777, 120)
-	# Kept on the popup's node (freed with it) for debug shots; a field here
-	# would tie this object to itself and leak at exit.
-	info.root.set_meta("open_language", func(): _language_list(info, lang_row))
-	lang_hit.pressed.connect(func():
-		app.sound.play("tap")
-		_language_list(info, lang_row))
-	lang_row.add_child(lang_hit)
-	if Kit.tex("icon_language"):
-		Kit.art(lang_row, "icon_language", Rect2(30, 12, 150, 96))
-	Kit.text_at(lang_row, "语言", Rect2(205, 25, 260, 70), 56, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Kit.text_at(lang_row, Lang.name_of(Lang.code), Rect2(440, 28, 240, 64), 48, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	if Kit.tex("row_arrow"):
-		var arrow := Kit.art(lang_row, "row_arrow", Rect2(694, 35, 31, 50))
-		arrow.pivot_offset = arrow.size / 2
-		arrow.rotation_degrees = 90
-	else:
-		Kit.text_at(lang_row, "⌄", Rect2(680, 20, 50, 60), 60, Kit.BROWN)
-	body.add_child(lang_row)
+	# A build may keep just the three switches (build flag simple_settings),
+	# and a Chinese-only build has no language row.
+	if app.build_on("simple_settings"):
+		Kit.finish_popup(info, 50.0)
+		return
+	if not app.build_on("zh_only"):
+		_language_row(info, body)
 	body.add_child(_fixed_row(14))
 	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"], ["恢复购买", ""]]
 	if app.ads.privacy_options_required():
@@ -206,6 +187,35 @@ func settings() -> void:
 ## The language drop-down: a cream card with a pink rim under the language
 ## row's right side, one line per language in its own name, a tick on the
 ## current one. A tap outside closes it; a pick switches and reopens settings.
+
+## Language: a plain settings row, the current language (in its own name)
+## and a down arrow on the right; a tap opens a drop-down list of the
+## languages under the row (producer 2026-11-11).
+func _language_row(info: Dictionary, body: VBoxContainer) -> void:
+	var lang_row := _fixed_row(120)
+	var lang_hit := Button.new()
+	lang_hit.flat = true
+	lang_hit.focus_mode = Control.FOCUS_NONE
+	lang_hit.size = Vector2(777, 120)
+	# Kept on the popup's node (freed with it) for debug shots; a field here
+	# would tie this object to itself and leak at exit.
+	info.root.set_meta("open_language", func(): _language_list(info, lang_row))
+	lang_hit.pressed.connect(func():
+		app.sound.play("tap")
+		_language_list(info, lang_row))
+	lang_row.add_child(lang_hit)
+	if Kit.tex("icon_language"):
+		Kit.art(lang_row, "icon_language", Rect2(30, 12, 150, 96))
+	Kit.text_at(lang_row, "语言", Rect2(205, 25, 260, 70), 56, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.text_at(lang_row, Lang.name_of(Lang.code), Rect2(440, 28, 240, 64), 48, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if Kit.tex("row_arrow"):
+		var arrow := Kit.art(lang_row, "row_arrow", Rect2(694, 35, 31, 50))
+		arrow.pivot_offset = arrow.size / 2
+		arrow.rotation_degrees = 90
+	else:
+		Kit.text_at(lang_row, "⌄", Rect2(680, 20, 50, 60), 60, Kit.BROWN)
+	body.add_child(lang_row)
+
 func _language_list(info: Dictionary, row: Control) -> void:
 	var root: Control = info.root
 	var shield := Button.new()

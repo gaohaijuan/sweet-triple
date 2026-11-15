@@ -74,7 +74,7 @@ func _rebuild() -> void:
 	var free := _card("card_wide", Rect2(37, y, 1010, 178))
 	Kit.art(free, "icon_free_coins", Rect2(35, 16, 281, 145), "免费", Color("#C8E6C9"))
 	Kit.text_at(free, "免费金币", Rect2(345, 22, 330, 64), 56, Kit.BROWN, Kit.CREAM, 6)
-	Kit.text_at(free, tr("免费领 %d 金币" if app.profile.data.no_ads else "看广告领 %d 金币") % int(app.economy.ad_free_coins), Rect2(330, 92, 345, 48), 38, Kit.BROWN)
+	Kit.text_at(free, tr("免费领 %d 金币" if app.profile.ad_free() else "看广告领 %d 金币") % int(app.economy.ad_free_coins), Rect2(330, 92, 345, 48), 38, Kit.BROWN)
 	var fb := _price_button(free, tr("免费 (%d/%d)") % [left, int(app.economy.ad_limits.free_coins)], "green", Rect2(687, 36, 293, 106), _free_coins)
 	if left <= 0:
 		fb.disabled = true
@@ -91,7 +91,7 @@ func _rebuild() -> void:
 	Kit.text_at(bundle, tr("撤回、移出、洗牌 各 %d 个") % int(app.economy.booster_bundle.each), Rect2(320, 104, 360, 48), 36, Kit.BROWN)
 	_price_button(bundle, "%d" % int(app.economy.booster_bundle.price), "pink", Rect2(687, 43, 293, 116), _buy_bundle, "coin_small")
 	y += 216
-	if not app.profile.data.no_ads:
+	if not app.profile.ad_free():
 		var na := _card("card_wide", Rect2(36, y, 1011, 201))
 		Kit.art(na, "icon_no_ads", Rect2(64, 15, 247, 168), "去广告", Color("#FDE0EA"))
 		Kit.text_at(na, "去除广告", Rect2(330, 30, 340, 66), 56, Kit.BROWN, Kit.CREAM, 6)

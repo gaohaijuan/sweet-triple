@@ -120,6 +120,12 @@ func _ads() -> void:
 	p.data.no_ads = true
 	p.data.levels_since_ad = 10
 	check(not p.interstitial_due(30, t + 99999), "no interstitials after buying no-ads")
+	var q := fresh(t)
+	check(not q.ad_free(), "ads on by default")
+	q.ads_off = true
+	q.data.levels_since_ad = 10
+	check(q.ad_free() and not q.interstitial_due(30, t + 99999), "a build without ads: ad offers free, no interstitials")
+	check(not q.data.no_ads, "a build without ads does not mark remove-ads as bought")
 
 func _purchases() -> void:
 	var t := 1_800_000_000
