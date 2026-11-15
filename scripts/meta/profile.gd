@@ -8,6 +8,7 @@ var economy: Dictionary
 var data: Dictionary
 var path := SAVE_PATH
 var ads_off := false      # build without ads (app sets it; not saved)
+var iap_off := false      # build without in-app purchases (app sets it; not saved)
 
 func _init(economy_def: Dictionary, save_path := SAVE_PATH) -> void:
 	economy = economy_def
@@ -343,7 +344,7 @@ func iap(id: String) -> Dictionary:
 
 func iap_available(id: String, now: int) -> bool:
 	var p := iap(id)
-	if p.is_empty():
+	if p.is_empty() or iap_off:
 		return false
 	if p.get("once", false) and data.purchases.has(id):
 		return false

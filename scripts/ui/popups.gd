@@ -142,15 +142,21 @@ func settings() -> void:
 			_style_toggle(toggle, on))
 		row.add_child(toggle)
 		body.add_child(row)
-	# A build may keep just the three switches (build flag simple_settings),
-	# and a Chinese-only build has no language row.
+	# The 中文版 (build flag simple_settings) keeps the three switches, the
+	# language shown but fixed, and the version; a Chinese-only build shows
+	# its language without the drop-down.
+	var fixed: bool = app.build_on("zh_only")
 	if app.build_on("simple_settings"):
+		_language_row(info, body, true)
+		body.add_child(_fixed_row(14))
+		body.add_child(_version_label())
 		Kit.finish_popup(info, 50.0)
 		return
-	if not app.build_on("zh_only"):
-		_language_row(info, body)
+	_language_row(info, body, fixed)
 	body.add_child(_fixed_row(14))
 	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"], ["恢复购买", ""]]
+	if not app.build_on("iap", true):
+		links.pop_back()
 	if app.ads.privacy_options_required():
 		# Where the consent law applies, players can change their ad choice.
 		links.insert(2, ["隐私选项", ""])
@@ -178,10 +184,13 @@ func settings() -> void:
 		if i < links.size() - 1:
 			Kit.nine(row, "row_divider", Rect2(43, 93, 696, 4), [7, 0, 7, 0], Color("#F4B6C8"))
 		body.add_child(row)
+	body.add_child(_version_label())
+	Kit.finish_popup(info, 50.0)
+
+func _version_label() -> Label:
 	var v := Kit.label("版本 1.0.0", 38, Kit.BROWN)
 	v.custom_minimum_size = Vector2(0, 70)
-	body.add_child(v)
-	Kit.finish_popup(info, 50.0)
+	return v
 
 ## A fixed-height row for absolute layouts inside a popup body.
 ## The language drop-down: a cream card with a pink rim under the language
@@ -190,9 +199,17 @@ func settings() -> void:
 
 ## Language: a plain settings row, the current language (in its own name)
 ## and a down arrow on the right; a tap opens a drop-down list of the
-## languages under the row (producer 2026-11-11).
-func _language_row(info: Dictionary, body: VBoxContainer) -> void:
+## languages under the row (producer 2026-11-11). A `fixed` row only shows
+## the language, centred over the switches' column, with no arrow.
+func _language_row(info: Dictionary, body: VBoxContainer, fixed := false) -> void:
 	var lang_row := _fixed_row(120)
+	if fixed:
+		if Kit.tex("icon_language"):
+			Kit.art(lang_row, "icon_language", Rect2(30, 12, 150, 96))
+		Kit.text_at(lang_row, "语言", Rect2(205, 25, 260, 70), 56, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		Kit.text_at(lang_row, Lang.name_of(Lang.code), Rect2(463, 28, 320, 64), 48, Kit.BROWN)
+		body.add_child(lang_row)
+		return
 	var lang_hit := Button.new()
 	lang_hit.flat = true
 	lang_hit.focus_mode = Control.FOCUS_NONE
@@ -788,24 +805,25 @@ func checkin() -> void:
 			cell.modulate = Color(0.85, 0.8, 0.76)
 		var ink := Color("#915C41") if claimed else Kit.BROWN
 		var w := rect.size.x
-		Kit.text_at(cell, Lang.t("第%d天") % (i + 1), Rect2(0, 8, w, 50), 48, ink)
-		var amount := ""
+		var h := rect.size.y
+		# Two rows (producer 2026-11-15): the day, set down off the rim, then
+		# the reward's icon on the left and its amount (+150) on the right.
+		Kit.text_at(cell, Lang.t("第%d天") % (i + 1), Rect2(0, 30, w, 54), 48, ink)
 		if i == 6:
-			Kit.art(cell, "chest_small", Rect2(w / 2 - 116, 74, 232, 150), "宝箱", Color("#F8BBD0"))
-			amount = Lang.t("%d+道具") % int(r.get("coins", 0))
-			Kit.count_label(cell, amount, Rect2(w / 2 - 200, 230, 400, 60), 58)
+			Kit.art(cell, "chest_small", Rect2(w / 2 - 250, 112, 232, 150), "宝箱", Color("#F8BBD0"))
+			Kit.count_label(cell, Lang.t("%d+道具") % int(r.get("coins", 0)), Rect2(w / 2 + 2, 150, 300, 72), 64)
 		else:
+			var amount := ""
 			if r.has("coins"):
-				Kit.art(cell, "coin_small", Rect2(w / 2 - 50, 72, 100, 97), "金", Color("#F5B82E"))
-				amount = str(int(r.coins))
+				Kit.art(cell, "coin_small", Rect2(26, 122, 92, 89), "金", Color("#F5B82E"))
+				amount = "+%d" % int(r.coins)
 			else:
 				var k: String = r.boosters.keys()[0]
-				Kit.art(cell, icons.get(k, "icon_shuffle"), Rect2(w / 2 - 66, 76, 132, 90), "道具", Color("#C8E6C9"))
+				Kit.art(cell, icons.get(k, "icon_shuffle"), Rect2(18, 130, 108, 74), "道具", Color("#C8E6C9"))
 				amount = "×%d" % int(r.boosters[k])
-			# Kept clear of the cell's rounded bottom edge (UI audit 2026-11-10).
-			Kit.count_label(cell, amount, Rect2(0, 174, w, 56), 52)
+			Kit.count_label(cell, amount, Rect2(118, 136, w - 130, 62), 54)
 		if claimed:
-			Kit.art(cell, "check_stamp", Rect2(w / 2 + 34, 135, 72, 71), "✔", Color("#7CC84A"))
+			Kit.art(cell, "check_stamp", Rect2(w - 86, h - 84, 72, 71), "✔", Color("#7CC84A"))
 	if today >= 0:
 		_ad_pill_at(box, "看广告 双倍领取", "checkin_double", Rect2(Vector2(141, 1383) - o, Vector2(793, 176)), func():
 			app.profile.claim_checkin(app.now(), true)

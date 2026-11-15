@@ -73,6 +73,7 @@ func _ready() -> void:
 	# Test builds may open every level on the map without touching progress.
 	unlock_all = build_on("unlock_all")
 	profile.ads_off = not build_on("ads", true)
+	profile.iap_off = not build_on("iap", true)
 	sound = Sound.new()
 	add_child(sound)
 	apply_settings()
@@ -121,21 +122,32 @@ func _fit_screen() -> void:
 			Kit.inset_bottom = (screen.y - safe.end.y) * k
 
 ## Build switches: --name=value on the command line, else data/build.json
-## (set with tools/build_flags.py), else `fallback`.
+## (set with tools/build_flags.py), else the edition's value, else `fallback`.
+##   edition          "global" (Google Play: in-app purchases, languages) or
+##                    "cn" (中文版: no purchases, Chinese, coin shop); it
+##                    presets the switches below, which can still be set one by one
 ##   unlock_all       every level open on the map (test builds)
 ##   ads              false: no ads anywhere, every ad offer is free
+##   iap              false: no purchases and no pack offers or pop-ups
 ##   zh_only          Chinese only, no language choice
-##   simple_settings  settings hold just music, sound and vibration
+##   simple_settings  settings hold the three switches, the language and the version
 ##   shop             "classic" (coin packs, starter pack, bundle, remove-ads,
 ##                    free coins by ad) or "coin" (boosters for coins only)
+const EDITIONS := {
+	"global": {},
+	"cn": {"iap": false, "zh_only": true, "simple_settings": true, "shop": "coin"},
+}
+
 func build_value(name: String, fallback: Variant) -> Variant:
 	if debug_args.has(name):
 		return debug_args[name]
+	var d = {}
 	if FileAccess.file_exists("res://data/build.json"):
-		var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
-		if d is Dictionary and d.has(name):
-			return d[name]
-	return fallback
+		d = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
+	if d is Dictionary and d.has(name):
+		return d[name]
+	var edition: String = String(debug_args.get("edition", d.get("edition", "global") if d is Dictionary else "global"))
+	return EDITIONS.get(edition, {}).get(name, fallback)
 
 func build_on(name: String, fallback := false) -> bool:
 	return str(build_value(name, fallback)).to_lower() not in ["false", "0", "off", "no"]

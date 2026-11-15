@@ -201,21 +201,10 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 			hit.pressed.connect(claim)
 	var tag: String = app.difficulty(i)
 	if tag != "normal" and state != "locked" and state != "done":
-		# Pressed onto the top of its node's disc (producer 2026-11-12), slid
-		# sideways off the next two nodes when they rise into its row; 1.35x
-		# the first cut (audit-4: words 12-15 px tall).
+		# Pressed onto the top of its node's disc, centred over it (producer
+		# 2026-11-12 and 2026-11-15); 1.35x the first cut (audit-4: words
+		# 12-15 px tall).
 		var tr := Rect2(p.x - 101, rect.position.y - 101 + 34, 202, 101)
-		for k in [1, 2]:
-			if i + k >= app.levels.size() or (i + k) / PER != i / PER:
-				break
-			var q := _node_pos(i + k)
-			var other := Rect2(q - Vector2(93, 75), Vector2(186, 150))
-			if not other.intersects(tr.grow(6)):
-				continue
-			if q.x < p.x:
-				tr.position.x = other.end.x + 6
-			else:
-				tr.position.x = other.position.x - 6 - tr.size.x
 		tr.position.x = clampf(tr.position.x, 16, 1064 - tr.size.x)
 		Kit.art(content, "tag_hard" if tag == "hard" else "tag_super", tr, "", Color("#E53935") if tag == "hard" else Color("#8E24AA"))
 		# The plate's face is (20, 35)-(182, 81) here: words 4 px higher than
@@ -245,16 +234,17 @@ func _header() -> void:
 
 func _bottom_bar() -> void:
 	var bottom := Kit.band(self, 1.0)
-	var r := Rect2(53, 1711, 994, 172)
+	# Lifted off the screen's bottom edge, with a bigger star, count and
+	# chest centred in the bar (producer 2026-11-15). The bar's inner cream
+	# runs x 136-966 and 30-144 px down the bar (centre 87).
+	var r := Rect2(53, 1682, 994, 172)
 	Kit.art(bottom, "map_bottom_bar", r, "", Color("#FFF4DE"))
-	# The bar's inner cream runs x 136-966, y 1741-1855 (centre 1798): the
-	# star and the chest sit inside it with a margin (producer 2026-11-12:
-	# both touched the rim).
-	Kit.art(bottom, "star", Rect2(186, 1757, 88, 83), "★", Color("#FFC233"))
+	var mid := r.position.y + 87
+	Kit.art(bottom, "star", Rect2(176, mid - 52, 110, 104), "★", Color("#FFC233"))
 	var pr: Vector2i = app.profile.chest_progress()
 	var ready := pr.x >= pr.y
-	Kit.text_at(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(304, 1752, 380, 92), 64, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var chest := Kit.art_button(bottom, "chest_closed", Rect2(812, 1750, 104, 96), "箱")
+	Kit.text_at(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(300, mid - 50, 480, 100), 80, Kit.BROWN)
+	var chest := Kit.art_button(bottom, "chest_closed", Rect2(790, mid - 62, 148, 124), "箱")
 	chest.pressed.connect(func(): app.popups.star_chest())
 	if ready:
 		chest.create_tween().set_loops().tween_property(chest, "rotation", 0.08, 0.15).from(-0.08).set_trans(Tween.TRANS_SINE)
