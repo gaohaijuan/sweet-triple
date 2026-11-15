@@ -134,9 +134,9 @@ func _purchases() -> void:
 	check(p.grant_purchase("coins_3300", t), "coin packs can be bought again")
 	check(p.grant_purchase("starter", t) and p.booster_count("undo") == 8 and p.booster_count("magnet") == 3 and p.booster_count("extra_slot") == 3, "starter pack gives boosters")
 	check(not p.iap_available("starter", t), "starter pack only once")
-	var q := fresh(t)
-	q.iap_off = true
-	check(not q.iap_available("starter", t) and not q.iap_available("coins_3300", t), "a build without purchases offers no packs")
+	var shut := fresh(t)
+	shut.iap_off = true
+	check(not shut.iap_available("starter", t) and not shut.iap_available("coins_3300", t), "a build without purchases offers no packs")
 	var q := fresh(t)
 	check(q.iap_available("starter", t + 40 * 86400), "starter pack never expires")
 	# Limited pack: opens when level 5 is reached, ¥0.1, for 3 days from then.
