@@ -57,14 +57,14 @@ func setup(owner_app, _args: Dictionary) -> void:
 		_add_row(definition)
 	# Footer words fill their buttons, centred on the painted pill.
 	_label("每日签到", Rect2(158, 1490, 280, 86), 40)
-	_label("闯关赚金币", Rect2(498, 1490, 284, 86), 40, TEXT_PRIMARY, true)
+	_label("闯关赚金币", Rect2(498, 1490, 284, 86), 40, Color.WHITE, true, TEXT_PRIMARY)
 	_hit(Rect2(147, 1484, 303, 99), func(): app.popups.checkin())
 	_hit(Rect2(488, 1484, 304, 99), func(): app.goto("map"))
 	app.wallet_changed.connect(_refresh)
 	_refresh()
 
-func _label(value: String, rect: Rect2, font_size: int, color := TEXT_PRIMARY, outline := false) -> Label:
-	var label := Kit.label(value, font_size, color, TEXT_OUTLINE if outline else Color.TRANSPARENT, 2 if outline else 0)
+func _label(value: String, rect: Rect2, font_size: int, color := TEXT_PRIMARY, outline := false, outline_color := TEXT_OUTLINE) -> Label:
+	var label := Kit.label(value, font_size, color, outline_color if outline else Color.TRANSPARENT, 2 if outline else 0)
 	label.add_theme_font_override("font", Art.font)
 	label.position = rect.position
 	label.size = rect.size
@@ -110,7 +110,7 @@ func _add_row(definition: Array) -> void:
 	style.set_corner_radius_all(42)
 	muted.add_theme_stylebox_override("panel", style)
 	canvas.add_child(muted)
-	var action_label := _label("", Rect2(610, center - 20, 216, 84), 32, TEXT_PRIMARY, true)
+	var action_label := _label("", Rect2(610, center - 20, 216, 84), 32, Color.WHITE, true, TEXT_PRIMARY)
 	_hit(Rect2(603, center - 20, 232, 84), _buy.bind(kind))
 	rows[kind] = {"center": center, "count": count, "deficit": deficit, "muted": muted, "action": action_label}
 

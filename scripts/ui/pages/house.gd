@@ -18,7 +18,6 @@ const WALL_TILE := 190.0     # on-screen size of one wallpaper repeat
 const FLOOR_TILE := 230.0
 const DEFAULT_MAIN := "#F06A9E"
 const BALANCE_FONT_SIZE := 48
-const PROGRESS_FONT_SIZE := 36
 
 var app
 var house: Dictionary
@@ -34,7 +33,6 @@ var panel: Control
 var selected := ""
 var preview := {}            # {"slot", "item", "color"} shown but not bought
 var balance: Label
-var progress: Label
 var bar: Control             # furniture list under the house: one card per slot
 var tag: Control             # name bubble over the selected piece
 var said: Label                    # the message now showing
@@ -52,21 +50,10 @@ func setup(owner_app, _args: Dictionary) -> void:
 	back.pressed.connect(func(): app.goto("home"))
 	Kit.art(top, "popup_ribbon", Rect2(213, 13, 590, 170))
 	Kit.ribbon_title(top, "我的糖果屋", Rect2(213, 13, 590, 170))
-	# Reuse both original header pictures in an equal-size row below the title.
-	var pill := Rect2(386, 182, 330, 94)
-	var plaque := Rect2(734, 182, 330, 94)
+	# Keep the original wallet picture centred below the title.
+	var pill := Rect2((1080 - 330) / 2.0, 182, 330, 94)
 	Kit.art(top, "coin_pill", pill)
 	balance = Kit.text_at(top, "", Kit.pill_text_rect("coin_pill", pill), BALANCE_FONT_SIZE, Kit.BROWN)
-	if Kit.tex("plaque_progress"):
-		Kit.art(top, "plaque_progress", plaque)
-		# Scale the existing picture's blank face with the frame, including text.
-		var k := plaque.size / Vector2(648, 184)
-		var dy := -5.0 if Lang.code in ["ja", "ko"] else 0.0
-		var words := Rect2(plaque.position + Vector2(160, 72) * k + Vector2(0, dy), Vector2(344, 80) * k)
-		progress = Kit.text_at(top, "", words, PROGRESS_FONT_SIZE, Kit.BROWN)
-	else:
-		Kit.nine(top, "tag_plate", plaque, [42, 14, 43, 14])
-		progress = Kit.text_at(top, "", plaque.grow_individual(-20, -14, -20, -14), PROGRESS_FONT_SIZE, Kit.BROWN)
 	bar = Kit.band(self, 0.8)
 	tools = Kit.band(self, 0.8)
 	_refresh_bar()
@@ -373,10 +360,6 @@ func _refresh_header() -> void:
 	if not is_instance_valid(balance):
 		return
 	Kit.set_fit(balance, str(app.profile.data.coins), BALANCE_FONT_SIZE)
-	var p: Vector2i = app.profile.house_progress(room)
-	progress.text = tr("装修度 %d/%d") % [p.x, p.y]
-	# Refit on every change: 10/10 is wider than 0/10.
-	Kit.set_fit(progress, progress.text, PROGRESS_FONT_SIZE)
 
 # ---------------------------------------------------------------- picking
 
