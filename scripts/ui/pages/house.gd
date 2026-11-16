@@ -681,6 +681,10 @@ func _open_drawer(slot_id: String) -> void:
 					child.size = state.size
 			card.add_child(state)
 		else:
+			var price_base := Kit.pill("", "cream", Vector2(220, 64))
+			price_base.position = Vector2(48, 252)
+			price_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card.add_child(price_base)
 			Kit.art(card, "coin_small", Rect2(60, 258, 52, 52))
 			Kit.text_at(card, str(int(it.price)), Rect2(110, 254, 150, 58), 40, Kit.BROWN)
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
