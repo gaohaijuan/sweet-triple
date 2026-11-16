@@ -61,6 +61,7 @@ func _ready() -> void:
 	economy = JSON.parse_string(FileAccess.get_file_as_string("res://data/economy.json"))
 	levels = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json")).levels
 	var save_path: String = debug_args.get("profile", Profile.SAVE_PATH)
+	var had_profile := FileAccess.file_exists(save_path)
 	profile = Profile.new(economy, save_path)
 	if debug_args.has("fresh") and FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
@@ -101,7 +102,12 @@ func _ready() -> void:
 	elif debug_args.has("page"):
 		goto(debug_args.page)
 	else:
-		goto("splash")
+		# The desktop WeChat preview follows the release entry flow without
+		# resetting existing desktop progress or accepting privacy on its behalf.
+		var emulate_wechat := debug_args.has("wechat-preview")
+		var first_entry: bool = preload("res://scripts/services/wechat_first_run.gd").start_if_needed(self, OS.has_feature("wechat") or (emulate_wechat and not had_profile))
+		if not first_entry:
+			goto("splash")
 	if debug_args.has("open"):
 		get_tree().create_timer(1.2).timeout.connect(func(): popups.debug_open(debug_args.open))
 

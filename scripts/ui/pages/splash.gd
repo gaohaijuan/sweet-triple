@@ -30,7 +30,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	tw.tween_callback(_loaded)
 
 func _loaded() -> void:
-	if app.profile.data.privacy_accepted:
+	if OS.has_feature("wechat") or app.debug_args.has("wechat-preview") or app.profile.data.privacy_accepted:
 		app.goto("home")
 	else:
 		app.popups.privacy(func(): app.goto("home"))

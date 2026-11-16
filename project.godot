@@ -14,6 +14,9 @@ general/ios/enabled=false
 
 [application]
 
+boot_splash/show_image=false
+boot_splash/minimum_display_time=0
+
 config/name="甜点三连 · Sweet Triple"
 config/name_localized={
 "ja": "Candy House",
