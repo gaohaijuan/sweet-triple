@@ -79,13 +79,22 @@ func _pill_at(box: Control, text: String, style: String, rect: Rect2, action: Ca
 	return b
 
 ## Green rewarded-ad pill at a rect; greyed out when today's limit is used.
-func _ad_pill_at(box: Control, text: String, kind: String, rect: Rect2, reward: Callable) -> TextureButton:
-	var b := _pill_at(box, _ad_label(text), "green", rect, func():
+func _ad_pill_at(box: Control, text: String, kind: String, rect: Rect2, reward: Callable, once := false) -> TextureButton:
+	var b := _pill_at(box, _ad_label(text), "green", rect, func(): pass, _ad_icon())
+	var consumed := [false]
+	b.pressed.connect(func():
+		if consumed[0] or b.disabled:
+			return
+		b.disabled = true
 		app.ads.show_rewarded(kind, func(ok):
 			if ok:
+				consumed[0] = once
 				app.profile.note_ad(kind, app.now())
 				reward.call()
-				app.save()), _ad_icon())
+				app.save()
+			if is_instance_valid(b) and not b.is_queued_for_deletion():
+				b.disabled = consumed[0] or app.profile.ads_left(kind, app.now()) <= 0
+				b.modulate.a = 0.5 if b.disabled else 1.0))
 	if app.profile.ads_left(kind, app.now()) <= 0:
 		b.disabled = true
 		b.modulate.a = 0.5
@@ -735,11 +744,10 @@ func win(index: int, stars: int, coins: int, on_next: Callable) -> void:
 	Kit.art(box, "coin_reward_chip", Rect2(Vector2(303, 906) - o, Vector2(465, 156)), "", Color("#FFF4DE"))
 	var c := Kit.text_at(box, "+%d" % coins, Rect2(Vector2(510, 930) - o, Vector2(220, 88)), 80, Kit.BROWN)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var ad := _ad_pill_at(box, "看广告 双倍金币", "win_double", Rect2(Vector2(153, 1121) - o, Vector2(775, 184)), func():
+	_ad_pill_at(box, "看广告 双倍金币", "win_double", Rect2(Vector2(153, 1121) - o, Vector2(775, 184)), func():
 		app.profile.add_coins(coins)
 		c.text = "+%d" % (coins * 2)
-		app.toast("金币翻倍!"))
-	ad.pressed.connect(func(): ad.disabled = true; ad.modulate.a = 0.5, CONNECT_DEFERRED)
+		app.toast("金币翻倍!"), true)
 	var multiplier := Kit.nine(box, "tag_x2", Rect2(Vector2(449, 1078) - o, Vector2(182, 84)), [45, 20, 45, 20], Color("#F06292"))
 	multiplier.pivot_offset = multiplier.size / 2
 	multiplier.scale = Vector2(1.2, 1.2)
