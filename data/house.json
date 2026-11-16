@@ -860,8 +860,8 @@
       "id": "gift_plant",
       "tier": 3,
       "pos": [
-       936,
-       775
+       686,
+       631
       ],
       "width": 88,
       "anchor": [
@@ -927,21 +927,6 @@
         0.6
        ]
       }
-     },
-     {
-      "id": "gift_basket",
-      "tier": 6,
-      "pos": [
-       668,
-       672
-      ],
-      "width": 76,
-      "anchor": [
-       90.0,
-       169.2
-      ],
-      "layer": "depth_sorted",
-      "support": null
      },
      {
       "id": "gift_bunting",
