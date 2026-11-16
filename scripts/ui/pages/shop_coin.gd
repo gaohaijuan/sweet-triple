@@ -107,8 +107,12 @@ func _region(source_name: String, source: Rect2, target: Rect2, flip := false) -
 	image.flip_v = flip
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_SCALE
-	image.position = target.position
-	image.size = target.size
+	# Adjacent atlas strips can land between device pixels after scaling.
+	# Bleed the painted backdrop by one source unit at each vertical edge;
+	# labels, card centres and touch targets keep their exact layout.
+	var bleed := 0.0 if flip else 1.0
+	image.position = target.position - Vector2(0, bleed)
+	image.size = target.size + Vector2(0, bleed * 2.0)
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(image)
 
