@@ -10,6 +10,9 @@ const TEXT_SECONDARY := Color("#603014")
 const TEXT_STATUS := Color("#7A2A43")
 const TEXT_PRICE := Color("#572504")
 const TEXT_OUTLINE := Color("#FFF2CD")
+const BUY_FONT_SIZE := 35
+# The last two painted buttons sit slightly above their row's regular grid.
+const BUY_Y_OFFSETS := {"extra_slot": -4.5, "magnet": -6.0}
 const ROWS := [
 	["undo", "撤回", "撤回上次未消除的拿取", 544.0],
 	["move_out", "移出", "将最多三个甜点暂存", 735.0],
@@ -48,7 +51,8 @@ func setup(owner_app, _args: Dictionary) -> void:
 		canvas.add_child(image)
 	Kit.art(canvas, "button_back", Rect2(16, 27, 100, 104))
 	_hit(Rect2(16, 27, 100, 104), func(): app.goto("home"))
-	_label("商店", Rect2(322, 82, 300, 80), 64, TEXT_PRIMARY, true)
+	var title_label := _label("商店", Rect2(322, 82, 300, 80), 64, Kit.CREAM, true, Kit.OUTLINE)
+	title_label.add_theme_constant_override("outline_size", 4)
 	_label("我的金币", Rect2(205, 294, 220, 52), 40)
 	Kit.art(canvas, "coin_small", Rect2(438, 280, 78, 80))
 	balance = _label("", Rect2(530, 289, 188, 60), 44)
@@ -101,17 +105,24 @@ func _add_row(definition: Array) -> void:
 	Kit.art(canvas, "coin_small", Rect2(coin_left, center - 71, 38, 39))
 	var price_label := _label(price_text, Rect2(coin_left + 48, center - 76, price_width + 2, 48), 36, TEXT_PRICE)
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var button_y: float = center - 20.0 + float(BUY_Y_OFFSETS.get(kind, 0.0))
+	var button_rect := Rect2(603, button_y, 232, 84)
 	var muted := Panel.new()
-	muted.position = Vector2(603, center - 20)
-	muted.size = Vector2(232, 84)
+	muted.position = button_rect.position
+	muted.size = button_rect.size
 	muted.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#fff8e5bb")
 	style.set_corner_radius_all(42)
 	muted.add_theme_stylebox_override("panel", style)
 	canvas.add_child(muted)
-	var action_label := _label("", Rect2(610, center - 20, 216, 84), 32, Color.WHITE, true, TEXT_PRIMARY)
-	_hit(Rect2(603, center - 20, 232, 84), _buy.bind(kind))
+	var action_label := _label("", Rect2(Vector2(610, button_y), Vector2(216, 84)), BUY_FONT_SIZE, Color.WHITE, true, TEXT_PRIMARY)
+	# Slight simulated weight on the existing font; no replacement font asset.
+	var buy_font := FontVariation.new()
+	buy_font.base_font = Art.font
+	buy_font.variation_embolden = 0.5
+	action_label.add_theme_font_override("font", buy_font)
+	_hit(button_rect, _buy.bind(kind))
 	rows[kind] = {"center": center, "count": count, "deficit": deficit, "muted": muted, "action": action_label}
 
 func _refresh() -> void:

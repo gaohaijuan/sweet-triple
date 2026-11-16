@@ -48,8 +48,9 @@ func setup(owner_app, _args: Dictionary) -> void:
 	var top := Kit.band(self, 0.0)
 	var back := Kit.art_button(top, "button_back", Rect2(18, 14, 131, 132), "返")
 	back.pressed.connect(func(): app.goto("home"))
-	Kit.art(top, "popup_ribbon", Rect2(213, 13, 590, 170))
-	Kit.ribbon_title(top, "我的糖果屋", Rect2(213, 13, 590, 170))
+	var title_rect := Rect2((1080 - 590) / 2.0, 13, 590, 170)
+	Kit.art(top, "popup_ribbon", title_rect)
+	Kit.ribbon_title(top, "我的糖果屋", title_rect)
 	# Keep the original wallet picture centred below the title.
 	var pill := Rect2((1080 - 330) / 2.0, 182, 330, 94)
 	Kit.art(top, "coin_pill", pill)
