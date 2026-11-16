@@ -649,15 +649,15 @@ func _open_drawer(slot_id: String) -> void:
 	var slot := _slot_def(slot_id)
 	var p := _new_panel(String(slot.name))
 	var current: Dictionary = app.profile.house_slot(room.id, slot_id)
-	var confirm := Kit.pill("", "pink", Vector2(620, 150))
-	confirm.position = Vector2(230, 470)
+	var confirm := Kit.pill("", "pink", Vector2(620, 120))
+	confirm.position = Vector2(230, 520)
 	confirm.visible = false
 	p.add_child(confirm)
 	var cards: Array = []
 	for i in slot.items.size():
 		var it: Dictionary = slot.items[i]
 		var card := Control.new()
-		card.position = Vector2(52 + i * 330, 120)
+		card.position = Vector2(52 + i * 330, 170)
 		card.size = Vector2(316, 330)
 		p.add_child(card)
 		cards.append(card)
@@ -667,14 +667,20 @@ func _open_drawer(slot_id: String) -> void:
 		card.add_child(icon)
 		Kit.text_at(card, String(it.name), Rect2(10, 196, 296, 50), 36, Kit.BROWN)
 		var owned: bool = app.profile.house_owns(it.id)
-		if current.get("item", "") == it.id:
-			Kit.nine(card, "button_pill_cream", Rect2(48, 252, 220, 64), [60, 30, 60, 30], Color("#FFF1DC"), 0.5)
-			Kit.text_at(card, "使用中", Rect2(48, 254, 220, 58), 36, Kit.BROWN)
-		elif owned:
-			Kit.nine(card, "button_pill_green", Rect2(48, 252, 220, 64), [60, 30, 60, 30], Color("#7CC84A"), 0.5)
-			Kit.text_at(card, "已拥有", Rect2(48, 254, 220, 58), 36, Kit.CREAM, Color("#3D7415"), 6)
+		var in_use: bool = current.get("item", "") == it.id
+		if in_use or owned:
+			# Both states use the original pill artwork and its measured slices.
+			var state := Kit.pill("使用中" if in_use else "已拥有", "pink" if in_use else "green", Vector2(220, 64))
+			state.position = Vector2(48, 252)
+			state.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			for child in state.get_children():
+				if child is Label:
+					child.add_theme_font_size_override("font_size", 36)
+					child.add_theme_constant_override("outline_size", 6)
+					child.position = Vector2.ZERO
+					child.size = state.size
+			card.add_child(state)
 		else:
-			Kit.nine(card, "price_chip", Rect2(48, 252, 220, 64), [40, 20, 40, 20], Color("#FFF1DC"))
 			Kit.art(card, "coin_small", Rect2(60, 258, 52, 52))
 			Kit.text_at(card, str(int(it.price)), Rect2(110, 254, 150, 58), 40, Kit.BROWN)
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
@@ -691,7 +697,7 @@ func _set_pill(b: TextureButton, text: String, price: String) -> void:
 	for c in b.get_children():
 		if c is Label:
 			c.text = tr(text) + ("  " + price if price != "" else "")
-			c.add_theme_font_size_override("font_size", 68)
+			c.add_theme_font_size_override("font_size", 60)
 			Kit.shrink_to_fit(c, b.size.x - 80)
 
 func _icon(it: Dictionary) -> Control:
