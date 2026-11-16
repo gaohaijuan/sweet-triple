@@ -1,0 +1,239 @@
+extends SceneTree
+## Actual App, GameView, Popups and Profile; only the native ad callback is injected.
+
+const Profile = preload("res://scripts/meta/profile.gd")
+
+class ControlledAds extends Node:
+	var busy := false
+	var calls := 0
+	var callback := Callable()
+	func show_rewarded(_kind: String, done: Callable) -> void:
+		calls += 1
+		busy = true
+		callback = func(ok: bool):
+			busy = false
+			done.call(ok)
+	func show_interstitial(done: Callable) -> void: done.call()
+	func privacy_options_required() -> bool: return false
+	func show_privacy_options() -> void: pass
+
+var checks := 0
+var failures: Array[String] = []
+var qa_root := ""
+var report_path := ""
+var fixture_index := 0
+
+func _initialize() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--life-qa-root="):
+			qa_root = argument.trim_prefix("--life-qa-root=")
+		elif argument.begins_with("--report="):
+			report_path = argument.trim_prefix("--report=")
+	if qa_root == "":
+		push_error("Dedicated --life-qa-root directory required")
+		quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(qa_root)
+	call_deferred("_run")
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok: failures.append(what)
+
+func _button(node: Node, word: String) -> BaseButton:
+	if node.is_queued_for_deletion(): return null
+	if node is BaseButton:
+		for child in node.get_children():
+			if child is Label and child.text.contains(word): return node
+	for child in node.get_children():
+		var result := _button(child, word)
+		if result != null: return result
+	return null
+
+func _circle(node: Node) -> BaseButton:
+	if node.is_queued_for_deletion(): return null
+	if node is BaseButton and node.size.is_equal_approx(Vector2(120, 120)): return node
+	for child in node.get_children():
+		var result := _circle(child)
+		if result != null: return result
+	return null
+
+func _home_life_hit(node: Node) -> BaseButton:
+	if node.get_script() != null and node.get_script().resource_path.ends_with("/currency_bar.gd"):
+		for child in node.get_children():
+			if child is BaseButton and child.size.is_equal_approx(Vector2(364, 117)): return child
+	for child in node.get_children():
+		var result := _home_life_hit(child)
+		if result != null: return result
+	return null
+
+func _lost_from_legal_picks(state) -> bool:
+	for step in 200:
+		if state.is_finished(): return state.is_lost()
+		var counts := {}
+		for id in state.tray:
+			var kind: int = state.tiles[id].type
+			counts[kind] = int(counts.get(kind, 0)) + 1
+		var choices: Array = state.board_tiles().filter(func(tile): return state.can_pick(tile.id))
+		choices.sort_custom(func(a, b):
+			var ac := int(counts.get(int(a.type), 0))
+			var bc := int(counts.get(int(b.type), 0))
+			return int(a.id) < int(b.id) if ac == bc else ac < bc)
+		if choices.is_empty(): return state.is_lost()
+		state.pick(int(choices[0].id))
+	return false
+
+func _fixture(lives: int, lost := true, coins := 400):
+	fixture_index += 1
+	var app = load("res://scenes/app.tscn").instantiate()
+	# Even a test invocation without --profile must never load the player save.
+	app.debug_args = {"profile": qa_root.path_join("bootstrap-profile.json"), "page": "home"}
+	root.add_child(app)
+	await process_frame
+	app.popups.close_all()
+	app.profile = Profile.new(app.economy, qa_root.path_join("case-%d-profile.json" % fixture_index))
+	app.profile.data = app.profile._fresh(app.now())
+	app.profile.data.unlocked = 6
+	app.profile.data.coins = coins
+	app.profile.data.lives = lives
+	app.profile.data.lives_at = app.now()
+	app.profile.data.settings.lang = "zh"
+	app.profile.data.settings.lang_chosen = true
+	app.profile.data.settings.music = false
+	app.profile.data.settings.sfx = false
+	app.profile.ads_off = false
+	load("res://scripts/core/lang.gd").use("zh")
+	app.apply_settings()
+	app.ads.queue_free()
+	app.ads = ControlledAds.new()
+	app.add_child(app.ads)
+	if lost:
+		app.goto("game", {"level": 5})
+		await process_frame
+		check(_lost_from_legal_picks(app.page.view.state), "authored level 6 reaches a real loss by legal picks")
+		app.page.view._show_lose()
+		await create_timer(0.4).timeout
+	else:
+		app.goto("home")
+		await process_frame
+	return app
+
+func _restart(app) -> BaseButton:
+	var restart := _button(app.popup_layer, "重新开始")
+	check(restart != null, "actual failure/pause restart button exists")
+	if restart != null: restart.pressed.emit()
+	return restart
+
+func _press_start(app) -> bool:
+	var start := _button(app.popup_layer, "开始")
+	if start == null: return false
+	start.pressed.emit()
+	var page_id: int = app.page.get_instance_id()
+	start.pressed.emit()
+	check(app.page.get_instance_id() == page_id, "same start button cannot create two new attempts")
+	return true
+
+func _saved_lives(app) -> int:
+	var saved := Profile.new(app.economy, app.profile.path)
+	saved.load_or_create(app.now())
+	return saved.lives(app.now())
+
+func _dispose(app) -> void:
+	app.ads.callback = Callable()
+	app.popups.close_all()
+	app.queue_free()
+	await process_frame
+	await process_frame
+
+func _run() -> void:
+	var app = await _fixture(1)
+	var old_view = app.page.view
+	_restart(app)
+	check(app.profile.lives(app.now()) == 0, "last life is charged once when abandoning the lost attempt")
+	var ad := _button(app.popup_layer, "+1 体力")
+	check(ad != null, "restart with no lives opens actual recovery popup")
+	ad.pressed.emit()
+	var failed: Callable = app.ads.callback
+	failed.call(false)
+	check(app.profile.lives(app.now()) == 0 and not ad.disabled and _button(app.popup_layer, "开始") == null, "failed/closed video grants nothing and allows retry without starting")
+	ad.pressed.emit()
+	failed.call(true)
+	check(app.profile.lives(app.now()) == 0, "late callback from failed video cannot recover a life")
+	app.ads.callback.call(true)
+	app.ads.callback.call(true)
+	check(app.profile.lives(app.now()) == 1 and _saved_lives(app) == 1, "completed recovery grants one life and persists before continuing")
+	check(_button(app.popup_layer, "开始") != null, "recovery resumes the same-level start prompt")
+	old_view._give_up("restart")
+	check(app.profile.lives(app.now()) == 1, "old failed board cannot deduct the newly recovered life")
+	if _press_start(app):
+		await process_frame
+		check(app.page_name == "game" and app.page.view.level_index == 5 and not app.page.view.state.started() and app.profile.lives(app.now()) == 1, "new same-level attempt starts without paying the old failure again")
+		check(app.page.view.gifts.size() == 1 and app.profile.gift_count(6) == 0, "genuine failure still grants one consumed retry gift")
+		check(_lost_from_legal_picks(app.page.view.state), "new attempt can reach another real loss")
+		app.page.view._show_lose()
+		await create_timer(0.4).timeout
+		_restart(app)
+		check(app.profile.lives(app.now()) == 0, "a later genuine failed attempt still costs its own life")
+	await _dispose(app)
+
+	app = await _fixture(2)
+	var stale := _restart(app)
+	stale.pressed.emit()
+	check(app.profile.lives(app.now()) == 1 and app.popups.open.size() == 1, "duplicate old failure restart settles once and opens one start prompt")
+	await _dispose(app)
+
+	app = await _fixture(1)
+	old_view = app.page.view
+	_restart(app)
+	var cancel := _circle(app.popups.open.back())
+	check(cancel != null, "recovery close control exists")
+	cancel.pressed.emit()
+	await process_frame
+	check(app.profile.lives(app.now()) == 0 and app.page.view == old_view and not app.popups.is_open(), "cancelling recovery never automatically starts a level")
+	old_view._on_pause()
+	_restart(app)
+	check(app.profile.lives(app.now()) == 0 and _button(app.popup_layer, "+1 体力") != null, "retry after cancelling recovery does not repay the old failure")
+	await _dispose(app)
+
+	app = await _fixture(0, false)
+	var home_hit := _home_life_hit(app.page)
+	check(home_hit != null, "actual home life pill hit target exists")
+	home_hit.pressed.emit()
+	ad = _button(app.popup_layer, "+1 体力")
+	ad.pressed.emit()
+	app.ads.callback.call(true)
+	check(app.profile.lives(app.now()) == 1 and _saved_lives(app) == 1 and app.page_name == "home" and _button(app.popup_layer, "开始") == null, "home life recovery remains valid without starting a level")
+	await _dispose(app)
+
+	app = await _fixture(1, true, 200)
+	for index in 5: app.profile.note_ad("life", app.now())
+	_restart(app)
+	ad = _button(app.popup_layer, "+1 体力")
+	ad.pressed.emit()
+	check(ad.disabled and app.ads.calls == 0 and app.profile.lives(app.now()) == 0, "daily exhausted life offer does not call ads or grant a life")
+	_button(app.popup_layer, "补满体力").pressed.emit()
+	check(app.profile.lives(app.now()) == 5 and app.profile.data.coins == 0 and _saved_lives(app) == 5 and _button(app.popup_layer, "开始") != null, "coin refill persists full lives and resumes same-level start")
+	if _press_start(app):
+		await process_frame
+		check(app.page.view.level_index == 5 and app.profile.lives(app.now()) == 5, "coin-refilled retry does not charge old failure twice")
+	await _dispose(app)
+
+	app = await _fixture(1, true, 199)
+	_restart(app)
+	_button(app.popup_layer, "补满体力").pressed.emit()
+	check(app.profile.lives(app.now()) == 0 and app.profile.data.coins == 199 and _button(app.popup_layer, "开始") == null, "insufficient refill coins do not resume or mutate the wallet")
+	await _dispose(app)
+
+	app = await _fixture(1, false)
+	app.popups.level_start(5)
+	app.profile.data.lives = 0
+	var start := _button(app.popup_layer, "开始")
+	start.pressed.emit()
+	check(app.page_name == "home" and app.profile.lives(app.now()) == 0 and _button(app.popup_layer, "+1 体力") != null, "start confirmation rechecks lives instead of bypassing admission")
+	await _dispose(app)
+	var report := {"checks": checks, "failures": failures.size(), "errors": failures, "environment": "Actual App, authored level-6 GameState, GameView, Popups and saved Profile; injected ad callbacks; isolated QA profiles only"}
+	if report_path != "":
+		var file := FileAccess.open(report_path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(report, "  "))
+	print(JSON.stringify(report))
+	quit(0 if failures.is_empty() else 1)

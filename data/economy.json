@@ -8,20 +8,20 @@
   "magnet": 0
  },
  "win_coins": {
-  "base": 10,
-  "per_star": 10,
+  "base": 4,
+  "per_star": 4,
   "hard_mult": 1.5,
   "super_mult": 2.0
  },
  "booster_price": {
-  "undo": 60,
-  "move_out": 90,
-  "shuffle": 70,
-  "extra_slot": 120,
-  "magnet": 100
+  "undo": 75,
+  "move_out": 115,
+  "shuffle": 90,
+  "extra_slot": 150,
+  "magnet": 125
  },
  "booster_bundle": {
-  "price": 450,
+  "price": 565,
   "each": 3
  },
  "revive_price": 150,
@@ -63,7 +63,7 @@
  ],
  "chapter_chest": {
   "every": 10,
-  "coins": 150,
+  "coins": 60,
   "boosters": {
    "move_out": 1,
    "shuffle": 1
@@ -71,7 +71,7 @@
  },
  "star_chest": {
   "stars": 30,
-  "coins": 100,
+  "coins": 40,
   "random_booster": 1
  },
  "ad_limits": {
@@ -173,15 +173,15 @@
  "comeback_gifts_max": 1,
  "perfect_chest": {
   "normal": {
-   "coins": 60,
+   "coins": 24,
    "boosters": 1
   },
   "hard": {
-   "coins": 100,
+   "coins": 40,
    "boosters": 1
   },
   "super": {
-   "coins": 150,
+   "coins": 60,
    "boosters": 2
   }
  }

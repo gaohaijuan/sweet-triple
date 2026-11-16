@@ -86,7 +86,11 @@ func _ad_pill_at(box: Control, text: String, kind: String, rect: Rect2, reward: 
 		if consumed[0] or b.disabled:
 			return
 		b.disabled = true
+		var request_done := [false]
 		app.ads.show_rewarded(kind, func(ok):
+			if request_done[0]:
+				return
+			request_done[0] = true
 			if ok:
 				consumed[0] = once
 				app.profile.note_ad(kind, app.now())
@@ -368,7 +372,7 @@ func level_start(index: int) -> void:
 	var t: int = app.now()
 	var level_id := index + 1
 	if app.profile.level_costs_life(level_id) and app.profile.lives(t) <= 0:
-		lives()
+		lives(func(): level_start(index))
 		return
 	# Layout follows mockup M6_A; positions are mockup pixels minus the body origin.
 	var info := _make(Lang.t("第 %d 关") % level_id, true, 1020.0)
@@ -393,13 +397,22 @@ func level_start(index: int) -> void:
 	if cost_life:
 		Kit.art(box, "heart_cost_badge", Rect2(Vector2(678, 1322) - o, Vector2(139, 109)), "", Color("#E5484D"))
 		Kit.text_at(box, "-1", Rect2(Vector2(708, 1340) - o, Vector2(80, 62)), 54, Color.WHITE, Color("#B5262C"), 6)
+	var start_requested := [false]
 	start.pressed.connect(func():
+		if start_requested[0] or not is_instance_valid(info.root) or info.root.is_queued_for_deletion():
+			return
+		if cost_life and app.profile.lives(app.now()) <= 0:
+			start_requested[0] = true
+			close(info)
+			lives(func(): level_start(index))
+			return
 		for kind in chosen:
 			if not app.profile.use_booster(kind):
 				if not app.profile.buy_booster(kind):
 					app.toast("金币不足")
 					return
 				app.profile.use_booster(kind)
+		start_requested[0] = true
 		app.save()
 		close(info)
 		app.goto("game", {"level": index, "start_boosters": chosen.duplicate()}))
@@ -443,11 +456,25 @@ func _booster_card(parent: Control, rect: Rect2, kind: String, title: String, ic
 
 # ---------------------------------------------------------------- lives
 
-func lives() -> void:
+func lives(on_recovered := Callable()) -> void:
 	# Mockup M13_A: panel 949 wide at (63, 557); body origin (133, 667).
 	var t: int = app.now()
 	var have: int = app.profile.lives(t)
 	var info := _make("体力不足" if have <= 0 else "体力", true, 949.0)
+	var recovered := [false]
+	var cancelled := [false]
+	info.close.pressed.connect(func(): cancelled[0] = true)
+	var finish_recovery := func():
+		if recovered[0]:
+			return
+		recovered[0] = true
+		# Persist the earned/refilled life before opening a new start prompt.
+		app.save()
+		var resume: bool = not cancelled[0] and is_instance_valid(info.root) and not info.root.is_queued_for_deletion()
+		if is_instance_valid(info.root) and not info.root.is_queued_for_deletion():
+			close(info)
+		if resume and on_recovered.is_valid() and app.profile.lives(app.now()) > 0:
+			on_recovered.call()
 	var o := Vector2(133, 667)
 	var box := _abs_body(info, 110, 740)
 	for i in int(app.economy.lives.max):
@@ -463,16 +490,19 @@ func lives() -> void:
 	clock.timeout.connect(tick)
 	box.add_child(clock)
 	_pill_at(box, Lang.t("%d 金币 补满体力") % int(app.economy.lives.refill_price), "pink", Rect2(Vector2(154, 954) - o, Vector2(774, 178)), func():
+		if recovered[0] or cancelled[0]:
+			return
 		if app.profile.refill_lives(app.now()):
-			app.save()
 			app.toast("体力已补满")
-			close(info)
+			finish_recovery.call()
 		else:
 			app.toast("金币不足" if app.profile.lives(app.now()) < int(app.economy.lives.max) else "体力已满"), "coin_small")
 	_ad_pill_at(box, "看广告 +1 体力", "life", Rect2(Vector2(154, 1154) - o, Vector2(774, 177)), func():
+		if recovered[0]:
+			return
 		app.profile.add_life(app.now())
 		app.toast("+1 体力")
-		close(info))
+		finish_recovery.call())
 	Kit.text_at(box, Lang.t("今日剩余 %d 次") % app.profile.ads_left("life", t), Rect2(Vector2(340, 1353) - o, Vector2(400, 56)), 50, Kit.BROWN)
 	Kit.finish_popup(info, 95.0)
 
@@ -766,6 +796,7 @@ func win(index: int, stars: int, coins: int, on_next: Callable) -> void:
 func lose(index: int, title: String, subtitle: String, can_revive: bool, revive: Callable, give_up: Callable) -> void:
 	# Mockup M12_A: panel 932 wide at (73, 412); body origin (143, 482).
 	var info := _make(title, false, 932.0)
+	var leaving := [false]
 	var o := Vector2(143, 482)
 	var dy := 0.0 if can_revive else -330.0
 	var box := _abs_body(info, 70, 1030 + dy)
@@ -775,17 +806,26 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 	if can_revive:
 		var price := int(app.economy.revive_price)
 		_pill_at(box, Lang.t("%d 金币复活") % price, "pink", Rect2(Vector2(172, 892) - o, Vector2(720, 154)), func():
+			if leaving[0]:
+				return
 			if app.profile.spend(price):
+				leaving[0] = true
 				app.save()
 				close(info)
 				revive.call()
 			else:
 				app.toast("金币不足"), "coin_small")
 		_ad_pill_at(box, "看广告复活", "revive", Rect2(Vector2(171, 1063) - o, Vector2(723, 157)), func():
+			if leaving[0]:
+				return
+			leaving[0] = true
 			close(info)
 			revive.call())
 	var y := 1246 + dy
 	_pill_at(box, "重新开始", "cream", Rect2(Vector2(172, y) - o, Vector2(723, 173)), func():
+		if leaving[0]:
+			return
+		leaving[0] = true
 		close(info)
 		give_up.call("restart"))
 	if app.profile.level_costs_life(index + 1):
@@ -794,6 +834,9 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 	var home := Kit.hit_area(box, Rect2(Vector2(372, y + 185) - o, Vector2(320, 80)))
 	Kit.text_at(home, "返回主页", Rect2(0, 0, 320, 80), 50, Kit.BROWN)
 	home.pressed.connect(func():
+		if leaving[0]:
+			return
+		leaving[0] = true
 		close(info)
 		give_up.call("home"))
 	Kit.finish_popup(info, 60.0)
@@ -949,11 +992,7 @@ func reward(r: Dictionary, then := Callable(), title := "恭喜获得") -> void:
 		card.pivot_offset = card.size / 2
 		card.scale = Vector2.ZERO
 		card.create_tween().tween_property(card, "scale", Vector2(fit, fit), 0.3).set_delay(0.25 + i * 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var finish := func():
-		close(info)
-		app.save()
-		if then.is_valid():
-			then.call()
+	var state := {"settled": false, "pending": false}
 	var left: int = app.profile.ads_left("chest_double", app.now())
 	var ad := Kit.pill(_ad_label("看广告 双倍领取"), "green", Vector2(861, 203))
 	ad.position = Vector2(108, 1381)
@@ -963,10 +1002,36 @@ func reward(r: Dictionary, then := Callable(), title := "恭喜获得") -> void:
 	if left <= 0:
 		ad.disabled = true
 		ad.modulate.a = 0.5
+	var claim := Kit.pill("领取", "pink", Vector2(861, 209))
+	claim.position = Vector2(108, 1604)
+	root.add_child(claim)
+	var finish := func():
+		if state.settled:
+			return
+		state.settled = true
+		ad.disabled = true
+		claim.disabled = true
+		close(info)
+		app.save()
+		if then.is_valid():
+			then.call()
 	ad.pressed.connect(func():
+		if state.settled or state.pending or ad.disabled:
+			return
+		state.pending = true
+		ad.disabled = true
+		claim.disabled = true
+		var request_done := [false]
 		app.sound.play("tap")
 		app.ads.show_rewarded("chest_double", func(ok):
+			if request_done[0] or state.settled:
+				return
+			request_done[0] = true
+			state.pending = false
 			if not ok:
+				ad.disabled = app.profile.ads_left("chest_double", app.now()) <= 0
+				ad.modulate.a = 0.5 if ad.disabled else 1.0
+				claim.disabled = false
 				return
 			app.profile.note_ad("chest_double", app.now())
 			app.profile.add_coins(int(r.get("coins", 0)))
@@ -974,10 +1039,9 @@ func reward(r: Dictionary, then := Callable(), title := "恭喜获得") -> void:
 				app.profile.add_booster(k, int(r.boosters[k]))
 			app.toast("奖励翻倍!")
 			finish.call()))
-	var claim := Kit.pill("领取", "pink", Vector2(861, 209))
-	claim.position = Vector2(108, 1604)
-	root.add_child(claim)
 	claim.pressed.connect(func():
+		if state.settled or state.pending or claim.disabled:
+			return
 		app.sound.play("tap")
 		finish.call())
 
@@ -994,7 +1058,7 @@ func debug_open(name: String) -> void:
 		"privacy": privacy(func(): pass)
 		"lives": lives()
 		"checkin": checkin()
-		"chest": reward({"coins": 100, "boosters": {"shuffle": 1, "move_out": 1}})
+		"chest": reward({"coins": int(app.economy.star_chest.coins), "boosters": {"shuffle": 1, "move_out": 1}})
 		"perfect": perfect_chest(0)
 		"start": level_start(app.current_level_index())
 		"shortage": booster_shortage("shuffle", func(): pass)
@@ -1002,5 +1066,5 @@ func debug_open(name: String) -> void:
 		"purchase_done": purchase_done("coins_3300", app.profile.iap("coins_3300"))
 		"starter": offer("starter")
 		"limited": offer("limited")
-		"win": win(0, 2, 30, func(): pass)
+		"win": win(0, 2, int(app.economy.win_coins.base) + 2 * int(app.economy.win_coins.per_star), func(): pass)
 		"lose": lose(5, "托盘满了", "再想想顺序吧", true, func(): pass, func(_w): pass)

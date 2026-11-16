@@ -27,6 +27,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	bg.color = Color("#9CCB5A")
 	bg.position = Kit.screen_rect().position
 	bg.size = Kit.screen_rect().size
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	var n: int = app.levels.size()
 	chapters = ceili(n / float(PER))
@@ -36,9 +37,11 @@ func setup(owner_app, _args: Dictionary) -> void:
 	scroll.size = Kit.screen_rect().size
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.scroll_deadzone = 12
 	add_child(scroll)
 	var content := Control.new()
 	content.custom_minimum_size = Vector2(1080, height)
+	content.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(content)
 	_landscapes(content)
 	var points: Array[Vector2] = []
@@ -55,16 +58,11 @@ func setup(owner_app, _args: Dictionary) -> void:
 	_header()
 	_bottom_bar()
 	await get_tree().process_frame
-	# Opens on the page around the current level. Past levels lie below and
-	# can be scrolled to; the levels ahead stay off the page (producer
-	# 2026-11-15), so the scroll never goes above where it opened.
+	# Initial positioning is a one-time convenience, not a scrolling limit.
+	# The player can inspect both past and future nodes; locked nodes stay locked.
 	var top := maxi(0, int(points[current].y - 1000 - Kit.extra))
 	scroll.scroll_vertical = top
-	var bar := scroll.get_v_scroll_bar()
-	bar.value_changed.connect(func(v: float):
-		if v < top:
-			bar.set_value_no_signal(top)
-			scroll.scroll_vertical = top)
+
 
 ## Chapter c spans [top, top + BLOCK); chapter 0 is at the bottom.
 func _block_top(c: int) -> float:
@@ -164,6 +162,7 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 		content.add_child(glow)
 		glow.create_tween().set_loops().tween_property(glow, "rotation", TAU, 14.0).from(0.0)
 	var b := Kit.art_button(content, art, rect, "锁" if state == "locked" else "", {"done": Color("#26A69A"), "open": Color("#80CBC4"), "current": Color("#F0508A"), "locked": Color("#9E9E9E")}[state])
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
 	if state != "locked":
 		var idx := i
 		b.pressed.connect(func(): app.popups.level_start(idx))
@@ -194,10 +193,12 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 		if app.profile.perfect_chest_ready(i + 1):
 			var idx := i
 			var cb := Kit.art_button(content, "chest_small", Rect2(p.x + 84, p.y + 18, 86, 86), "箱")
+			cb.mouse_filter = Control.MOUSE_FILTER_PASS
 			cb.pivot_offset = cb.size / 2
 			cb.create_tween().set_loops().tween_property(cb, "rotation", 0.1, 0.18).from(-0.1).set_trans(Tween.TRANS_SINE)
 			var hit := Button.new()
 			hit.flat = true
+			hit.mouse_filter = Control.MOUSE_FILTER_PASS
 			hit.position = Vector2(p.x - stars * s * 0.5, p.y + 50)
 			hit.size = Vector2(stars * s, s + 20)
 			content.add_child(hit)

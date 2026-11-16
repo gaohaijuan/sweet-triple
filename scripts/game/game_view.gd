@@ -38,6 +38,7 @@ var app = null                  # set by the app shell; null when run on its own
 var start_boosters := {}
 var gifts := {}               # booster kind -> gifted uses left this attempt (comeback gifts)
 var retry_failure_recorded := false
+var life_loss_recorded := false
 var gift_tags := {}           # booster kind -> "送" tag shown on the button
 var revived := false
 var sound: Node
@@ -457,6 +458,7 @@ func start_level(index: int) -> void:
 	state = GameState.new(levels[index])
 	revived = false
 	retry_failure_recorded = false
+	life_loss_recorded = false
 	if app:
 		# In the full game boosters come from the player's inventory.
 		state.boosters = {"undo": 9999, "move_out": 9999, "shuffle": 9999, "magnet": 1 if start_boosters.get("magnet", false) else 0}
@@ -1867,15 +1869,27 @@ func _revive() -> void:
 	_refresh_hud()
 
 ## Leaving a level without winning costs a life (outside the first levels).
+
 func _give_up(where: String) -> void:
 	_close_popup()
-	if not state.is_won() and state.started() or state.is_lost():
-		app.profile.lose_life(app.now(), level_index + 1)
-		# Restarting or leaving an unfinished board is not a failed attempt.
+	# A stale button from the already-closed loss/pause must not open a second
+	# recovery flow while its current start/lives popup is still active.
+	if app.popups.is_open():
+		return
+	if (not state.is_won() and state.started()) or state.is_lost():
+		var changed := false
+		if not life_loss_recorded:
+			app.profile.lose_life(app.now(), level_index + 1)
+			life_loss_recorded = true
+			changed = true
+		# Life settlement and retry gifts each belong to this attempt, not to
+		# every later press on the same failed board after cancelling a popup.
 		if state.is_lost() and not retry_failure_recorded:
 			app.profile.note_failure(int(levels[level_index].id))
 			retry_failure_recorded = true
-		app.save()
+			changed = true
+		if changed:
+			app.save()
 	if where == "restart":
 		app.popups.level_start(level_index)
 	else:
