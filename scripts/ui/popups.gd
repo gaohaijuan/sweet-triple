@@ -741,7 +741,7 @@ func win(index: int, stars: int, coins: int, on_next: Callable) -> void:
 		app.toast("金币翻倍!"))
 	ad.pressed.connect(func(): ad.disabled = true; ad.modulate.a = 0.5, CONNECT_DEFERRED)
 	Kit.nine(box, "tag_x2", Rect2(Vector2(449, 1078) - o, Vector2(182, 84)), [45, 20, 45, 20], Color("#F06292"))
-	Kit.text_at(box, "×2", Rect2(Vector2(480, 1092) - o, Vector2(120, 54)), 50, Kit.CREAM, Color("#B5262C"), 6)
+	Kit.text_at(box, "×2", Rect2(Vector2(480, 1083) - o, Vector2(120, 54)), 50, Kit.CREAM, Color("#B5262C"), 6)
 	var last: bool = index >= app.levels.size() - 1
 	_pill_at(box, "再玩一次" if last else "下一关", "pink", Rect2(Vector2(153, 1318) - o, Vector2(775, 175)), func():
 		close(info)
