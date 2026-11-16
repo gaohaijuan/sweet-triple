@@ -148,6 +148,7 @@ func settings() -> void:
 	var fixed: bool = app.build_on("zh_only")
 	if app.build_on("simple_settings"):
 		_language_row(info, body, true)
+		_gameclub_entry(info)
 		body.add_child(_fixed_row(14))
 		body.add_child(_version_label())
 		Kit.finish_popup(info, 50.0)
@@ -184,8 +185,21 @@ func settings() -> void:
 		if i < links.size() - 1:
 			Kit.nine(row, "row_divider", Rect2(43, 93, 696, 4), [7, 0, 7, 0], Color("#F4B6C8"))
 		body.add_child(row)
+	_gameclub_entry(info)
 	body.add_child(_version_label())
 	Kit.finish_popup(info, 50.0)
+
+func _gameclub_entry(info: Dictionary) -> void:
+	if not OS.has_feature("wechat") and not app.debug_args.has("wechat-preview"):
+		return
+	info.body.add_child(_fixed_row(14))
+	var button := _button(info, "游戏圈", "pink", func():
+		var platform: Variant = app.get("wechat_platform")
+		if platform is Node and is_instance_valid(platform) and platform.has_method("open_gameclub"):
+			platform.call("open_gameclub")
+		else:
+			app.toast("请在微信中打开游戏圈"), Vector2(620, 110))
+	button.name = "WechatGameClubButton"
 
 func _version_label() -> Label:
 	var v := Kit.label(tr("版本 %s") % ProjectSettings.get_setting("application/config/version", "1.0.0"), 38, Kit.BROWN)
