@@ -5,6 +5,11 @@ extends Control
 const Kit = preload("res://scripts/ui/kit.gd")
 const Common = preload("res://scripts/ui/pages/_common.gd")
 const Art = preload("res://scripts/game/art.gd")
+const TEXT_PRIMARY := Color("#4A1D08")
+const TEXT_SECONDARY := Color("#603014")
+const TEXT_STATUS := Color("#7A2A43")
+const TEXT_PRICE := Color("#572504")
+const TEXT_OUTLINE := Color("#FFF2CD")
 const ROWS := [
 	["undo", "撤回", "撤回上次未消除的拿取", 544.0],
 	["move_out", "移出", "将最多三个甜点暂存", 735.0],
@@ -43,7 +48,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 		canvas.add_child(image)
 	Kit.art(canvas, "button_back", Rect2(16, 27, 100, 104))
 	_hit(Rect2(16, 27, 100, 104), func(): app.goto("home"))
-	_label("商店", Rect2(322, 82, 300, 80), 64, Kit.CREAM, true)
+	_label("商店", Rect2(322, 82, 300, 80), 64, TEXT_PRIMARY, true)
 	_label("我的金币", Rect2(205, 294, 220, 52), 40)
 	Kit.art(canvas, "coin_small", Rect2(438, 280, 78, 80))
 	balance = _label("", Rect2(530, 289, 188, 60), 44)
@@ -52,14 +57,14 @@ func setup(owner_app, _args: Dictionary) -> void:
 		_add_row(definition)
 	# Footer words fill their buttons, centred on the painted pill.
 	_label("每日签到", Rect2(158, 1490, 280, 86), 40)
-	_label("闯关赚金币", Rect2(498, 1490, 284, 86), 40, Kit.CREAM, true)
+	_label("闯关赚金币", Rect2(498, 1490, 284, 86), 40, TEXT_PRIMARY, true)
 	_hit(Rect2(147, 1484, 303, 99), func(): app.popups.checkin())
 	_hit(Rect2(488, 1484, 304, 99), func(): app.goto("map"))
 	app.wallet_changed.connect(_refresh)
 	_refresh()
 
-func _label(value: String, rect: Rect2, font_size: int, color := Kit.BROWN, outline := false) -> Label:
-	var label := Kit.label(value, font_size, color, Kit.OUTLINE if outline else Color.TRANSPARENT, 4 if outline else 0)
+func _label(value: String, rect: Rect2, font_size: int, color := TEXT_PRIMARY, outline := false) -> Label:
+	var label := Kit.label(value, font_size, color, TEXT_OUTLINE if outline else Color.TRANSPARENT, 2 if outline else 0)
 	label.add_theme_font_override("font", Art.font)
 	label.position = rect.position
 	label.size = rect.size
@@ -81,11 +86,11 @@ func _add_row(definition: Array) -> void:
 	Kit.art(canvas, "icon_" + kind, Rect2(116, center - 61, 124, 124))
 	var name_label := _label(definition[1], Rect2(275, center - 74, 290, 50), 39)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var description := _label(definition[2], Rect2(275, center - 22, 312, 38), 25, Color("#985c3d"))
+	var description := _label(definition[2], Rect2(275, center - 22, 312, 38), 25, TEXT_SECONDARY)
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Kit.set_fit(description, tr(definition[2]), 25)
-	var count := _label("", Rect2(275, center + 26, 312, 44), 30, Color("#b15a71"))
-	var deficit := _label("", Rect2(275, center + 26, 312, 44), 30, Color("#b15a71"))
+	var count := _label("", Rect2(275, center + 26, 312, 44), 30, TEXT_STATUS)
+	var deficit := _label("", Rect2(275, center + 26, 312, 44), 30, TEXT_STATUS)
 	deficit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var price: int = int(app.economy.booster_price[kind])
 	var price_text: String = tr("%d 金币") % price
@@ -94,7 +99,7 @@ func _add_row(definition: Array) -> void:
 	var price_width: float = Art.font.get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
 	var coin_left: float = 717.0 - (48.0 + price_width) / 2.0
 	Kit.art(canvas, "coin_small", Rect2(coin_left, center - 71, 38, 39))
-	var price_label := _label(price_text, Rect2(coin_left + 48, center - 76, price_width + 2, 48), 36, Color("#8c5116"))
+	var price_label := _label(price_text, Rect2(coin_left + 48, center - 76, price_width + 2, 48), 36, TEXT_PRICE)
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var muted := Panel.new()
 	muted.position = Vector2(603, center - 20)
@@ -105,7 +110,7 @@ func _add_row(definition: Array) -> void:
 	style.set_corner_radius_all(42)
 	muted.add_theme_stylebox_override("panel", style)
 	canvas.add_child(muted)
-	var action_label := _label("", Rect2(610, center - 20, 216, 84), 32, Kit.CREAM, true)
+	var action_label := _label("", Rect2(610, center - 20, 216, 84), 32, TEXT_PRIMARY, true)
 	_hit(Rect2(603, center - 20, 232, 84), _buy.bind(kind))
 	rows[kind] = {"center": center, "count": count, "deficit": deficit, "muted": muted, "action": action_label}
 

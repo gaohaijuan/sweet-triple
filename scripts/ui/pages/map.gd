@@ -244,17 +244,16 @@ func _header() -> void:
 
 func _bottom_bar() -> void:
 	var bottom := Kit.band(self, 1.0)
-	# Lifted off the screen's bottom edge, with a bigger star, count and
-	# chest centred in the bar (producer 2026-11-15). The bar's inner cream
-	# runs x 136-966 and 30-144 px down the bar (centre 87).
+	# The original 1000x187 art fits this rect by height. Its cream face is
+	# centred 80 canvas units below the rect's top, above the lower gold rim.
 	var r := Rect2(53, 1682, 994, 172)
 	Kit.art(bottom, "map_bottom_bar", r, "", Color("#FFF4DE"))
-	var mid := r.position.y + 87
+	var mid := r.position.y + 80
 	Kit.art(bottom, "star", Rect2(176, mid - 52, 110, 104), "★", Color("#FFC233"))
 	var pr: Vector2i = app.profile.chest_progress()
 	var ready := pr.x >= pr.y
-	Kit.text_at(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(300, mid - 50, 480, 100), 80, Kit.BROWN)
-	var chest := Kit.art_button(bottom, "chest_closed", Rect2(790, mid - 62, 148, 124), "箱")
+	Kit.text_at(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(300, mid - 56, 480, 100), 80, Kit.BROWN)
+	var chest := Kit.art_button(bottom, "chest_closed", Rect2(790, mid - 55, 148, 110), "箱")
 	chest.pressed.connect(func(): app.popups.star_chest())
 	if ready:
 		chest.create_tween().set_loops().tween_property(chest, "rotation", 0.08, 0.15).from(-0.08).set_trans(Tween.TRANS_SINE)

@@ -838,7 +838,9 @@ func checkin() -> void:
 		count.position.x = x - 6
 		count.size.x = tw + 12
 		if claimed:
-			Kit.art(cell, "check_stamp", Rect2(w - 86, h - 84, 72, 71), "✔", Color("#7CC84A"))
+			# Reuse the original stamp below the reward, centred on every card.
+			# Its 13px overhang stays clear of the next row's enlarged today frame.
+			Kit.art(cell, "check_stamp", Rect2((w - 72) / 2.0, h - 58, 72, 71), "✔", Color("#7CC84A"))
 	if today >= 0:
 		_ad_pill_at(box, "看广告 双倍领取", "checkin_double", Rect2(Vector2(141, 1383) - o, Vector2(793, 176)), func():
 			app.profile.claim_checkin(app.now(), true)
