@@ -3,7 +3,6 @@ extends Control
 ## All artwork and text below belong exclusively to this page.
 
 const Kit = preload("res://scripts/ui/kit.gd")
-const Common = preload("res://scripts/ui/pages/_common.gd")
 const Art = preload("res://scripts/game/art.gd")
 const TEXT_PRIMARY := Color("#4A1D08")
 const TEXT_SECONDARY := Color("#603014")
@@ -20,12 +19,11 @@ const ROWS := [
 	["extra_slot", "多一格", "本局托盘总格数增至八格", 1114.0],
 	["magnet", "磁铁", "吸取三个同类甜点消除", 1305.0],
 ]
-const SLICES := [
-	["header", 0.0, 245.0], ["wallet", 245.0, 150.0],
-	["row_1", 395.0, 245.0], ["row_2", 640.0, 190.0],
-	["row_3", 830.0, 190.0], ["row_4", 1020.0, 190.0],
-	["row_5", 1210.0, 235.0], ["footer", 1445.0, 227.0],
-]
+const PAGE_WIDTH := 941.0
+const PANEL_HEIGHT := 1050.0
+const HEADER_TITLE_Y := 122.0
+const CARD_TOPS := [450.0, 640.0, 830.0, 1020.0, 1210.0]
+
 
 var app
 var canvas: Control
@@ -34,38 +32,85 @@ var rows: Dictionary = {}
 
 func setup(owner_app, _args: Dictionary) -> void:
 	app = owner_app
-	Common.background(self, "shop_bg")
+	# The shop is painted as eight opaque strips. Keep its controls proportional
+	# and extend only the original backdrop between cards on taller screens.
+	var k := 1080.0 / PAGE_WIDTH
 	canvas = Control.new()
-	canvas.size = Vector2(941, 1672)
-	canvas.scale = Vector2(1080.0 / 941.0, 1920.0 / 1672.0)
+	canvas.size = Vector2(PAGE_WIDTH, Kit.screen_rect().size.y / k)
+	canvas.scale = Vector2(k, k)
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
-	for slice in SLICES:
-		var image := TextureRect.new()
-		image.texture = load("res://assets/ui/coin_shop/%s.png" % slice[0])
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_SCALE
-		image.position = Vector2(0, float(slice[1]))
-		image.size = Vector2(941, float(slice[2]))
-		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		canvas.add_child(image)
-	Kit.art(canvas, "button_back", Rect2(16, 27, 100, 104))
-	_hit(Rect2(16, 27, 100, 104), func(): app.goto("home"))
-	var title_label := _label("商店", Rect2(322, 82, 300, 80), 64, Kit.CREAM, true, Kit.OUTLINE)
+	var screen := Kit.screen_rect()
+	var header_top := Kit.header_shift(HEADER_TITLE_Y * k) / k
+	var wallet_top := header_top + 245.0
+	var panel_top := wallet_top + 150.0
+	var footer_top := maxf(panel_top + PANEL_HEIGHT, screen.end.y / k - 227.0)
+	var panel_height := footer_top - panel_top
+	var row_gap := maxf(0.0, (panel_height - PANEL_HEIGHT) / 4.0)
+	var top_fill := header_top - screen.position.y / k
+	if top_fill > 0.0:
+		# Mirror the original small sky/awning strip; do not stretch a pixel
+		# row into bars or resize the painted title.
+		_region("header", Rect2(0, 0, PAGE_WIDTH, minf(245.0, top_fill + 4.0)), Rect2(0, screen.position.y / k, PAGE_WIDTH, top_fill + 4.0), true)
+	_region("header", Rect2(0, 0, PAGE_WIDTH, 245), Rect2(0, header_top, PAGE_WIDTH, 245))
+	_region("wallet", Rect2(0, 0, PAGE_WIDTH, 150), Rect2(0, wallet_top, PAGE_WIDTH, 150))
+	var centers: Array[float] = []
+	for i in ROWS.size():
+		var card_top := panel_top + 55.0 + i * (190.0 + row_gap)
+		if i > 0 and row_gap > 0.0:
+			var gap_top := card_top - row_gap
+			var previous := "row_%d" % i
+			var edge_y := 244.0 if i == 1 else 189.0
+			# Extend only the blank backing and straight outer rails between
+			# complete original card strips; their rounded corners stay intact.
+			_region("row_1", Rect2(450, 41, 12, 12), Rect2(70, gap_top, 804, row_gap))
+			_region(previous, Rect2(0, edge_y, 70, 1), Rect2(0, gap_top, 70, row_gap))
+			_region(previous, Rect2(874, edge_y, 67, 1), Rect2(874, gap_top, 67, row_gap))
+		var source_height := 245.0 if i == 0 else (235.0 if i == 4 else 190.0)
+		var strip_top := panel_top if i == 0 else card_top
+		_region("row_%d" % (i + 1), Rect2(0, 0, PAGE_WIDTH, source_height), Rect2(0, strip_top, PAGE_WIDTH, source_height))
+		centers.append(float(ROWS[i][3]) + card_top - float(CARD_TOPS[i]))
+	_region("footer", Rect2(0, 0, PAGE_WIDTH, 227), Rect2(0, footer_top, PAGE_WIDTH, 227))
+	var back_rect := Rect2(16, 27, 100, 104)
+	back_rect.position.y += Kit.header_shift(back_rect.get_center().y * k) / k
+	Kit.art(canvas, "button_back", back_rect)
+	_hit(back_rect, func(): app.goto("home"))
+	var title_label := _label("商店", Rect2(322, 82 + header_top, 300, 80), 64, Kit.CREAM, true, Kit.OUTLINE)
 	title_label.add_theme_constant_override("outline_size", 4)
-	_label("我的金币", Rect2(205, 294, 220, 52), 40)
-	Kit.art(canvas, "coin_small", Rect2(438, 280, 78, 80))
-	balance = _label("", Rect2(530, 289, 188, 60), 44)
+	# The bundled CJK font raises this label above its requested 80px height.
+	# Centre the actual label box, not the smaller requested rectangle.
+	title_label.size.y = maxf(80.0, title_label.get_combined_minimum_size().y)
+	title_label.position.y = HEADER_TITLE_Y + header_top - title_label.size.y / 2.0
+	var wallet_shift := wallet_top - 245.0
+	_label("我的金币", Rect2(205, 294 + wallet_shift, 220, 52), 40)
+	Kit.art(canvas, "coin_small", Rect2(438, 280 + wallet_shift, 78, 80))
+	balance = _label("", Rect2(530, 289 + wallet_shift, 188, 60), 44)
 	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for definition in ROWS:
-		_add_row(definition)
-	# Footer words fill their buttons, centred on the painted pill.
-	_label("每日签到", Rect2(158, 1490, 280, 86), 40)
-	_label("闯关赚金币", Rect2(498, 1490, 284, 86), 40, Color.WHITE, true, TEXT_PRIMARY)
-	_hit(Rect2(147, 1484, 303, 99), func(): app.popups.checkin())
-	_hit(Rect2(488, 1484, 304, 99), func(): app.goto("map"))
+	for i in ROWS.size():
+		_add_row(ROWS[i], centers[i])
+	# Footer words and touch targets move together with their original artwork.
+	var footer_shift := footer_top - 1445.0
+	_label("每日签到", Rect2(158, 1490 + footer_shift, 280, 86), 40)
+	_label("闯关赚金币", Rect2(498, 1490 + footer_shift, 284, 86), 40, Color.WHITE, true, TEXT_PRIMARY)
+	_hit(Rect2(147, 1484 + footer_shift, 303, 99), func(): app.popups.checkin())
+	_hit(Rect2(488, 1484 + footer_shift, 304, 99), func(): app.goto("map"))
 	app.wallet_changed.connect(_refresh)
 	_refresh()
+
+func _region(source_name: String, source: Rect2, target: Rect2, flip := false) -> void:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = load("res://assets/ui/coin_shop/%s.png" % source_name)
+	atlas.region = source
+	atlas.filter_clip = true
+	var image := TextureRect.new()
+	image.texture = atlas
+	image.flip_v = flip
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_SCALE
+	image.position = target.position
+	image.size = target.size
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(image)
 
 func _label(value: String, rect: Rect2, font_size: int, color := TEXT_PRIMARY, outline := false, outline_color := TEXT_OUTLINE) -> Label:
 	var label := Kit.label(value, font_size, color, outline_color if outline else Color.TRANSPARENT, 2 if outline else 0)
@@ -84,9 +129,8 @@ func _hit(rect: Rect2, action: Callable) -> Button:
 		action.call())
 	return button
 
-func _add_row(definition: Array) -> void:
+func _add_row(definition: Array, center: float) -> void:
 	var kind: String = definition[0]
-	var center: float = definition[3]
 	Kit.art(canvas, "icon_" + kind, Rect2(116, center - 61, 124, 124))
 	var name_label := _label(definition[1], Rect2(275, center - 74, 290, 50), 39)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

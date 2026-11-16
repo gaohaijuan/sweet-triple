@@ -29,7 +29,7 @@ func _fresh(now: int) -> Dictionary:
 		"ads_today": {"date": "", "counts": {}},
 		"first_day": "",
 		"last_interstitial": 0, "levels_since_ad": 0,
-		"failures": {"level": 0, "count": 0}, "perfect_chests": [],
+		"failures": {"level": 0, "count": 0, "gift_pending": false}, "perfect_chests": [],
 		"house": {"placed": {}, "owned": [], "rewarded": []},
 		"offers": {}, "offers_seen": [],
 	}
@@ -63,6 +63,15 @@ func _normalize() -> void:
 	data.perfect_chests = pc
 	for k in economy.start_boosters:
 		data.boosters[k] = int(data.boosters.get(k, 0))
+	# Old inventories mix purchased and earned uses: preserve their balances.
+	# Historical failure counts do not mint unclaimed retry gifts on upgrade.
+	var old_failures: Variant = data.get("failures", {})
+	var failures: Dictionary = old_failures if old_failures is Dictionary else {}
+	data.failures = {
+		"level": maxi(0, int(failures.get("level", 0))),
+		"count": maxi(0, int(failures.get("count", 0))),
+		"gift_pending": bool(failures.get("gift_pending", false)),
+	}
 	# Until the player picks a language in settings the game follows the
 	# device ("" = system); saves from before the picker followed "en".
 	if not bool(data.settings.get("lang_chosen", false)):
@@ -184,34 +193,43 @@ func record_win(level_id: int, stars: int, difficulty := "normal") -> int:
 	elif difficulty == "super":
 		coins *= float(w.super_mult)
 	add_coins(int(coins))
-	data.failures = {"level": 0, "count": 0}
+	data.failures = {"level": 0, "count": 0, "gift_pending": false}
 	return int(coins)
 
 # ---------------------------------------------------------------- comeback gifts
 
 const GIFT_KINDS := ["undo", "move_out", "shuffle"]
 
-## Producer 2026-11-09: a failed level is retried with one random booster as a
-## gift, after two or more failures with two (the cap). Gifts last one attempt
-## only; once they are used up the player buys their own.
+## A genuinely failed level grants at most one random use on its next retry.
+## The ticket is consumed when that attempt starts, not when the gift is used.
+## The caller must record only a loss, never a voluntary restart or exit.
 func note_failure(level_id: int) -> void:
+	if level_id < 1:
+		return
 	var f: Dictionary = data.get("failures", {})
 	var count := int(f.get("count", 0)) if int(f.get("level", 0)) == level_id else 0
-	data.failures = {"level": level_id, "count": count + 1}
+	data.failures = {"level": level_id, "count": count + 1, "gift_pending": true}
 
 func gift_count(level_id: int) -> int:
 	var f: Dictionary = data.get("failures", {})
-	if int(f.get("level", 0)) != level_id:
+	if int(f.get("level", 0)) != level_id or not bool(f.get("gift_pending", false)):
 		return 0
-	return mini(int(f.get("count", 0)), int(economy.get("comeback_gifts_max", 2)))
+	return 1 if int(economy.get("comeback_gifts_max", 1)) > 0 else 0
 
-## Distinct booster kinds for this attempt's gifts.
+## Returns only temporary per-attempt uses. Never credits the saved inventory.
+## The game saves immediately after this claim, before displaying the gift.
+func claim_retry_gift(level_id: int, rng: RandomNumberGenerator) -> Dictionary:
+	if gift_count(level_id) == 0:
+		return {}
+	data.failures.gift_pending = false
+	var picked := pick_gifts(1, rng)
+	return {picked[0]: 1} if not picked.is_empty() else {}
+
+## One kind even if a caller supplies an obsolete multi-gift count.
 static func pick_gifts(n: int, rng: RandomNumberGenerator) -> Array:
-	var kinds: Array = GIFT_KINDS.duplicate()
-	var out: Array = []
-	for i in mini(n, kinds.size()):
-		out.append(kinds.pop_at(rng.randi_range(0, kinds.size() - 1)))
-	return out
+	if n <= 0:
+		return []
+	return [GIFT_KINDS[rng.randi_range(0, GIFT_KINDS.size() - 1)]]
 
 ## The chest at the end of each chapter: granted once, on the first win of
 ## levels 10, 20, ... Returns the reward, or {} when there is none.

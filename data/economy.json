@@ -1,11 +1,11 @@
 {
  "start_coins": 200,
  "start_boosters": {
-  "undo": 3,
-  "move_out": 3,
-  "shuffle": 3,
-  "extra_slot": 1,
-  "magnet": 1
+  "undo": 0,
+  "move_out": 0,
+  "shuffle": 0,
+  "extra_slot": 0,
+  "magnet": 0
  },
  "win_coins": {
   "base": 10,
@@ -170,7 +170,7 @@
    "once": true
   }
  ],
- "comeback_gifts_max": 2,
+ "comeback_gifts_max": 1,
  "perfect_chest": {
   "normal": {
    "coins": 60,

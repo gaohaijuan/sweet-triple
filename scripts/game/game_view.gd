@@ -37,6 +37,7 @@ var hand: Control
 var app = null                  # set by the app shell; null when run on its own
 var start_boosters := {}
 var gifts := {}               # booster kind -> gifted uses left this attempt (comeback gifts)
+var retry_failure_recorded := false
 var gift_tags := {}           # booster kind -> "送" tag shown on the button
 var revived := false
 var sound: Node
@@ -49,6 +50,8 @@ var tutorial_picks := 0
 var busy_until := 0.0
 var magnet_armed := false     # magnet chosen: the next dessert tapped is pulled
 var debug_demo := ""
+var _header_nodes: Array[Control] = []
+var _header_shift := 0.0
 
 # Debug capture: --autoplay plays the known solution, --capture=<dir> saves frames.
 var autoplay := false
@@ -139,7 +142,23 @@ const BANDS := {"pause_button": 0.0, "level_plaque": 0.0, "coin_pill": 0.0, "pro
 	"board": 0.4, "hold_row": 0.6, "tray": 0.6, "boosters": 1.0}
 
 func _band(key: String) -> float:
+	if key in ["pause_button", "level_plaque", "progress_bar"] and Kit.native_header_active:
+		return Kit.header_shift(80.0)
 	return Kit.band_shift(BANDS[key]) if BANDS.has(key) else 0.0
+
+func _sync_header() -> void:
+	var shift := _band("pause_button")
+	var delta := shift - _header_shift
+	if is_zero_approx(delta):
+		return
+	for node in _header_nodes:
+		if is_instance_valid(node):
+			node.position.y += delta
+	if hud.has("bar_inner"):
+		var inner: Rect2 = hud.bar_inner
+		inner.position.y += delta
+		hud.bar_inner = inner
+	_header_shift = shift
 
 # ---------------------------------------------------------------- building
 
@@ -156,10 +175,12 @@ func _build_static() -> void:
 	else:
 		var bg := ColorRect.new()
 		bg.color = Color("#FCEFF3")
-		bg.size = size
+		bg.position = Kit.screen_rect().position
+		bg.size = Kit.screen_rect().size
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(bg)
 
+	var first_header_child := get_child_count()
 	# WeChat: no coins on the board page and the pause button on the left,
 	# clear of the menu capsule at the top right (producer 2026-11-15).
 	var capsule: bool = app != null and app.build_on("capsule")
@@ -230,6 +251,11 @@ func _build_static() -> void:
 			star = l
 		hud.stars.append(star)
 
+	for index in range(first_header_child, get_child_count()):
+		var node := get_child(index) as Control
+		if node:
+			_header_nodes.append(node)
+	_header_shift = _band("pause_button")
 	var hold_rect := _rect("hold_row")
 	hud.hold = _build_hold_row(hold_rect)
 	hud.hold.modulate.a = 0.0
@@ -430,6 +456,7 @@ func start_level(index: int) -> void:
 	level_index = index
 	state = GameState.new(levels[index])
 	revived = false
+	retry_failure_recorded = false
 	if app:
 		# In the full game boosters come from the player's inventory.
 		state.boosters = {"undo": 9999, "move_out": 9999, "shuffle": 9999, "magnet": 1 if start_boosters.get("magnet", false) else 0}
@@ -439,8 +466,10 @@ func start_level(index: int) -> void:
 	if app and debug_demo == "":
 		var grng := RandomNumberGenerator.new()
 		grng.randomize()
-		for k in app.profile.pick_gifts(app.profile.gift_count(int(levels[index].id)), grng):
-			gifts[k] = 1
+		gifts = app.profile.claim_retry_gift(int(levels[index].id), grng)
+		if not gifts.is_empty():
+			# Consume the retry ticket before its temporary use is presented.
+			app.save()
 	_apply_tray_art()
 	_place_boosters()
 	_arm_magnet(false)
@@ -1842,7 +1871,10 @@ func _give_up(where: String) -> void:
 	_close_popup()
 	if not state.is_won() and state.started() or state.is_lost():
 		app.profile.lose_life(app.now(), level_index + 1)
-		app.profile.note_failure(int(levels[level_index].id))
+		# Restarting or leaving an unfinished board is not a failed attempt.
+		if state.is_lost() and not retry_failure_recorded:
+			app.profile.note_failure(int(levels[level_index].id))
+			retry_failure_recorded = true
 		app.save()
 	if where == "restart":
 		app.popups.level_start(level_index)
@@ -2084,6 +2116,7 @@ func _confetti() -> void:
 # ---------------------------------------------------------------- debug capture
 
 func _process(delta: float) -> void:
+	_sync_header()
 	if autoplay and not _blocked() and not state.is_finished() and Time.get_ticks_msec() / 1000.0 >= busy_until:
 		autoplay_clock += delta
 		if autoplay_clock >= 0.45 and not state.solution.is_empty():

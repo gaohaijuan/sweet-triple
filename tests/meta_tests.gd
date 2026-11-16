@@ -43,12 +43,12 @@ func _init() -> void:
 func _coins_and_boosters() -> void:
 	var p := fresh()
 	check(p.data.coins == 200, "new player starts with 200 coins")
-	check(p.booster_count("shuffle") == 3, "new player has 3 shuffles")
+	check(p.booster_count("shuffle") == 0, "new player has no free starting boosters")
 	check(not p.spend(201) and p.data.coins == 200, "cannot overspend")
-	check(p.buy_booster("shuffle") and p.data.coins == 130 and p.booster_count("shuffle") == 4, "buy shuffle for 70")
-	check(p.use_booster("shuffle") and p.booster_count("shuffle") == 3, "use a booster")
+	check(p.buy_booster("shuffle") and p.data.coins == 130 and p.booster_count("shuffle") == 1, "buy shuffle for 70")
+	check(p.use_booster("shuffle") and p.booster_count("shuffle") == 0, "use a booster")
 	p.data.coins = 450
-	check(p.buy_bundle() and p.data.coins == 0 and p.booster_count("undo") == 6, "bundle gives 3 of each")
+	check(p.buy_bundle() and p.data.coins == 0 and p.booster_count("undo") == 3, "bundle gives 3 of each")
 	check(not p.buy_booster("undo"), "cannot buy without coins")
 
 func _lives() -> void:
@@ -132,7 +132,7 @@ func _purchases() -> void:
 	var p := fresh(t)
 	check(p.grant_purchase("coins_3300", t) and p.data.coins == 3500, "coin pack adds coins")
 	check(p.grant_purchase("coins_3300", t), "coin packs can be bought again")
-	check(p.grant_purchase("starter", t) and p.booster_count("undo") == 8 and p.booster_count("magnet") == 3 and p.booster_count("extra_slot") == 3, "starter pack gives boosters")
+	check(p.grant_purchase("starter", t) and p.booster_count("undo") == 5 and p.booster_count("magnet") == 2 and p.booster_count("extra_slot") == 2, "starter pack gives boosters")
 	check(not p.iap_available("starter", t), "starter pack only once")
 	var shut := fresh(t)
 	shut.iap_off = true
@@ -175,7 +175,7 @@ func _persistence() -> void:
 	p.save()
 	var q := Profile.new(economy, "user://test_profile.json")
 	q.load_or_create(t + 10)
-	check(q.data.coins == p.data.coins and q.booster_count("magnet") == 3 and int(q.data.unlocked) == 6, "profile survives save and load")
+	check(q.data.coins == p.data.coins and q.booster_count("magnet") == 2 and int(q.data.unlocked) == 6, "profile survives save and load")
 
 func _comeback_gifts() -> void:
 	var p := fresh()
@@ -184,7 +184,7 @@ func _comeback_gifts() -> void:
 	check(p.gift_count(7) == 1, "one gift after the first failure")
 	p.note_failure(7)
 	p.note_failure(7)
-	check(p.gift_count(7) == 2, "gifts cap at two")
+	check(p.gift_count(7) == 1, "consecutive failures still grant at most one use")
 	check(p.gift_count(8) == 0, "gifts belong to the failed level")
 	p.note_failure(8)
 	check(p.gift_count(8) == 1 and p.gift_count(7) == 0, "failing another level starts over")
@@ -196,10 +196,25 @@ func _comeback_gifts() -> void:
 		var unique := {}
 		for k in kinds:
 			unique[k] = true
-		check(kinds.size() == n and unique.size() == n, "%d distinct gift kinds" % n)
+		check(kinds.size() == mini(n, 1) and unique.size() == mini(n, 1), "%d requested gifts cap at one" % n)
 	var before := p.booster_count("undo")
 	p.note_failure(9)
 	check(p.booster_count("undo") == before, "gifts never enter the inventory")
+	var gift: Dictionary = p.claim_retry_gift(9, rng)
+	check(gift.size() == 1 and gift.values() == [1], "failed-level retry gets one temporary use")
+	check(p.claim_retry_gift(9, rng).is_empty(), "retry ticket is consumed before play and cannot be claimed twice")
+	check(p.booster_count("undo") == before, "claimed gift also stays outside inventory")
+	p.save()
+	var resumed := Profile.new(economy, "user://test_profile.json")
+	resumed.load_or_create(1_800_000_000)
+	check(resumed.claim_retry_gift(9, rng).is_empty(), "reopening cannot reclaim an already-started retry gift")
+	p.data.boosters = {"undo": 8, "move_out": 6, "shuffle": 12, "extra_slot": 2, "magnet": 5}
+	p.data.failures = {"level": 9, "count": 12}
+	p.save()
+	var legacy := Profile.new(economy, "user://test_profile.json")
+	legacy.load_or_create(1_800_000_000)
+	check(legacy.data.boosters == p.data.boosters, "upgrade preserves mixed purchased and earned inventory")
+	check(legacy.gift_count(9) == 0, "historical failure counts do not create new retry gifts")
 
 func _perfect_chests() -> void:
 	var p := fresh()

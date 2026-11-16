@@ -226,17 +226,33 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 
 func _header() -> void:
 	var top := Kit.band(self, 0.0)
-	var back := Kit.art_button(top, "button_back", Rect2(14, 25, 141, 141), "返")
+	# Header rects include their screen-band or native capsule offset once.
+	top.position.y = 0.0
+	var back := Kit.art_button(top, "button_back", Kit.header_rect(Rect2(14, 25, 141, 141)), "返")
 	back.pressed.connect(func(): app.goto("home"))
 	# No chapter titles: the map shows only the level path (producer, 2026-11-10).
 	# Same pill as the shop and the candy house (the smaller one left a
 	# five-digit balance touching the "+").
 	# WeChat: larger, at the top centre, clear of the menu capsule.
-	var pill := Rect2(385, 52, 310, 105) if app.build_on("capsule") else Rect2(792, 40, 272, 92)
-	Kit.art(top, "coin_pill", pill)
-	var fs := 48 if app.build_on("capsule") else 42
-	var coins := Kit.text_at(top, str(app.profile.data.coins), Kit.pill_text_rect("coin_pill", pill), fs, Kit.BROWN)
-	var hit := Kit.hit_area(top, pill)
+	var capsule: bool = app.build_on("capsule")
+	var pill := Kit.header_rect(Rect2(385, 52, 310, 105) if capsule else Rect2(792, 40, 272, 92))
+	var wallet_scale := 1.2 if capsule else 1.0
+	# Preserve the original artwork, digits and plus as one centred group.
+	# A very narrow native row keeps the full-size wallet just below it.
+	if Kit.native_header_active and pill.get_center().x + pill.size.x * wallet_scale / 2.0 > Kit.native_capsule_left - 12.0:
+		pill.position.y += 120.0
+	var wallet := Control.new()
+	wallet.position = pill.position
+	wallet.size = pill.size
+	wallet.pivot_offset = wallet.size / 2.0
+	wallet.scale = Vector2(wallet_scale, wallet_scale)
+	wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(wallet)
+	var local_pill := Rect2(Vector2.ZERO, pill.size)
+	Kit.art(wallet, "coin_pill", local_pill)
+	var fs := 48 if capsule else 42
+	var coins := Kit.text_at(wallet, str(app.profile.data.coins), Kit.pill_text_rect("coin_pill", local_pill), fs, Kit.BROWN)
+	var hit := Kit.hit_area(wallet, local_pill)
 	hit.pressed.connect(func(): app.goto("shop"))
 	app.wallet_changed.connect(func():
 		if is_instance_valid(coins):

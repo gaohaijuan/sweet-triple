@@ -39,6 +39,9 @@ var capture_clock := 0.0
 var capture_index := 0
 var last_lives := -1
 var unlock_all := false
+var _native_layout_clock := 0.0
+var _native_window_signature := ""
+var native_host_path := "/tmp/sweet-triple-wechat/host.json"
 
 func _ready() -> void:
 	size = Vector2(1080, 1920)
@@ -55,6 +58,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = arg.trim_prefix("--").split("=", true, 1)
 		debug_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	_fit_screen()
 	capture_dir = debug_args.get("capture", "")
 	if capture_dir != "":
 		DirAccess.make_dir_recursive_absolute(capture_dir)
@@ -128,6 +132,40 @@ func _fit_screen() -> void:
 			var k := 1080.0 / screen.x
 			Kit.inset_top = safe.position.y * k
 			Kit.inset_bottom = (screen.y - safe.end.y) * k
+	Kit.native_header_active = OS.has_feature("wechat") or debug_args.has("wechat-preview")
+	Kit.native_header_y = 168.0 - Kit.extra
+	Kit.native_capsule_left = 1080.0
+	var window := _wechat_window()
+	_native_window_signature = JSON.stringify(window)
+	if not Kit.native_header_active or window.is_empty():
+		return
+	var width := float(window.get("width", 0))
+	var height := float(window.get("height", 0))
+	if not is_finite(width) or not is_finite(height) or width <= 0 or height <= 0:
+		return
+	var factor := 1080.0 / width
+	var safe: Variant = window.get("safe")
+	var top := 0.0
+	if safe is Dictionary:
+		top = clampf(float(safe.get("top", 0)), 0.0, height)
+	Kit.native_header_y = (top + 24.0) * factor - Kit.extra
+	var capsule: Variant = window.get("capsule")
+	if capsule is Dictionary:
+		var rect := Rect2(float(capsule.get("left", 0)), float(capsule.get("top", 0)), float(capsule.get("width", 0)), float(capsule.get("height", 0)))
+		if rect.size.x > 0 and rect.size.y > 0 and rect.position.x >= 0 and rect.position.y >= 0 and rect.end.x <= width and rect.end.y <= height:
+			Kit.native_header_y = rect.get_center().y * factor - Kit.extra
+			Kit.native_capsule_left = rect.position.x * factor
+
+func _wechat_window() -> Dictionary:
+	if not Kit.native_header_active:
+		return {}
+	var file := FileAccess.open(native_host_path, FileAccess.READ)
+	if file == null or file.get_length() > 16384:
+		return {}
+	var host: Variant = JSON.parse_string(file.get_as_text())
+	if host is Dictionary and host.get("schema") == 1 and host.get("window") is Dictionary:
+		return host.window
+	return {}
 
 ## Build switches: --name=value on the command line, else data/build.json
 ## (set with tools/build_flags.py), else the edition's value, else `fallback`.
@@ -269,6 +307,13 @@ func _report_untranslated(n: Node) -> void:
 		_report_untranslated(c)
 
 func _process(delta: float) -> void:
+	_native_layout_clock += delta
+	if Kit.native_header_active and _native_layout_clock >= 0.25:
+		_native_layout_clock = 0.0
+		if JSON.stringify(_wechat_window()) != _native_window_signature:
+			_fit_screen()
+			if page_name != "" and page_name != "game" and is_instance_valid(page) and not popups.is_open():
+				goto(page_name)
 	var lives := profile.lives(now())
 	if lives != last_lives:
 		last_lives = lives

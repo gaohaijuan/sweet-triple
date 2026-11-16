@@ -27,6 +27,17 @@ static var inset_top := 0.0
 static var inset_bottom := 0.0
 const EDGE_TOP := 40.0
 const EDGE_BOTTOM := 24.0
+## Native WeChat menu row in app-local design coordinates. Header geometry is
+## independent of band_shift so gameplay and bottom controls keep their layout.
+static var native_header_active := false
+static var native_header_y := 0.0
+static var native_capsule_left := 1080.0
+
+static func header_shift(reference_y: float) -> float:
+	return native_header_y - reference_y if native_header_active else band_shift(0.0)
+
+static func header_rect(rect: Rect2) -> Rect2:
+	return Rect2(rect.position + Vector2(0, header_shift(rect.get_center().y)), rect.size)
 
 ## On tall screens the top menu moves up towards the screen top and the bottom
 ## menu down towards the bottom, each keeping a small gap from the edge (and

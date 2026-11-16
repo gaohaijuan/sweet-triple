@@ -18,6 +18,8 @@ const WALL_TILE := 190.0     # on-screen size of one wallpaper repeat
 const FLOOR_TILE := 230.0
 const DEFAULT_MAIN := "#F06A9E"
 const BALANCE_FONT_SIZE := 48
+const ROOM_ROOF_Y := 198.0
+const ROOM_FOOT_Y := 1275.0
 
 var app
 var house: Dictionary
@@ -46,6 +48,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	layout = room.layout
 	_build_scene()
 	var top := Kit.band(self, 0.0)
+	top.position.y = Kit.header_shift(80.0)
 	var back := Kit.art_button(top, "button_back", Rect2(18, 14, 131, 132), "返")
 	back.pressed.connect(func(): app.goto("home"))
 	var title_rect := Rect2((1080 - 590) / 2.0, 13, 590, 170)
@@ -65,18 +68,79 @@ func setup(owner_app, _args: Dictionary) -> void:
 
 # ---------------------------------------------------------------- the room
 
+## Keep the original room and every interactive child in the same uniform
+## transform. The header and the fixed-width category cards remain independent.
+func _room_rect() -> Rect2:
+	var roof := Kit.header_shift(80.0) + 276.0 + 24.0
+	var foot := 1384.0 + Kit.band_shift(0.8) - 24.0
+	var k := minf(1.0, maxf(0.1, (foot - roof) / (ROOM_FOOT_Y - ROOM_ROOF_Y)))
+	return Rect2(Vector2((1080.0 - 1080.0 * k) / 2.0, roof - ROOM_ROOF_Y * k), Vector2(1080, 1920) * k)
+
+## Extend only the existing artwork's sky, grass and outer edge pixels. A
+## second full-room cover image would duplicate the roof behind the real room.
+func _room_edge(base: Texture2D, source: Rect2, target: Rect2, flip_x := false, flip_y := false) -> void:
+	if target.size.x <= 0.0 or target.size.y <= 0.0:
+		return
+	var atlas := AtlasTexture.new()
+	atlas.atlas = base
+	atlas.region = source
+	atlas.filter_clip = true
+	var picture := TextureRect.new()
+	picture.texture = atlas
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_SCALE
+	picture.position = target.position
+	picture.size = target.size
+	picture.flip_h = flip_x
+	picture.flip_v = flip_y
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(picture)
+
+func _extend_room_background(base: Texture2D, fitted: Rect2) -> void:
+	var screen := Kit.screen_rect()
+	var left := maxf(0.0, fitted.position.x - screen.position.x)
+	var right := maxf(0.0, screen.end.x - fitted.end.x)
+	var above := maxf(0.0, fitted.position.y - screen.position.y)
+	var below := maxf(0.0, screen.end.y - fitted.end.y)
+	var top_sample := minf(180.0, above / (fitted.size.x / 1080.0))
+	var bottom_sample := minf(500.0, below / (fitted.size.x / 1080.0))
+	_room_edge(base, Rect2(0, 0, 1080, top_sample), Rect2(fitted.position.x, screen.position.y, fitted.size.x, above), false, true)
+	_room_edge(base, Rect2(0, 1920 - bottom_sample, 1080, bottom_sample), Rect2(fitted.position.x, fitted.end.y, fitted.size.x, below), false, true)
+	# Repeat mirrored garden-edge samples at the room's own scale. Stretching
+	# one very narrow strip across the margin would make horizontal streaks.
+	var k := fitted.size.x / 1080.0
+	for side in [[screen.position.x, left, true], [fitted.end.x, right, false]]:
+		var used := 0.0
+		var index := 0
+		while used < float(side[1]) - 0.01:
+			var width := minf(12.0 * k, float(side[1]) - used)
+			var source_width := width / k
+			var mirror := index % 2 == 0
+			var source_x := (0.0 if mirror else 12.0 - source_width) if side[2] else (1080.0 - source_width if mirror else 1068.0)
+			var x := float(side[0]) + float(side[1]) - used - width if side[2] else float(side[0]) + used
+			_room_edge(base, Rect2(source_x, 0, source_width, 1920), Rect2(x, fitted.position.y, width, fitted.size.y), mirror)
+			_room_edge(base, Rect2(source_x, 0, source_width, top_sample), Rect2(x, screen.position.y, width, above), mirror, true)
+			_room_edge(base, Rect2(source_x, 1920 - bottom_sample, source_width, bottom_sample), Rect2(x, fitted.end.y, width, below), mirror, true)
+			used += width
+			index += 1
+
 func _build_scene() -> void:
 	var sky := ColorRect.new()
 	sky.color = Color("#BFE6F5")
 	sky.position = Kit.screen_rect().position
 	sky.size = Kit.screen_rect().size
 	add_child(sky)
+	var base := _house_tex("room_base")
+	var fitted := _room_rect()
+	if base:
+		_extend_room_background(base, fitted)
 	scene = Control.new()
 	scene.size = Vector2(1080, 1920)
+	scene.position = fitted.position
+	scene.scale = Vector2.ONE * (fitted.size.x / 1080.0)
 	scene.mouse_filter = Control.MOUSE_FILTER_STOP
 	scene.gui_input.connect(_on_scene_input)
 	add_child(scene)
-	var base := _house_tex("room_base")
 	if base:
 		_sprite(scene, "room_base", Vector2.ZERO)
 	else:
@@ -898,6 +962,8 @@ func _room_done() -> void:
 	var base := _house_tex("room_base")
 	var clip := Control.new()
 	clip.clip_contents = true
+	clip.position = scene.position
+	clip.scale = scene.scale
 	clip.size = Vector2(1080, PANEL_Y)
 	clip.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(clip)
