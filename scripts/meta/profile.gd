@@ -31,6 +31,9 @@ func _fresh(now: int) -> Dictionary:
 		"purchases": {}, "purchase_receipts": {}, "no_ads": false,
 		"settings": {"music": true, "sfx": true, "vibrate": true, "lang": "", "lang_chosen": false},
 		"privacy_accepted": false,
+		# The policy version agreed to at first launch, and the settings
+		# switch for play statistics.
+		"privacy_version": 0, "analytics": true,
 		"ads_today": {"date": "", "counts": {}},
 		"daily_coin_ad": {},
 		"first_day": "",
@@ -106,6 +109,8 @@ func _normalize() -> void:
 	if not bool(data.settings.get("lang_chosen", false)):
 		data.settings.lang = ""
 		data.settings.lang_chosen = false
+	data.privacy_version = int(data.get("privacy_version", 0))
+	data.analytics = bool(data.get("analytics", true))
 	var band: Variant = data.get("age_band", "")
 	if not (band is String and band in AGE_BANDS):
 		data.age_band = ""
@@ -368,6 +373,22 @@ func claim_checkin(now: int, double := false) -> Dictionary:
 ## older; younger players and anyone not asked yet play without them.
 func ads_age_ok() -> bool:
 	return data.age_band == "18_plus"
+
+## Play statistics (GameAnalytics) only for a player who agreed at first
+## launch to the policy that describes them (version 2, 0.9.8) and left the
+## settings switch on; a save that agreed to an older policy sends nothing.
+const PRIVACY_VERSION := 2
+
+## "Agree and continue" at first launch.
+func agree_privacy() -> void:
+	data.privacy_accepted = true
+	data.privacy_version = PRIVACY_VERSION
+
+func analytics_agreed() -> bool:
+	return bool(data.privacy_accepted) and int(data.privacy_version) >= PRIVACY_VERSION
+
+func analytics_ok() -> bool:
+	return analytics_agreed() and bool(data.analytics)
 
 ## Keep the most recent claimed local date during clock or time zone rollback.
 ## Day changes are checked without mutating the saved ledger.

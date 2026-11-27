@@ -156,7 +156,7 @@ func _ready() -> void:
 		toast(tr("+%d 金币") % daily_coins.amount()))
 	analytics = Analytics.new()
 	add_child(analytics)
-	analytics.setup(String(ProjectSettings.get_setting("application/config/version", "")))
+	analytics.setup(String(ProjectSettings.get_setting("application/config/version", "")), profile.analytics_ok())
 	iap.setup(profile)
 	ads.ad_finished.connect(func(placement: String, earned: bool):
 		analytics.rewarded(placement, earned, bool(profile.data.no_ads)))

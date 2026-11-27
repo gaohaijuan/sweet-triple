@@ -333,5 +333,8 @@
   "13–15 岁": "13–15 años",
   "16–17 岁": "16–17 años",
   "18 岁及以上": "18 años o más",
-  "暂不回答": "Prefiero no decirlo"
+  "暂不回答": "Prefiero no decirlo",
+  "我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。": "Recopilamos datos del juego, como el progreso de niveles y los resultados de anuncios y compras (con un ID aleatorio, sin nombre ni datos de contacto), para mejorar el juego. Puedes desactivarlo en Configuración.",
+  "数据统计": "Estadísticas de juego",
+  "统计 ID": "ID de estadísticas"
 }

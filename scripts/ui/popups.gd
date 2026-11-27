@@ -183,18 +183,24 @@ func rewarded_ad_preview(placement: String, done: Callable) -> void:
 
 func privacy(on_accept: Callable) -> void:
 	var info := _make("温馨提示")
-	var welcome := Kit.text_block("欢迎来到甜蜜三连!\n请阅读并同意《用户协议》和《隐私政策》后开始游戏。")
-	if Lang.code in ["ja", "ko"]:
-		# Their translations come broken into lines; this size keeps each one whole.
-		welcome.add_theme_font_size_override("font_size", 46)
+	# 46 with the statistics note below it, so the longest translations
+	# (Russian, German, French) still fit one screen; Japanese and Korean
+	# come broken into lines and keep each one whole at this size too.
+	var welcome := Kit.text_block("欢迎来到甜蜜三连!\n请阅读并同意《用户协议》和《隐私政策》后开始游戏。", 46)
 	info.body.add_child(welcome)
+	# Play statistics are agreed to here, before anything is sent.
+	var stats := Kit.text_block("我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。", 32)
+	stats.custom_minimum_size.x = float(info.width) - 140.0
+	info.body.add_child(stats)
 	var row_buttons: Array = []
 	var no := Kit.pill("不同意", "cream", Vector2(330, 140))
 	no.pressed.connect(func(): app.toast("需要同意后才能开始游戏"))
 	var yes := Kit.pill("同意并继续", "pink", Vector2(400, 140))
 	yes.pressed.connect(func():
-		app.profile.data.privacy_accepted = true
+		app.profile.agree_privacy()
 		app.save()
+		if app.get("analytics"):
+			app.analytics.allow(app.profile.analytics_ok())
 		close(info)
 		on_accept.call())
 	row_buttons = [no, yes]
@@ -300,7 +306,13 @@ func contact() -> void:
 	var address := Kit.text_block(email, 52, Color("#D81B60"))
 	address.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	info.body.add_child(address)
-	_button(info, "发邮件", "green", func(): open_link.call("mailto:" + email), Vector2(650, 120))
+	# The statistics ID goes with the mail, for a request to delete the data.
+	var stats_id: String = app.analytics.user_id() if app.get("analytics") else ""
+	var mail := "mailto:" + email
+	if not stats_id.is_empty():
+		info.body.add_child(Kit.text_block(tr("统计 ID") + "\n" + stats_id, 34))
+		mail += "?body=" + ("%s: %s" % [tr("统计 ID"), stats_id]).uri_encode()
+	_button(info, "发邮件", "green", func(): open_link.call(mail), Vector2(650, 120))
 	_button(info, "复制邮箱", "cream", func():
 		DisplayServer.clipboard_set(email)
 		app.toast("邮箱已复制"), Vector2(650, 120))
@@ -338,6 +350,8 @@ func settings() -> void:
 		Kit.finish_popup(info, 50.0)
 		return
 	_language_row(info, body, fixed)
+	if app.get("analytics") and app.analytics.available() and app.profile.analytics_agreed():
+		body.add_child(_statistics_row())
 	body.add_child(_fixed_row(14))
 	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"]]
 	if app.iap.supports_restore():
@@ -388,6 +402,23 @@ func settings() -> void:
 		body.add_child(row)
 	body.add_child(_version_label())
 	Kit.finish_popup(info, 50.0)
+
+## "Play statistics" on or off (GameAnalytics): off stops sending at once
+## and is kept.
+func _statistics_row() -> Control:
+	var row := _fixed_row(110)
+	row.name = "StatisticsRow"
+	Kit.text_at(row, "数据统计", Kit.flow_rect(Rect2(45, 20, 460, 70), 777.0), 50, Kit.BROWN).horizontal_alignment = Kit.leading_alignment()
+	var toggle: Button = _toggle(bool(app.profile.data.analytics))
+	toggle.name = "StatisticsToggle"
+	toggle.position = Kit.flow_rect(Rect2(Vector2(525, 13), toggle.size), 777.0).position
+	toggle.toggled.connect(func(on):
+		app.profile.data.analytics = on
+		app.save()
+		app.analytics.allow(app.profile.analytics_ok())
+		_style_toggle(toggle, on))
+	row.add_child(toggle)
+	return row
 
 func restore_purchases() -> void:
 	if app.preview_active:
@@ -1273,7 +1304,10 @@ func age_question(done: Callable) -> void:
 	var release := func():
 		if age_back == back[0]:
 			age_back = Callable()
-			tree.quit_on_go_back = _age_quit_was
+			# Not now: right after the back notification the engine reads
+			# quit_on_go_back and quits if it is on (Redmi, 40: back answered
+			# and then closed the game).
+			tree.set_deferred("quit_on_go_back", _age_quit_was)
 	var answer := func(band: String):
 		if answered[0] or not open.has(info.root):
 			return

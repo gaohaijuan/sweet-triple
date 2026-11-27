@@ -1,9 +1,16 @@
 extends Node
 ## Play data for tuning after launch, through GameAnalytics (addons/GameAnalytics,
 ## official Godot SDK). Only a store build with keys in data/analytics.json
-## sends anything; the Windows preview writes the same events to
+## (written into the build copy only, never into the repository) sends
+## anything; the Windows preview writes the same events to
 ## user://analytics_preview.log so they can be checked; every other build,
 ## and a device without the SDK (it ships for 64-bit Android only), does nothing.
+##
+## Nothing reaches GameAnalytics before the player agrees at first launch to
+## the policy that describes it, and the settings switch stops it again
+## (GameAnalytics' developer policy: consent before any data is sent). It
+## uses a random install ID, not the advertising ID, sends no automatic error
+## reports, and never the player's age range.
 ##
 ## Events:
 ##   level_NNN start / complete (score = stars) / fail       progression
@@ -15,12 +22,18 @@ extends Node
 const CONFIG := "res://data/analytics.json"
 const PREVIEW_LOG := "user://analytics_preview.log"
 
-var _ga: Object = null
+var _ga: Object = null       # the SDK once started
+var _sdk: Object = null      # the SDK, not started until the player allows it
+var _keys: Array = []
+var _version := ""
+var _on := false
 var _preview := false
 
-func setup(version: String) -> void:
+## `allowed`: the player agreed to the current policy and left the switch on.
+func setup(version: String, allowed := false) -> void:
 	if OS.has_feature("windows_preview"):
 		_preview = true
+		_on = allowed
 		_write("session %s" % version)
 		return
 	if not OS.has_feature("store") or not Engine.has_singleton("GameAnalytics"):
@@ -32,12 +45,56 @@ func setup(version: String) -> void:
 	var secret_key := String(cfg.get("secret_key", "")).strip_edges()
 	if game_key.is_empty() or secret_key.is_empty():
 		return
-	_ga = Engine.get_singleton("GameAnalytics")
-	_ga.configureBuild(version)
-	_ga.init(game_key, secret_key)
+	use_sdk(Engine.get_singleton("GameAnalytics"), version, game_key, secret_key, allowed)
+
+## The SDK and its keys (tests hand in a stand-in); starts it when allowed.
+func use_sdk(sdk: Object, version: String, game_key: String, secret_key: String, allowed: bool) -> void:
+	_sdk = sdk
+	_version = version
+	_keys = [game_key, secret_key]
+	allow(allowed)
+
+## Whether this build can send statistics (the settings switch shows then).
+func available() -> bool:
+	return _sdk != null or _preview
+
+## The player's choice: agreeing at first launch, or the settings switch.
+## The first `allow(true)` starts the SDK; later ones turn sending on or off.
+func allow(on: bool) -> void:
+	_on = on
+	if _preview:
+		_write("statistics %s" % ("on" if on else "off"))
+		return
+	if _sdk == null:
+		return
+	if on and _ga == null:
+		_ga = _sdk
+		if OS.has_feature("qa"):
+			# QA builds: the SDK prints each event it sends (logcat), so the
+			# fields and identifiers can be checked on a device.
+			_ga.setEnabledInfoLog(true)
+			_ga.setEnabledVerboseLog(true)
+		_ga.useRandomizedId(true)
+		_ga.setEnabledErrorReporting(false)
+		_ga.configureBuild(_version)
+		_ga.init(_keys[0], _keys[1])
+		_qa_line("init build=%s" % _version)
+	elif _ga != null:
+		_ga.setEnabledEventSubmission(on)
+		_qa_line("submission %s" % ("on" if on else "off"))
 
 func enabled() -> bool:
-	return _ga != null or _preview
+	return (_ga != null or _preview) and _on
+
+## The random ID GameAnalytics keeps for this install ("" before it starts),
+## for a player who asks for their data to be deleted.
+func user_id() -> String:
+	return String(_ga.getUserId()) if _ga != null else ""
+
+## QA builds: each step in the device log, beside the AGE and UMP lines.
+func _qa_line(step: String) -> void:
+	if OS.has_feature("qa"):
+		print("ANALYTICS %s" % step)
 
 ## "Preview purchases" is running: nothing played there is reported.
 var muted := false
@@ -82,9 +139,9 @@ func purchase(product_id: String, offer: Dictionary) -> void:
 		return
 	var currency := String(offer.get("price_currency_code", "USD"))
 	var cents := int(round(float(offer.get("price_amount_micros", 0)) / 10000.0))
-	if _preview:
+	if _preview and _on:
 		_write("purchase %s %d %s" % [product_id, cents, currency])
-	elif _ga:
+	elif _ga and _on:
 		_ga.addBusinessEvent(currency, cents, "iap", product_id, "shop", {})
 
 static func _level(level: int) -> String:
@@ -94,26 +151,26 @@ func _progress(status: String, level: int, score: int) -> void:
 	if muted:
 		return
 	var options := {"score": score} if score >= 0 else {}
-	if _preview:
+	if _preview and _on:
 		_write("progression %s %s %s" % [status, _level(level), options])
-	elif _ga:
+	elif _ga and _on:
 		_ga.addProgressionEvent(status, _level(level), "", "", options)
 
 func _design(event_id: String, value: Variant = null) -> void:
 	if muted:
 		return
 	var options := {"value": float(value)} if value != null else {}
-	if _preview:
+	if _preview and _on:
 		_write("design %s %s" % [event_id, options])
-	elif _ga:
+	elif _ga and _on:
 		_ga.addDesignEvent(event_id, options)
 
 func _ad(action: String, placement: String) -> void:
 	if muted:
 		return
-	if _preview:
+	if _preview and _on:
 		_write("ad %s rewarded_video %s" % [action, placement])
-	elif _ga:
+	elif _ga and _on:
 		_ga.addAdEvent(action, "rewarded_video", "admob", placement, {})
 
 func _write(line: String) -> void:

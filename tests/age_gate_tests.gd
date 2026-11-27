@@ -256,12 +256,32 @@ func _app() -> void:
 	app.goto("home")
 	await _frames(3)
 	check(app.popups.open.size() == 1 and not app.get_tree().quit_on_go_back, "back does not quit while the question is up")
-	app._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	# Android's own order (Window, WINDOW_EVENT_GO_BACK_REQUEST): the back
+	# notification to every node, then the root's go_back_requested, whose
+	# engine handler quits right then if quit_on_go_back is on (Redmi, 40:
+	# back answered and the game closed).
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	var quits_now: bool = app.get_tree().quit_on_go_back
+	check(not quits_now, "Android path: still no quit when the engine looks, right after the back notification")
+	if not quits_now:
+		root.go_back_requested.emit()
 	await _frames(2)
 	check(app.popups.open.is_empty() and app.profile.data.age_band == "unknown" and app.ads.starts == 0, "back answers prefer not to say: closed, no ads")
 	check(app.get_tree().quit_on_go_back and not app.popups.age_back.is_valid(), "back quits from home again afterwards")
 	app._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	check(app.profile.data.age_band == "unknown", "a second back changes nothing")
+	# The 18+ choice by button: back is handed back after the frame too.
+	app.queue_free()
+	await _frames(3)
+	app = await _fixture("age_back_adult", {"privacy_accepted": true, "tutorial_done": true, "unlocked": 4})
+	app.goto("home")
+	await _frames(3)
+	pop = app.popups.open.back() if not app.popups.open.is_empty() else null
+	if pop:
+		_named(pop, "Age_18_plus").pressed.emit()
+		check(not app.get_tree().quit_on_go_back, "answered by button: back still kept in the same frame")
+		await _frames(2)
+	check(app.get_tree().quit_on_go_back and app.profile.data.age_band == "18_plus", "then back quits from home as before")
 	app.queue_free()
 	await _frames(3)
 
