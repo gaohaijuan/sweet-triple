@@ -334,7 +334,9 @@
   "16–17 岁": "16–17 anos",
   "18 岁及以上": "18 anos ou mais",
   "暂不回答": "Prefiro não dizer",
-  "我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。": "Coletamos dados do jogo, como o progresso nas fases e os resultados de anúncios e compras (com um ID aleatório, sem nome ou contato), para melhorar o jogo. Você pode desativar isso nas Configurações.",
   "数据统计": "Estatísticas de jogo",
-  "统计 ID": "ID de estatísticas"
+  "统计 ID": "ID de estatísticas",
+  "允许统计游戏数据(可选)": "Permitir estatísticas de jogo (opcional)",
+  "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Resultados de fases, anúncios e compras e dados do aparelho, para melhorar o jogo; sem nome, contato ou ID de publicidade. Só para maiores de 18; altere quando quiser nas Configurações.",
+  "数据统计只对 18 岁及以上玩家生效": "As estatísticas de jogo valem só para maiores de 18"
 }

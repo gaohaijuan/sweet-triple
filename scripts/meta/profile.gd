@@ -3,6 +3,7 @@ extends RefCounted
 ## UI. Time comes from `now` (unix seconds) so tests can move the clock.
 
 const SAVE_PATH := "user://profile.json"
+const Eligibility = preload("res://scripts/services/eligibility.gd")
 ## The neutral age question (13+ worldwide release): only the band is kept,
 ## on this device; "" = not answered yet, "unknown" = "prefer not to say"
 ## (never asked again, no ads).
@@ -31,9 +32,10 @@ func _fresh(now: int) -> Dictionary:
 		"purchases": {}, "purchase_receipts": {}, "no_ads": false,
 		"settings": {"music": true, "sfx": true, "vibrate": true, "lang": "", "lang_chosen": false},
 		"privacy_accepted": false,
-		# The policy version agreed to at first launch, and the settings
-		# switch for play statistics.
-		"privacy_version": 0, "analytics": true,
+		# The terms version agreed to at first launch; play statistics are a
+		# separate choice ("" never asked, "granted", "declined"), and the
+		# GameAnalytics install ID once it ran, kept for a deletion request.
+		"privacy_version": 0, "stats_choice": "", "stats_id": "",
 		"ads_today": {"date": "", "counts": {}},
 		"daily_coin_ad": {},
 		"first_day": "",
@@ -110,7 +112,12 @@ func _normalize() -> void:
 		data.settings.lang = ""
 		data.settings.lang_chosen = false
 	data.privacy_version = int(data.get("privacy_version", 0))
-	data.analytics = bool(data.get("analytics", true))
+	# 0.9.8's single "agree" (terms and statistics together) is no choice
+	# for statistics: only an answer given on its own counts.
+	data.erase("analytics")
+	if not data.get("stats_choice") is String or not data.stats_choice in ["", "granted", "declined"]:
+		data.stats_choice = ""
+	data.stats_id = String(data.get("stats_id", "")) if data.get("stats_id") is String else ""
 	var band: Variant = data.get("age_band", "")
 	if not (band is String and band in AGE_BANDS):
 		data.age_band = ""
@@ -374,21 +381,20 @@ func claim_checkin(now: int, double := false) -> Dictionary:
 func ads_age_ok() -> bool:
 	return data.age_band == "18_plus"
 
-## Play statistics (GameAnalytics) only for a player who agreed at first
-## launch to the policy that describes them (version 2, 0.9.8) and left the
-## settings switch on; a save that agreed to an older policy sends nothing.
-const PRIVACY_VERSION := 2
+## The terms agreed to at first launch (version 3, 0.9.9: play statistics
+## became their own optional switch on that popup).
+const PRIVACY_VERSION := 3
 
-## "Agree and continue" at first launch.
-func agree_privacy() -> void:
+## "Agree and continue" at first launch; `statistics` is the separate switch.
+func agree_privacy(statistics: bool) -> void:
 	data.privacy_accepted = true
 	data.privacy_version = PRIVACY_VERSION
+	data.stats_choice = "granted" if statistics else "declined"
 
-func analytics_agreed() -> bool:
-	return bool(data.privacy_accepted) and int(data.privacy_version) >= PRIVACY_VERSION
-
+## Play statistics (GameAnalytics): only a player who said 18 or older and
+## turned them on themselves.
 func analytics_ok() -> bool:
-	return analytics_agreed() and bool(data.analytics)
+	return Eligibility.analytics_ok(String(data.age_band), String(data.stats_choice))
 
 ## Keep the most recent claimed local date during clock or time zone rollback.
 ## Day changes are checked without mutating the saved ledger.

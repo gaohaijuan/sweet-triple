@@ -6,11 +6,13 @@ extends Node
 ## user://analytics_preview.log so they can be checked; every other build,
 ## and a device without the SDK (it ships for 64-bit Android only), does nothing.
 ##
-## Nothing reaches GameAnalytics before the player agrees at first launch to
-## the policy that describes it, and the settings switch stops it again
-## (GameAnalytics' developer policy: consent before any data is sent). It
-## uses a random install ID, not the advertising ID, sends no automatic error
-## reports, and never the player's age range.
+## Nothing reaches GameAnalytics unless the player said 18 or older and
+## turned statistics on themselves (an optional switch on the first-launch
+## popup, and in settings); turning it off stops it at once and it never
+## starts again until turned back on (GameAnalytics' developer policy:
+## consent before any data is sent). Before it starts its advertising-ID
+## tracking is turned off (CandyBridge); it uses a random install ID, sends
+## no automatic error reports, and never the player's age range.
 ##
 ## Events:
 ##   level_NNN start / complete (score = stars) / fail       progression
@@ -20,6 +22,10 @@ extends Node
 ##   in-app purchases with Play's price and currency          business
 
 const CONFIG := "res://data/analytics.json"
+const NativeBridge = preload("res://scripts/services/native_bridge.gd")
+
+## The SDK started; `user_id` is the install ID to keep for a deletion request.
+signal started(user_id: String)
 const PREVIEW_LOG := "user://analytics_preview.log"
 
 var _ga: Object = null       # the SDK once started
@@ -74,14 +80,20 @@ func allow(on: bool) -> void:
 			# fields and identifiers can be checked on a device.
 			_ga.setEnabledInfoLog(true)
 			_ga.setEnabledVerboseLog(true)
+		_qa_line("advertising_id_tracking off=%s" % no_ad_id.call())
 		_ga.useRandomizedId(true)
 		_ga.setEnabledErrorReporting(false)
 		_ga.configureBuild(_version)
 		_ga.init(_keys[0], _keys[1])
 		_qa_line("init build=%s" % _version)
+		started.emit(user_id())
 	elif _ga != null:
 		_ga.setEnabledEventSubmission(on)
 		_qa_line("submission %s" % ("on" if on else "off"))
+
+## Turns GameAnalytics' advertising-ID tracking off before it starts (the
+## bridge reaches its Java side; tests hand in a stand-in).
+var no_ad_id: Callable = func(): return NativeBridge.ga_no_ad_id()
 
 func enabled() -> bool:
 	return (_ga != null or _preview) and _on

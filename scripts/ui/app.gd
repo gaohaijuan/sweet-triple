@@ -9,6 +9,8 @@ const Sound = preload("res://scripts/game/sound.gd")
 const AdService = preload("res://scripts/services/ad_service.gd")
 const PurchaseService = preload("res://scripts/services/purchase_service.gd")
 const Analytics = preload("res://scripts/services/analytics.gd")
+const Eligibility = preload("res://scripts/services/eligibility.gd")
+const NativeBridge = preload("res://scripts/services/native_bridge.gd")
 const Popups = preload("res://scripts/ui/popups.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Art = preload("res://scripts/game/art.gd")
@@ -61,6 +63,9 @@ var capture_clock := 0.0
 var capture_index := 0
 var last_lives := -1
 var unlock_all := false
+var teen_rules := {}           # data/teen_rules.json
+## The GameAnalytics install ID left on this device (tests stand in one).
+var stored_stats_id: Callable = func(): return NativeBridge.ga_stored_id()
 var _layout_clock := 0.0
 
 func _ready() -> void:
@@ -118,9 +123,12 @@ func _ready() -> void:
 	apply_settings()
 	if OS.has_feature("qa"):
 		_qa_age_reset()
+		_qa_prep()
 	ads = AdService.new()
 	add_child(ads)
-	ads.setup(not profile.ads_off and not build_on("daily_coin_ads"), profile.ads_age_ok())
+	teen_rules = Eligibility.load_rules()
+	ads.teen_still_ok = func(): return ads_mode() == "teen"
+	ads.setup(not profile.ads_off and not build_on("daily_coin_ads"), ads_mode(true))
 	ads.consent_form_closed.connect(_privacy_tip)
 	iap = PurchaseService.new()
 	add_child(iap)
@@ -156,6 +164,20 @@ func _ready() -> void:
 		toast(tr("+%d 金币") % daily_coins.amount()))
 	analytics = Analytics.new()
 	add_child(analytics)
+	# A player who sent statistics before (0.9.8 included) keeps that install
+	# ID for a deletion request, even with statistics off now; read from the
+	# SDK's own store without starting it, never made up.
+	if String(profile.data.stats_id).is_empty():
+		var stored := String(stored_stats_id.call())
+		if not stored.is_empty():
+			profile.data.stats_id = stored
+			save()
+	_qa_line("ANALYTICS stored_id present=%s sha=%s" % [not String(profile.data.stats_id).is_empty(), _sha(profile.data.stats_id)])
+	analytics.started.connect(func(id: String):
+		_qa_line("ANALYTICS user_id sha=%s same_as_stored=%s" % [_sha(id), String(profile.data.stats_id).is_empty() or id == profile.data.stats_id])
+		if not id.is_empty() and id != profile.data.stats_id:
+			profile.data.stats_id = id
+			save())
 	analytics.setup(String(ProjectSettings.get_setting("application/config/version", "")), profile.analytics_ok())
 	iap.setup(profile)
 	ads.ad_finished.connect(func(placement: String, earned: bool):
@@ -293,13 +315,95 @@ func ask_age(then := Callable()) -> void:
 	popups.age_question(func(band: String):
 		profile.data.age_band = band
 		save()
-		if profile.ads_age_ok():
+		var mode := ads_mode(true)
+		if mode == "adult":
 			ads.start_for_adult()
+			daily_coins.attach(ads.backend)
+		elif mode == "teen":
+			ads.start_for_teen()
 			daily_coins.attach(ads.backend)
 		elif ads.has_method("note_answer"):
 			ads.note_answer(band)
+		analytics.allow(profile.analytics_ok())
 		if then.is_valid():
 			then.call())
+
+## Region signals for the teen-ad rules: the SIM and network countries
+## (CandyBridge). QA builds only may stand in a simulated region with
+## "region" in user://qa_ump.json ("gb", "unknown", "conflict", "multi_sim").
+func region_signals() -> Dictionary:
+	if OS.has_feature("qa"):
+		var region := String(_qa_settings().get("region", ""))
+		if region != "":
+			return {"unknown": {}, "conflict": {"sim": "gb", "network": "fr", "sims": 1},
+				"multi_sim": {"sim": "gb", "network": "gb", "sims": 2}}.get(region, {"sim": region, "network": region, "sims": 1})
+	return NativeBridge.region_signals()
+
+## How ads may run for this player now: "adult", "teen" or "none"
+## (Eligibility). QA builds only may open the teen rows for the simulated
+## region ("teen_rules_open": true), logged as QA_SIMULATED.
+func ads_mode(noted := false) -> String:
+	var region := Eligibility.region(region_signals())
+	var rules := teen_rules
+	var simulated := OS.has_feature("qa") and bool(_qa_settings().get("teen_rules_open", false)) and String(region.country) != ""
+	if simulated:
+		rules = {"rows": [{"countries": [region.country], "13_15": true, "16_17": true}]}
+	var mode := Eligibility.ads_mode(String(profile.data.age_band), String(region.country), rules)
+	if log:
+		_qa_line("AGE eligibility band=%s country=%s why=%s mode=%s%s" % [profile.data.age_band if profile.data.age_band != "" else "none", region.country if region.country != "" else "-", region.why, mode, " QA_SIMULATED" if simulated else ""])
+	return mode
+
+func _qa_settings() -> Dictionary:
+	var path := "user://qa_ump.json"
+	if not OS.has_feature("qa") or not FileAccess.file_exists(path):
+		return {}
+	var settings = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return settings if settings is Dictionary else {}
+
+func _qa_line(text: String) -> void:
+	if OS.has_feature("qa"):
+		print(text)
+
+## A short hash for QA logs: equal IDs can be matched without showing them.
+static func _sha(text: String) -> String:
+	return text.sha256_text().left(8) if not text.is_empty() else "-"
+
+## QA builds: {"prep": {...}} in user://qa_ump.json sets up the save once at
+## this start, so a device run reaches every reward button quickly. Keys:
+## coins, lives, unlocked, boosters {kind: n}, stars {level: n},
+## checkin_reset, ads_reset (today's ad counts), age_band, tutorial_done.
+func _qa_prep() -> void:
+	var settings := _qa_settings()
+	var prep = settings.get("prep")
+	if not prep is Dictionary:
+		return
+	settings.erase("prep")
+	var f := FileAccess.open("user://qa_ump.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(settings))
+		f.close()
+	for key in ["coins", "lives", "unlocked"]:
+		if prep.has(key):
+			profile.data[key] = int(prep[key])
+	if prep.has("lives"):
+		profile.data.lives_at = now()
+	if prep.get("boosters") is Dictionary:
+		for kind in prep.boosters:
+			profile.data.boosters[kind] = int(prep.boosters[kind])
+	if prep.get("stars") is Dictionary:
+		for level in prep.stars:
+			profile.data.stars[str(level)] = int(prep.stars[level])
+	if bool(prep.get("checkin_reset", false)):
+		profile.data.checkin.last = ""
+	if bool(prep.get("ads_reset", false)):
+		profile.data.ads_today = {"date": "", "counts": {}}
+		profile.data.daily_coin_ad = {"date": "", "count": 0}
+	if String(prep.get("age_band", "")) in Profile.AGE_BANDS:
+		profile.data.age_band = String(prep.age_band)
+	if prep.has("tutorial_done"):
+		profile.data.tutorial_done = bool(prep.tutorial_done)
+	profile.save()
+	print("QA prep %s" % [prep.keys()])
 
 ## QA builds: {"age_reset": true} in user://qa_ump.json clears the age answer
 ## at this start (once), so a device script can replay the question.
@@ -675,6 +779,10 @@ func shop_back() -> void:
 		close_shop()
 
 func _notification(what: int) -> void:
+	# Back from the background (the network or SIM may have changed): a teen
+	# who is no longer covered gets no cached ad.
+	if what == NOTIFICATION_APPLICATION_RESUMED and ads and ads.has_method("recheck"):
+		ads.recheck()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and popups and popups.age_back.is_valid():
 		popups.age_back.call()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and page_name == "shop" and uses_unified_shop():

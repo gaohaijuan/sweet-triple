@@ -52,16 +52,24 @@ var _was_muted := false
 var _muting := false
 ## Real ads could run here (Android, the plugin present, ads on in this build).
 var _can_start := false
+## How ads run for this player: "adult" (consent request, then ads),
+## "teen" (restricted: TEEN treatment, content cap T; Eligibility) or "none".
+var mode := "none"
+## Whether a teen is still covered right now (SIM and network re-read);
+## checked before a teen ad loads or shows and when the game comes back.
+var teen_still_ok: Callable
 
 ## Select the platform backend without requesting or showing an ad at startup;
-## `age_ok` (the player said 18 or older) lets it start now, else it waits.
-func setup(enabled := true, age_ok := false) -> void:
+## `ads_mode` ("adult" or "teen"; true = "adult") lets it start now, else it
+## waits for the age answer.
+func setup(enabled := true, ads_mode: Variant = false) -> void:
+	mode = ("adult" if ads_mode else "none") if ads_mode is bool else String(ads_mode)
 	_booster_test = OS.is_debug_build() and OS.has_feature("admob_rewarded_test")
-	var decision := start_decision(OS.get_name() == "Android" and Engine.has_singleton("PoingGodotAdMob"), enabled or _booster_test, age_ok)
+	var decision := start_decision(OS.get_name() == "Android" and Engine.has_singleton("PoingGodotAdMob"), enabled or _booster_test, mode != "none")
 	_can_start = decision != "off"
 	if decision == "start":
 		_create_backend()
-	_age_line("start %s" % decision)
+	_age_line("start %s mode=%s" % [decision, mode])
 
 ## "off": no real ads in this build or on this device; "wait_age": not until
 ## the player says 18 or older; "start": consent request and ads now.
@@ -76,9 +84,22 @@ func age_gate_applies() -> bool:
 
 ## The player answered 18 or older: consent request and ads start now.
 func start_for_adult() -> void:
+	mode = "adult"
 	if _can_start and backend == null:
 		_create_backend()
 	_age_line("answered 18_plus")
+
+## A teen whose region and age band are covered: restricted ads start now.
+func start_for_teen() -> void:
+	mode = "teen"
+	if _can_start and backend == null:
+		_create_backend()
+	_age_line("answered teen mode=teen")
+
+## Back from the background: a teen no longer covered keeps no cached ad.
+func recheck() -> void:
+	if mode == "teen" and backend and backend.has_method("revoke") and teen_still_ok.is_valid() and not bool(teen_still_ok.call()):
+		backend.revoke("resume")
 
 ## Any other answer (younger, or "prefer not to say"): nothing starts.
 func note_answer(band: String) -> void:
@@ -86,6 +107,11 @@ func note_answer(band: String) -> void:
 
 func _create_backend() -> void:
 	backend = load("res://scripts/services/admob_backend.gd").new()
+	if mode == "teen":
+		# Restricted ads (1.0.0, the certified SDK); this backend has none yet,
+		# and no region row is open before then.
+		backend.set("age_treatment", "teen")
+		backend.set("eligible_now", func(): return not teen_still_ok.is_valid() or bool(teen_still_ok.call()))
 	add_child(backend)
 	backend.consent_form_closed.connect(func(): consent_form_closed.emit())
 	_start_backend()

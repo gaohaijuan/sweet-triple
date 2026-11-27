@@ -334,7 +334,9 @@
   "16–17 岁": "16–17 tuổi",
   "18 岁及以上": "18 tuổi trở lên",
   "暂不回答": "Không muốn trả lời",
-  "我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。": "Chúng tôi thu thập dữ liệu trò chơi như tiến độ màn chơi, kết quả quảng cáo và mua hàng (dùng ID ngẫu nhiên, không có tên hay thông tin liên hệ) để cải thiện trò chơi. Bạn có thể tắt trong Cài đặt.",
   "数据统计": "Thống kê trò chơi",
-  "统计 ID": "ID thống kê"
+  "统计 ID": "ID thống kê",
+  "允许统计游戏数据(可选)": "Cho phép thống kê trò chơi (tùy chọn)",
+  "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Kết quả màn chơi, quảng cáo, mua hàng và thông tin thiết bị, để cải thiện trò chơi; không có tên, liên hệ hay ID quảng cáo. Chỉ áp dụng cho người từ 18 tuổi; có thể đổi bất cứ lúc nào trong Cài đặt.",
+  "数据统计只对 18 岁及以上玩家生效": "Thống kê trò chơi chỉ áp dụng cho người từ 18 tuổi"
 }

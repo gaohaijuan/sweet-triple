@@ -334,7 +334,9 @@
   "16–17 岁": "16–17 tahun",
   "18 岁及以上": "18 tahun ke atas",
   "暂不回答": "Tidak ingin menjawab",
-  "我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。": "Kami mengumpulkan data permainan seperti kemajuan level serta hasil iklan dan pembelian (dengan ID acak, tanpa nama atau kontak) untuk meningkatkan game. Kamu bisa mematikannya di Pengaturan.",
   "数据统计": "Statistik permainan",
-  "统计 ID": "ID statistik"
+  "统计 ID": "ID statistik",
+  "允许统计游戏数据(可选)": "Izinkan statistik permainan (opsional)",
+  "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Hasil level, iklan, dan pembelian serta info perangkat, untuk meningkatkan game; tanpa nama, kontak, atau ID iklan. Hanya untuk pemain 18 tahun ke atas; ubah kapan saja di Pengaturan.",
+  "数据统计只对 18 岁及以上玩家生效": "Statistik permainan hanya berlaku untuk pemain 18 tahun ke atas"
 }

@@ -334,7 +334,9 @@
   "16–17 岁": "16–17 yaş",
   "18 岁及以上": "18 yaş ve üstü",
   "暂不回答": "Belirtmek istemiyorum",
-  "我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。": "Oyunu geliştirmek için bölüm ilerlemesi, reklam ve satın alma sonuçları gibi oyun verilerini topluyoruz (rastgele bir kimlikle, ad veya iletişim bilgisi olmadan). Bunu Ayarlar'dan kapatabilirsin.",
   "数据统计": "Oyun istatistikleri",
-  "统计 ID": "İstatistik kimliği"
+  "统计 ID": "İstatistik kimliği",
+  "允许统计游戏数据(可选)": "Oyun istatistiklerine izin ver (isteğe bağlı)",
+  "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Oyunu geliştirmek için bölüm, reklam ve satın alma sonuçları ile cihaz bilgileri; ad, iletişim bilgisi veya reklam kimliği yok. Yalnızca 18 yaş ve üstü için; Ayarlar'dan istediğin zaman değiştir.",
+  "数据统计只对 18 岁及以上玩家生效": "Oyun istatistikleri yalnızca 18 yaş ve üstü oyuncular için geçerli"
 }

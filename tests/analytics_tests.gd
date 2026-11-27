@@ -1,17 +1,20 @@
 extends SceneTree
-## Play statistics (GameAnalytics, first release 0.9.8): nothing reaches the
-## SDK before the player taps "Agree and continue" on the first-launch popup,
-## which says so in every language (no extra popup); a save that agreed to an
-## older policy sends nothing; the SDK starts with a random install ID and no
-## automatic error reports; the settings switch stops and restarts sending;
-## the player's age range is never sent; the statistics ID goes with the
-## contact mail for a deletion request.
+## Play statistics (GameAnalytics, 0.9.9): their own optional switch on the
+## first-launch popup (off by default, no extra popup) and in settings;
+## "Agree and continue" alone agrees to the terms and the game plays the same.
+## The SDK starts only for a player who turned them on and said 18 or older
+## (not for teens, "prefer not to say" or no answer), with its advertising-ID
+## tracking off, a random install ID and no automatic error reports; 0.9.8's
+## single agreement counts for nothing; off is kept across restarts; the
+## install ID is kept once the SDK ran (or found where 0.9.8 left it) and goes
+## with the contact mail for a deletion request, while a player who never
+## sent anything gets none; the age range is never sent.
 
 const Analytics = preload("res://scripts/services/analytics.gd")
 const Profile = preload("res://scripts/meta/profile.gd")
 const Lang = preload("res://scripts/core/lang.gd")
 const LANGS := ["zh", "zh_TW", "en", "de", "fr", "es_419", "it", "pt_BR", "ru", "tr", "id", "vi", "ja", "ko", "th", "hi", "ar"]
-const TEXTS := ["我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。", "数据统计", "统计 ID"]
+const TEXTS := ["允许统计游戏数据(可选)", "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。", "数据统计", "统计 ID", "数据统计只对 18 岁及以上玩家生效"]
 const AGE_WORDS := ["under_13", "13_15", "16_17", "18_plus", "unknown", "age"]
 
 ## Records every call the game makes, in order.
@@ -96,23 +99,35 @@ func _profile() -> void:
 	var path := qa_root.path_join("stats_profile.json")
 	var p := Profile.new(economy, path)
 	p.data = p._fresh(0)
-	check(not p.analytics_agreed() and not p.analytics_ok(), "a new save has agreed to nothing")
-	p.agree_privacy()
-	check(p.analytics_agreed() and p.analytics_ok() and int(p.data.privacy_version) == Profile.PRIVACY_VERSION, "Agree and continue agrees to the current policy")
-	p.data.analytics = false
-	check(not p.analytics_ok(), "the settings switch off: no statistics")
-	# A save that agreed before 0.9.8 (internal testing) is not counted.
+	check(p.data.stats_choice == "" and not p.analytics_ok(), "a new save has chosen nothing")
+	p.agree_privacy(false)
+	check(p.data.privacy_accepted and p.data.stats_choice == "declined" and not p.analytics_ok(), "agree to the terms only: no statistics")
+	p.agree_privacy(true)
+	check(p.data.stats_choice == "granted" and not p.analytics_ok(), "switched on but no age answer yet: none")
+	for band in ["under_13", "13_15", "16_17", "unknown", ""]:
+		p.data.age_band = band
+		check(not p.analytics_ok(), "switched on, age %s: none" % (band if band != "" else "not answered"))
+	p.data.age_band = "18_plus"
+	check(p.analytics_ok(), "switched on and 18 or older: statistics")
+	p.data.stats_choice = "declined"
+	check(not p.analytics_ok(), "switched off again: none")
+	# 0.9.8's single agreement (terms and statistics together) is no choice.
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"privacy_accepted": true, "tutorial_done": true, "unlocked": 9}))
+	f.store_string(JSON.stringify({"privacy_accepted": true, "privacy_version": 2, "analytics": true, "age_band": "18_plus", "tutorial_done": true}))
 	f.close()
 	var old := Profile.new(economy, path)
 	old.load_or_create(1796126400)
-	check(old.data.privacy_accepted and not old.analytics_ok() and int(old.data.privacy_version) == 0, "an older agreement sends nothing")
+	check(old.data.privacy_accepted and old.data.stats_choice == "" and not old.data.has("analytics") and not old.analytics_ok(), "0.9.8's agreement sends nothing")
 
 func _service() -> void:
 	var a := Analytics.new()
 	root.add_child(a)
 	var ga := FakeGA.new()
+	var ids := []
+	a.started.connect(func(id): ids.append(id))
+	a.no_ad_id = func():
+		ga.calls.append(["no_ad_id"])
+		return true
 	a.use_sdk(ga, "0.9.8", "game-k", "secret-k", false)
 	a.level_start(3)
 	a.level_complete(3, 2, 1, 500)
@@ -124,7 +139,8 @@ func _service() -> void:
 	var start: Array = ga.calls.map(func(c): return c[0])
 	# QA builds first turn on the SDK's own logs (logcat evidence).
 	var logs := ["setEnabledInfoLog", "setEnabledVerboseLog"] if OS.has_feature("qa") else []
-	check(start == logs + ["useRandomizedId", "setEnabledErrorReporting", "configureBuild", "init"], "agreed: random ID, no error reports, then the build and init, in that order (%s)" % [start])
+	check(start == logs + ["no_ad_id", "useRandomizedId", "setEnabledErrorReporting", "configureBuild", "init"], "allowed: advertising-ID tracking off, random ID, no error reports, then the build and init, in that order (%s)" % [start])
+	check(ids == ["ga-user-123"], "the install ID is handed over once started")
 	check(ga.named("useRandomizedId") == [["useRandomizedId", true]] and ga.named("setEnabledErrorReporting") == [["setEnabledErrorReporting", false]], "random install ID on, automatic error reports off")
 	check(ga.named("init") == [["init", "game-k", "secret-k"]] and ga.named("configureBuild") == [["configureBuild", "0.9.8"]], "init with the build's keys and version")
 	a.level_start(4)
@@ -153,13 +169,14 @@ func _service() -> void:
 	check(AGE_WORDS.all(func(w): return not text.contains(w)), "no age range in anything sent (%s)" % text.left(200))
 	a.queue_free()
 
-func _fixture(name: String, fields: Dictionary):
+func _fixture(name: String, fields: Dictionary, stored_id := ""):
 	var path := qa_root.path_join(name + ".json")
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(fields))
 	f.close()
 	var app = load("res://scenes/app.tscn").instantiate()
 	app.debug_args = {"profile": path, "lang": "zh", "page": "map"}
+	app.stored_stats_id = func(): return stored_id
 	root.add_child(app)
 	await _frames(3)
 	app.set_process(false)
@@ -168,54 +185,126 @@ func _fixture(name: String, fields: Dictionary):
 	app.profile.data.settings.sfx = false
 	return app
 
+func _toggle_named(app, node_name: String) -> Button:
+	var all := _find(app.popup_layer, func(n): return n.name == node_name)
+	return all[0] if not all.is_empty() else null
+
 func _app() -> void:
-	# First launch: one popup, the statistics sentence inside it.
+	# First launch: the switch sits in the one popup, off; Agree alone plays on.
 	var app = await _fixture("stats_new", {})
 	app.profile.data = app.profile._fresh(app.now())
 	var ga := FakeGA.new()
-	app.analytics.use_sdk(ga, "0.9.8", "game-k", "secret-k", app.profile.analytics_ok())
-	check(ga.calls.is_empty(), "before the first-launch popup: nothing")
+	app.analytics.no_ad_id = func(): return true
+	app.analytics.use_sdk(ga, "0.9.9", "game-k", "secret-k", app.profile.analytics_ok())
 	app.popups.privacy(func(): pass)
 	await _frames(2)
 	check(app.popups.open.size() == 1, "one first-launch popup")
 	var pop: Control = app.popups.open.back()
-	check(not _find(pop, func(n): return n is Label and n.text == TEXTS[0]).is_empty(), "the popup says what is collected and that settings can turn it off")
-	_pill(pop, "不同意").pressed.emit()
-	await _frames(1)
-	check(ga.calls.is_empty() and not app.profile.data.privacy_accepted, "Decline: nothing sent")
+	var choice := _toggle_named(app, "StatisticsChoiceToggle")
+	check(choice != null and not choice.button_pressed, "the statistics switch is there, off")
+	check(not _find(pop, func(n): return n is Label and n.text == TEXTS[1]).is_empty(), "it says what is counted, for 18 or older, changeable in settings")
 	_pill(pop, "同意并继续").pressed.emit()
 	await _frames(2)
-	check(ga.named("init").size() == 1 and app.profile.analytics_ok(), "Agree and continue starts the statistics")
-	var disk = JSON.parse_string(FileAccess.get_file_as_string(app.profile.path))
-	check(int(disk.privacy_version) == Profile.PRIVACY_VERSION and bool(disk.privacy_accepted), "the agreement is saved with the policy version")
+	check(app.profile.data.privacy_accepted and app.profile.data.stats_choice == "declined" and ga.calls.is_empty(), "Agree with the switch off: terms only, nothing sent")
+	app.profile.data.age_band = "18_plus"
+	app.analytics.allow(app.profile.analytics_ok())
+	check(ga.calls.is_empty(), "an adult who left it off: still nothing")
+	app.queue_free()
+	await _frames(3)
 
-	# Settings: the switch, off and on, kept in the save.
+	# Switched on at first launch: nothing until the age answer, then adults only.
+	for band in ["18_plus", "16_17", "13_15", "under_13", "unknown"]:
+		app = await _fixture("stats_on_" + band, {})
+		app.profile.data = app.profile._fresh(app.now())
+		app.profile.data.tutorial_done = true
+		ga = FakeGA.new()
+		app.analytics.no_ad_id = func(): return true
+		app.analytics.use_sdk(ga, "0.9.9", "game-k", "secret-k", app.profile.analytics_ok())
+		app.popups.privacy(func(): pass)
+		await _frames(2)
+		choice = _toggle_named(app, "StatisticsChoiceToggle")
+		if choice:
+			choice.button_pressed = true
+		_pill(app.popups.open.back(), "同意并继续").pressed.emit()
+		await _frames(2)
+		check(app.profile.data.stats_choice == "granted" and ga.calls.is_empty(), "%s: switched on, but nothing before the age answer" % band)
+		app.debug_args["age_gate"] = "1"
+		app.ask_age()
+		await _frames(2)
+		pop = app.popups.open.back() if not app.popups.open.is_empty() else null
+		var button: Node = _find(pop, func(n): return n.name == "Age_" + band).front() if pop and not _find(pop, func(n): return n.name == "Age_" + band).is_empty() else null
+		if button:
+			button.pressed.emit()
+			await _frames(2)
+		var inits: int = ga.named("init").size()
+		check(inits == (1 if band == "18_plus" else 0), "%s: statistics %s after the age answer (%d starts)" % [band, "start" if band == "18_plus" else "stay off", inits])
+		if band == "18_plus":
+			check(app.profile.data.stats_id == "ga-user-123", "the install ID is kept once statistics ran")
+		app.queue_free()
+		await _frames(3)
+
+	# Settings: the switch, kept across restarts; the ID stays for deletion.
+	app = await _fixture("stats_settings", {"privacy_accepted": true, "privacy_version": 3, "tutorial_done": true, "age_band": "18_plus", "stats_choice": "granted"})
+	ga = FakeGA.new()
+	app.analytics.no_ad_id = func(): return true
+	app.analytics.use_sdk(ga, "0.9.9", "game-k", "secret-k", app.profile.analytics_ok())
+	check(ga.named("init").size() == 1, "granted and adult: statistics at start")
 	app.popups.settings()
 	await _frames(2)
-	var toggle: Button = _find(app.popup_layer, func(n): return n.name == "StatisticsToggle").front() if not _find(app.popup_layer, func(n): return n.name == "StatisticsToggle").is_empty() else null
+	var toggle := _toggle_named(app, "StatisticsToggle")
 	check(toggle != null and toggle.button_pressed, "settings show the statistics switch, on")
 	if toggle:
 		toggle.button_pressed = false
 		await _frames(1)
-		check(ga.named("setEnabledEventSubmission").back() == ["setEnabledEventSubmission", false] and not app.profile.data.analytics, "switching it off stops sending and is kept")
-		disk = JSON.parse_string(FileAccess.get_file_as_string(app.profile.path))
-		check(disk.analytics == false, "the off switch is saved")
-		toggle.button_pressed = true
-		await _frames(1)
-		check(ga.named("setEnabledEventSubmission").back() == ["setEnabledEventSubmission", true] and app.profile.data.analytics, "switching it on resumes")
+		check(ga.named("setEnabledEventSubmission").back() == ["setEnabledEventSubmission", false] and app.profile.data.stats_choice == "declined", "switching it off stops sending and is kept")
 	app.popups.close_all()
-
-	# Contact: the statistics ID is shown and goes with the mail.
+	var kept_path: String = app.profile.path
+	app.queue_free()
+	await _frames(3)
+	var disk = JSON.parse_string(FileAccess.get_file_as_string(kept_path))
+	check(disk.stats_choice == "declined" and disk.stats_id == "ga-user-123", "off and the install ID are saved")
+	app = load("res://scenes/app.tscn").instantiate()
+	app.debug_args = {"profile": kept_path, "lang": "zh", "page": "map"}
+	app.stored_stats_id = func(): return ""
+	root.add_child(app)
+	await _frames(3)
+	ga = FakeGA.new()
+	app.analytics.use_sdk(ga, "0.9.9", "game-k", "secret-k", app.profile.analytics_ok())
+	check(ga.calls.is_empty(), "off survives a cold start: the SDK never starts")
 	var opened := []
 	app.popups.open_link = func(url: String): opened.append(url)
 	app.popups.contact()
 	await _frames(1)
-	check(not _find(app.popup_layer, func(n): return n is Label and n.text.contains("ga-user-123")).is_empty(), "contact shows the statistics ID")
+	check(not _find(app.popup_layer, func(n): return n is Label and n.text.contains("ga-user-123")).is_empty(), "statistics off: contact still shows the install ID")
 	_pill(app.popup_layer, "发邮件").pressed.emit()
-	check(opened.size() == 1 and opened[0].begins_with("mailto:") and opened[0].contains("ga-user-123"), "the mail carries the statistics ID (%s)" % [opened])
+	check(opened.size() == 1 and opened[0].contains("ga-user-123"), "and the mail carries it (%s)" % [opened])
+	app.popups.close_all()
+	app.queue_free()
+	await _frames(3)
+
+	# 0.9.8 sent statistics and they were turned off there: the ID the SDK left
+	# on the device is found without starting it.
+	app = await _fixture("stats_098", {"privacy_accepted": true, "privacy_version": 2, "analytics": false, "tutorial_done": true}, "ga-old-777")
+	ga = FakeGA.new()
+	app.analytics.use_sdk(ga, "0.9.9", "game-k", "secret-k", app.profile.analytics_ok())
+	check(ga.calls.is_empty() and app.profile.data.stats_id == "ga-old-777", "0.9.8 upgrade: the earlier install ID is kept, the SDK stays off")
+	app.popups.contact()
+	await _frames(1)
+	check(not _find(app.popup_layer, func(n): return n is Label and n.text.contains("ga-old-777")).is_empty(), "and contact shows it")
+	app.popups.close_all()
+	app.queue_free()
+	await _frames(3)
+
+	# Never sent anything: no ID is made up.
+	app = await _fixture("stats_none", {"privacy_accepted": true, "privacy_version": 3, "stats_choice": "declined", "tutorial_done": true})
+	app.popups.contact()
+	await _frames(1)
+	check(app.profile.data.stats_id == "" and _find(app.popup_layer, func(n): return n is Label and n.text.contains("ID")).is_empty(), "never sent: no statistics ID anywhere")
 	app.popups.close_all()
 
-	# Every language: the popup and settings with the switch fit the screen.
+	# Every language: the popup with its switch and settings fit the screen.
+	ga = FakeGA.new()
+	app.analytics.use_sdk(ga, "0.9.9", "game-k", "secret-k", false)
 	for lang in LANGS:
 		app.set_language(lang)
 		app.popups.close_all()
@@ -236,21 +325,6 @@ func _app() -> void:
 		check(r.position.y >= 0 and r.end.y <= 1920, "%s: settings with the switch fit the screen (%s)" % [lang, r])
 		check(not _find(pop, func(n): return n.name == "StatisticsRow").is_empty(), "%s: settings show the switch" % lang)
 	app.set_language("zh")
-	app.popups.close_all()
-	app.queue_free()
-	await _frames(3)
-
-	# A save that agreed before 0.9.8 sends nothing and shows no switch.
-	app = await _fixture("stats_old", {"privacy_accepted": true, "tutorial_done": true, "unlocked": 9})
-	ga = FakeGA.new()
-	app.analytics.use_sdk(ga, "0.9.8", "game-k", "secret-k", app.profile.analytics_ok())
-	app.goto("home")
-	await _frames(3)
-	check(ga.calls.is_empty(), "an older agreement: nothing sent")
-	app.popups.close_all()
-	app.popups.settings()
-	await _frames(2)
-	check(_find(app.popup_layer, func(n): return n.name == "StatisticsRow").is_empty(), "and no switch for it")
 	app.popups.close_all()
 	app.queue_free()
 	await _frames(3)

@@ -188,8 +188,22 @@ func privacy(on_accept: Callable) -> void:
 	# come broken into lines and keep each one whole at this size too.
 	var welcome := Kit.text_block("欢迎来到甜蜜三连!\n请阅读并同意《用户协议》和《隐私政策》后开始游戏。", 46)
 	info.body.add_child(welcome)
-	# Play statistics are agreed to here, before anything is sent.
-	var stats := Kit.text_block("我们会统计关卡进度、广告和购买结果等游戏数据(随机 ID,不含姓名和联系方式),用于改进游戏;可在设置中关闭。", 32)
+	# Play statistics: their own optional switch, off until the player turns
+	# it on; "Agree and continue" alone agrees to the terms only and the game
+	# plays the same either way (GameAnalytics' developer policy).
+	var stats_on := [false]
+	var switch_row := _fixed_row(96)
+	switch_row.name = "StatisticsChoice"
+	Kit.text_at(switch_row, "允许统计游戏数据(可选)", Kit.flow_rect(Rect2(0, 12, 540, 72), 777.0), 40, Kit.BROWN).horizontal_alignment = Kit.leading_alignment()
+	var stats_toggle: Button = _toggle(false)
+	stats_toggle.name = "StatisticsChoiceToggle"
+	stats_toggle.position = Kit.flow_rect(Rect2(Vector2(570, 6), stats_toggle.size), 777.0).position
+	stats_toggle.toggled.connect(func(on):
+		stats_on[0] = on
+		_style_toggle(stats_toggle, on))
+	switch_row.add_child(stats_toggle)
+	info.body.add_child(Kit.centered(switch_row))
+	var stats := Kit.text_block("统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。", 30)
 	stats.custom_minimum_size.x = float(info.width) - 140.0
 	info.body.add_child(stats)
 	var row_buttons: Array = []
@@ -197,7 +211,7 @@ func privacy(on_accept: Callable) -> void:
 	no.pressed.connect(func(): app.toast("需要同意后才能开始游戏"))
 	var yes := Kit.pill("同意并继续", "pink", Vector2(400, 140))
 	yes.pressed.connect(func():
-		app.profile.agree_privacy()
+		app.profile.agree_privacy(stats_on[0])
 		app.save()
 		if app.get("analytics"):
 			app.analytics.allow(app.profile.analytics_ok())
@@ -306,8 +320,9 @@ func contact() -> void:
 	var address := Kit.text_block(email, 52, Color("#D81B60"))
 	address.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	info.body.add_child(address)
-	# The statistics ID goes with the mail, for a request to delete the data.
-	var stats_id: String = app.analytics.user_id() if app.get("analytics") else ""
+	# The statistics ID (kept once statistics ran here, even after they were
+	# turned off) goes with the mail, for a request to delete the data.
+	var stats_id := String(app.profile.data.get("stats_id", ""))
 	var mail := "mailto:" + email
 	if not stats_id.is_empty():
 		info.body.add_child(Kit.text_block(tr("统计 ID") + "\n" + stats_id, 34))
@@ -350,7 +365,7 @@ func settings() -> void:
 		Kit.finish_popup(info, 50.0)
 		return
 	_language_row(info, body, fixed)
-	if app.get("analytics") and app.analytics.available() and app.profile.analytics_agreed():
+	if app.get("analytics") and app.analytics.available():
 		body.add_child(_statistics_row())
 	body.add_child(_fixed_row(14))
 	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"]]
@@ -403,19 +418,21 @@ func settings() -> void:
 	body.add_child(_version_label())
 	Kit.finish_popup(info, 50.0)
 
-## "Play statistics" on or off (GameAnalytics): off stops sending at once
-## and is kept.
+## "Play statistics" on or off (GameAnalytics), the player's own choice:
+## off stops sending at once and is kept; on counts only for 18 or older.
 func _statistics_row() -> Control:
 	var row := _fixed_row(110)
 	row.name = "StatisticsRow"
 	Kit.text_at(row, "数据统计", Kit.flow_rect(Rect2(45, 20, 460, 70), 777.0), 50, Kit.BROWN).horizontal_alignment = Kit.leading_alignment()
-	var toggle: Button = _toggle(bool(app.profile.data.analytics))
+	var toggle: Button = _toggle(app.profile.data.stats_choice == "granted")
 	toggle.name = "StatisticsToggle"
 	toggle.position = Kit.flow_rect(Rect2(Vector2(525, 13), toggle.size), 777.0).position
 	toggle.toggled.connect(func(on):
-		app.profile.data.analytics = on
+		app.profile.data.stats_choice = "granted" if on else "declined"
 		app.save()
 		app.analytics.allow(app.profile.analytics_ok())
+		if on and not app.profile.analytics_ok():
+			app.toast("数据统计只对 18 岁及以上玩家生效")
 		_style_toggle(toggle, on))
 	row.add_child(toggle)
 	return row
