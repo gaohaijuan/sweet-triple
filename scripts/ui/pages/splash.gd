@@ -1,6 +1,6 @@
 extends Control
 ## Splash: logo, loading bar and the health notice, then privacy consent on
-## first launch, then home.
+## first launch, then level 1's tutorial for a new player, else home.
 
 const Kit = preload("res://scripts/ui/kit.gd")
 const Common = preload("res://scripts/ui/pages/_common.gd")
@@ -36,7 +36,15 @@ func setup(owner_app, _args: Dictionary) -> void:
 	tw.tween_callback(_loaded)
 
 func _loaded() -> void:
-	if OS.has_feature("wechat") or app.debug_args.has("wechat-preview") or app.profile.data.privacy_accepted:
-		app.goto("home")
+	if app.profile.data.privacy_accepted:
+		_start()
 	else:
-		app.popups.privacy(func(): app.goto("home"))
+		app.popups.privacy(_start)
+
+## Until level 1 is won the game opens straight on it, tutorial hand and all
+## (no home page, no booster picker); a restart picks it up again.
+func _start() -> void:
+	if not bool(app.profile.data.get("tutorial_done", true)):
+		app.goto("game", {"level": 0})
+	else:
+		app.goto("home")

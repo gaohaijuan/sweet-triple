@@ -18,19 +18,25 @@ void vertex() {
 	VERTEX = bend_x * VERTEX.x + bend_y * VERTEX.y + bend_o;
 }
 
+// Soft painted floor shadows (faint alpha under a piece) are not part of
+// its outline; only the solid body is ringed.
+float solid(float a) {
+	return smoothstep(0.4, 0.7, a);
+}
+
 float reach(sampler2D tex, vec2 uv, vec2 px, float w) {
 	float m = 0.0;
 	for (int i = 0; i < 16; i++) {
 		float ang = float(i) * 6.2831853 / 16.0;
 		vec2 dir = vec2(cos(ang), sin(ang)) * px;
-		m = max(m, texture(tex, uv + dir * w).a);
-		m = max(m, texture(tex, uv + dir * w * 0.5).a);
+		m = max(m, solid(texture(tex, uv + dir * w).a));
+		m = max(m, solid(texture(tex, uv + dir * w * 0.5).a));
 	}
 	return m;
 }
 
 void fragment() {
-	float a = texture(TEXTURE, UV).a;
+	float a = solid(texture(TEXTURE, UV).a);
 	float outer = clamp(reach(TEXTURE, UV, TEXTURE_PIXEL_SIZE, width) - a, 0.0, 1.0);
 	float inner = clamp(reach(TEXTURE, UV, TEXTURE_PIXEL_SIZE, width * 0.35) - a, 0.0, 1.0);
 	vec3 c = mix(glow_color.rgb, edge_color.rgb, inner);

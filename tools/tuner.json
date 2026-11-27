@@ -1,0 +1,70 @@
+{
+ "game": "甜蜜三连 Candy House",
+ "root": "..",
+ "out": "build/tuner",
+ "vars": {
+  "godot": "godot"
+ },
+ "run": [
+  "{godot}",
+  "--headless",
+  "--path",
+  ".",
+  "--script",
+  "res://tools/audit.gd",
+  "--",
+  "part={part}/{parts}",
+  "trials={trials}",
+  "batch={batch}",
+  "only={only}"
+ ],
+ "trials": 16,
+ "pool": [
+  "rating",
+  "casual",
+  "expert"
+ ],
+ "checks": [
+  {
+   "name": "难度分",
+   "metric": "rating",
+   "target": "target.rating",
+   "below": 0.8,
+   "above": 0.8,
+   "harder": "higher",
+   "by_role": {
+    "learn": {
+     "below": 1.5
+    }
+   }
+  },
+  {
+   "name": "想清楚能过",
+   "metric": "expert",
+   "min": "target.expert"
+  }
+ ],
+ "rhythm": [],
+ "chart": {
+  "metric": "rating",
+  "target": "target.rating"
+ },
+ "show": [
+  "rating",
+  "target.rating",
+  "casual",
+  "expert",
+  "target.expert"
+ ],
+ "rates": [
+  "casual",
+  "expert"
+ ],
+ "labels": {
+  "rating": "难度分",
+  "target.rating": "目标难度分",
+  "casual": "正常打法能过",
+  "expert": "想清楚能过",
+  "target.expert": "想清楚能过·下限"
+ }
+}

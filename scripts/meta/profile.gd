@@ -3,6 +3,10 @@ extends RefCounted
 ## UI. Time comes from `now` (unix seconds) so tests can move the clock.
 
 const SAVE_PATH := "user://profile.json"
+## The neutral age question (13+ worldwide release): only the band is kept,
+## on this device; "" = not answered yet, "unknown" = "prefer not to say"
+## (never asked again, no ads).
+const AGE_BANDS := ["under_13", "13_15", "16_17", "18_plus", "unknown"]
 
 var economy: Dictionary
 var data: Dictionary
@@ -21,17 +25,20 @@ func _fresh(now: int) -> Dictionary:
 		"boosters": economy.start_boosters.duplicate(),
 		"lives": int(economy.lives.max), "lives_at": now,
 		"unlocked": 1, "stars": {},
+		"tutorial_done": false,
 		"chests_opened": 0, "chapter_chests": [],
 		"checkin": {"day": 0, "last": ""},
-		"purchases": {}, "no_ads": false,
+		"purchases": {}, "purchase_receipts": {}, "no_ads": false,
 		"settings": {"music": true, "sfx": true, "vibrate": true, "lang": "", "lang_chosen": false},
 		"privacy_accepted": false,
 		"ads_today": {"date": "", "counts": {}},
+		"daily_coin_ad": {},
 		"first_day": "",
 		"last_interstitial": 0, "levels_since_ad": 0,
 		"failures": {"level": 0, "count": 0, "gift_pending": false}, "perfect_chests": [],
 		"house": {"placed": {}, "owned": [], "rewarded": []},
 		"offers": {}, "offers_seen": [],
+		"age_band": "",
 	}
 
 # ---------------------------------------------------------------- persistence
@@ -43,24 +50,46 @@ func load_or_create(now: int) -> void:
 		if parsed is Dictionary:
 			for k in parsed:
 				data[k] = parsed[k]
+			# A save from before the first-run tutorial never replays it.
+			if not parsed.has("tutorial_done"):
+				data.tutorial_done = true
 	if data.first_day == "":
 		data.first_day = day_key(now)
 	_normalize()
 
-func save() -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
+func save() -> bool:
+	var temporary := path + ".tmp"
+	var payload := JSON.stringify(data)
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(payload)
+	file.flush()
+	var written := file.get_error() == OK and file.get_length() == payload.to_utf8_buffer().size()
+	file.close()
+	return written and DirAccess.rename_absolute(temporary, path) == OK
 
 func _normalize() -> void:
+	if not data.purchase_receipts is Dictionary:
+		data.purchase_receipts = {}
+	var ledger: Variant = data.daily_coin_ad
+	if not ledger is Dictionary or ledger.is_empty():
+		var legacy: Variant = data.ads_today
+		ledger = {}
+		if legacy is Dictionary and legacy.get("counts") is Dictionary:
+			ledger = {"date": legacy.get("date", ""), "count": legacy.counts.get("free_coins", 0)}
+	data.daily_coin_ad = {"date": String(ledger.get("date", "")), "count": maxi(0, int(ledger.get("count", 0)))}
 	data.coins = int(data.coins)
 	data.lives = int(data.lives)
 	data.lives_at = int(data.lives_at)
 	data.unlocked = int(data.unlocked)
-	var pc: Array = []
-	for v in data.get("perfect_chests", []):
-		pc.append(int(v))
-	data.perfect_chests = pc
+	# JSON restores numbers as floats; normalize both claimed-chest lists
+	# so integer level IDs cannot collect the same reward after reload.
+	for key in ["perfect_chests", "chapter_chests"]:
+		var claimed: Array = []
+		for value in data.get(key, []):
+			claimed.append(int(value))
+		data[key] = claimed
 	for k in economy.start_boosters:
 		data.boosters[k] = int(data.boosters.get(k, 0))
 	# Old inventories mix purchased and earned uses: preserve their balances.
@@ -77,6 +106,9 @@ func _normalize() -> void:
 	if not bool(data.settings.get("lang_chosen", false)):
 		data.settings.lang = ""
 		data.settings.lang_chosen = false
+	var band: Variant = data.get("age_band", "")
+	if not (band is String and band in AGE_BANDS):
+		data.age_band = ""
 	for k in ["placed", "owned", "rewarded"]:
 		if not data.house.has(k):
 			data.house[k] = {} if k == "placed" else []
@@ -180,21 +212,33 @@ func refill_lives(now: int) -> bool:
 
 # ---------------------------------------------------------------- levels and stars
 
+## The level's coin tier is independent of unlocked progress and saved stars.
+## Older economy definitions without tiers retain their original flat rewards.
+func win_reward(level_id: int, stars: int, difficulty := "normal") -> int:
+	var w: Dictionary = economy.win_coins
+	var tier: Dictionary = w
+	for candidate in w.get("tiers", []):
+		if maxi(1, level_id) >= int(candidate.from_level):
+			tier = candidate
+	var coins: float = float(tier.base) + float(tier.per_star) * stars
+	if difficulty == "hard":
+		coins *= float(w.hard_mult)
+	elif difficulty == "super":
+		coins *= float(w.super_mult)
+	return int(coins)
+
 ## Records a win; returns the coins earned (before any ad doubling).
 func record_win(level_id: int, stars: int, difficulty := "normal") -> int:
 	var key := str(level_id)
 	var best := int(data.stars.get(key, 0))
 	data.stars[key] = maxi(best, stars)
 	data.unlocked = maxi(data.unlocked, level_id + 1)
-	var w: Dictionary = economy.win_coins
-	var coins: float = float(w.base) + float(w.per_star) * stars
-	if difficulty == "hard":
-		coins *= float(w.hard_mult)
-	elif difficulty == "super":
-		coins *= float(w.super_mult)
-	add_coins(int(coins))
+	if level_id == 1:
+		data.tutorial_done = true
+	var coins := win_reward(level_id, stars, difficulty)
+	add_coins(coins)
 	data.failures = {"level": 0, "count": 0, "gift_pending": false}
-	return int(coins)
+	return coins
 
 # ---------------------------------------------------------------- comeback gifts
 
@@ -320,6 +364,35 @@ func claim_checkin(now: int, double := false) -> Dictionary:
 
 # ---------------------------------------------------------------- ads
 
+## Ads (and Google's consent SDK) only for a player who said they are 18 or
+## older; younger players and anyone not asked yet play without them.
+func ads_age_ok() -> bool:
+	return data.age_band == "18_plus"
+
+## Keep the most recent claimed local date during clock or time zone rollback.
+## Day changes are checked without mutating the saved ledger.
+func daily_coin_ads_left(day: String) -> int:
+	var cap := int(economy.ad_limits.free_coins)
+	var used := 0 if day > String(data.daily_coin_ad.get("date", "")) else int(data.daily_coin_ad.get("count", 0))
+	return clampi(cap - used, 0, cap)
+
+func claim_daily_coin_ad(day: String) -> bool:
+	var left := daily_coin_ads_left(day)
+	if left <= 0:
+		return false
+	var previous := data
+	var stored_day := String(previous.daily_coin_ad.get("date", ""))
+	data = previous.duplicate()
+	data.daily_coin_ad = {
+		"date": day if day > stored_day else stored_day,
+		"count": int(economy.ad_limits.free_coins) - left + 1,
+	}
+	add_coins(int(economy.ad_free_coins))
+	if not save():
+		data = previous
+		return false
+	return true
+
 func ads_left(kind: String, now: int) -> int:
 	_roll_ad_day(now)
 	return int(economy.ad_limits.get(kind, 0)) - int(data.ads_today.counts.get(kind, 0))
@@ -353,6 +426,34 @@ func interstitial_due(level_id: int, now: int) -> bool:
 	return true
 
 # ---------------------------------------------------------------- purchases
+
+enum PurchaseCommit { FAILED, ALREADY_COMMITTED, GRANTED, RESTORED }
+
+## Record delivery and its identity together. Keep the old snapshot in memory
+## if it cannot be replaced on disk, so a later callback can safely retry.
+func commit_purchase(id: String, receipt: String, restore_only: bool) -> PurchaseCommit:
+	var product := iap(id)
+	if iap_off or product.is_empty() or receipt.is_empty():
+		return PurchaseCommit.FAILED
+	if data.purchase_receipts.has(receipt):
+		return PurchaseCommit.ALREADY_COMMITTED if data.purchase_receipts[receipt] == id else PurchaseCommit.FAILED
+	var previous := data
+	data = data.duplicate(true)
+	var status := PurchaseCommit.GRANTED
+	if restore_only or (product.get("once", false) and data.purchases.has(id)):
+		if not product.get("once", false):
+			data = previous
+			return PurchaseCommit.FAILED
+		restore_purchase(id)
+		status = PurchaseCommit.RESTORED
+	elif not grant_paid(id):
+		data = previous
+		return PurchaseCommit.FAILED
+	data.purchase_receipts[receipt] = id
+	if not save():
+		data = previous
+		return PurchaseCommit.FAILED
+	return status
 
 func iap(id: String) -> Dictionary:
 	for p in economy.iap:
@@ -443,7 +544,9 @@ func restore_purchase(id: String) -> bool:
 # ---------------------------------------------------------------- candy house
 # Rooms come from data/house.json. Each slot holds one of its items and a
 # colour (index into the palette, -1 = the item's own colour). Bought items
-# stay owned, so switching back to one is free.
+# stay owned, so switching back to one is free. A piece put away leaves its
+# slot empty but still furnished (house.stowed, made on first use): progress
+# and gifts stay.
 
 func house_slot(room: String, slot: String) -> Dictionary:
 	return data.house.placed.get(room, {}).get(slot, {})
@@ -460,8 +563,32 @@ func house_place(room: String, slot: String, item: Dictionary) -> bool:
 	if not data.house.placed.has(room):
 		data.house.placed[room] = {}
 	var old := house_slot(room, slot)
+	if old.is_empty():
+		old = house_stowed_piece(room, slot)
 	data.house.placed[room][slot] = {"item": item.id, "color": int(old.get("color", -1))}
+	data.house.get("stowed", {}).get(room, {}).erase(slot)
 	return true
+
+## Takes the piece out of its slot; it stays owned, so putting it (or another
+## owned piece) back is free, in the colour it had.
+func house_stow(room: String, slot: String) -> bool:
+	var e := house_slot(room, slot)
+	if e.is_empty():
+		return false
+	if not data.house.has("stowed"):
+		data.house["stowed"] = {}
+	if not data.house.stowed.has(room):
+		data.house.stowed[room] = {}
+	data.house.stowed[room][slot] = e
+	data.house.placed[room].erase(slot)
+	return true
+
+## The piece put away from a slot ({} if none).
+func house_stowed_piece(room: String, slot: String) -> Dictionary:
+	return data.house.get("stowed", {}).get(room, {}).get(slot, {})
+
+func house_stowed(room: String, slot: String) -> bool:
+	return not house_stowed_piece(room, slot).is_empty()
 
 func house_set_color(room: String, slot: String, color: int) -> bool:
 	var e := house_slot(room, slot)
@@ -470,11 +597,11 @@ func house_set_color(room: String, slot: String, color: int) -> bool:
 	e.color = color
 	return true
 
-## Filled slots and all slots of a room.
+## Furnished slots (a piece in place or put away) and all slots of a room.
 func house_progress(room_def: Dictionary) -> Vector2i:
 	var n := 0
 	for s in room_def.slots:
-		if not house_slot(room_def.id, s.id).is_empty():
+		if not house_slot(room_def.id, s.id).is_empty() or house_stowed(room_def.id, s.id):
 			n += 1
 	return Vector2i(n, room_def.slots.size())
 

@@ -14,9 +14,6 @@ general/ios/enabled=false
 
 [application]
 
-boot_splash/show_image=false
-boot_splash/minimum_display_time=0
-
 config/name="甜点三连 · Sweet Triple"
 config/name_localized={
 "ja": "Candy House",
@@ -25,9 +22,10 @@ config/name_localized={
 "zh_HK": "甜蜜三連",
 "zh_TW": "甜蜜三連"
 }
-config/version="0.4.1"
+config/version="0.9.7"
 run/main_scene="res://scenes/app.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/show_image=false
 config/icon="res://assets/brand/app_icon.png"
 
 [display]
@@ -42,10 +40,12 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg", "res://addons/admob/plugin.cfg")
+enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg", "res://addons/admob/plugin.cfg", "res://addons/GameAnalytics/plugin.cfg")
 
 [internationalization]
 
+rendering/root_node_layout_direction=1
+locale/include_text_server_data=true
 locale/fallback="zh"
 
 [rendering]

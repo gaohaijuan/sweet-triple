@@ -20,6 +20,8 @@ var app
 var scroll: ScrollContainer
 var height := 0.0
 var chapters := 1
+var map_origin := 0.0
+var history_height := 0.0
 
 func setup(owner_app, _args: Dictionary) -> void:
 	app = owner_app
@@ -32,6 +34,19 @@ func setup(owner_app, _args: Dictionary) -> void:
 	var n: int = app.levels.size()
 	chapters = ceili(n / float(PER))
 	height = chapters * BLOCK + TOP_PAD + BOTTOM_PAD
+	var current: int = _current_index()
+	var viewport_height: float = Kit.screen_rect().size.y
+	# Keep the map's original physical top/bottom: never add empty space to
+	# centre an endpoint. Between them, the current centred screen is the
+	# furthest allowed future view. Native bounds also constrain inertia.
+	var natural_end := maxf(0.0, height - viewport_height)
+	if current == 0:
+		map_origin = natural_end
+	elif current == n - 1:
+		map_origin = 0.0
+	else:
+		map_origin = clampf(_original_node_y(current) - viewport_height / 2.0, 0.0, natural_end)
+	history_height = natural_end - map_origin
 	scroll = ScrollContainer.new()
 	scroll.position = Kit.screen_rect().position
 	scroll.size = Kit.screen_rect().size
@@ -40,7 +55,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	scroll.scroll_deadzone = 12
 	add_child(scroll)
 	var content := Control.new()
-	content.custom_minimum_size = Vector2(1080, height)
+	content.custom_minimum_size = Vector2(1080, height - map_origin)
 	content.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(content)
 	_landscapes(content)
@@ -48,30 +63,31 @@ func setup(owner_app, _args: Dictionary) -> void:
 	for i in n:
 		points.append(_node_pos(i))
 	_road(content, points)
-	var current: int = app.current_level_index()
-	var unlocked: int = app.levels.size() if app.unlock_all else int(app.profile.data.unlocked)
 	for i in n:
-		var state := "done" if i < current else ("current" if i == current else "open")
-		if i + 1 > unlocked:
-			state = "locked"
+		# Desktop unlock-all previews must not reveal or open future levels.
+		var state := "done" if i < current else ("current" if i == current else "locked")
 		_node(content, i, points[i], state)
 	_header()
 	_bottom_bar()
 	await get_tree().process_frame
-	# Initial positioning is a one-time convenience, not a scrolling limit.
-	# The player can inspect both past and future nodes; locked nodes stay locked.
-	var top := maxi(0, int(points[current].y - 1000 - Kit.extra))
-	scroll.scroll_vertical = top
+	scroll.scroll_vertical = 0
+
+
+func _current_index() -> int:
+	return clampi(int(app.profile.data.unlocked) - 1, 0, app.levels.size() - 1)
+
+
+func _original_node_y(i: int) -> float:
+	return height - BOTTOM_PAD - (i / PER) * BLOCK - FIRST - (i % PER) * STEP
 
 
 ## Chapter c spans [top, top + BLOCK); chapter 0 is at the bottom.
 func _block_top(c: int) -> float:
-	return height - BOTTOM_PAD - (c + 1) * BLOCK
+	return height - BOTTOM_PAD - (c + 1) * BLOCK - map_origin
 
 func _node_pos(i: int) -> Vector2:
-	var c := i / PER
 	var j := i % PER
-	var y := _block_top(c) + BLOCK - FIRST - j * STEP
+	var y := _original_node_y(i) - map_origin
 	return Vector2(XS[j], y)
 
 func _landscapes(content: Control) -> void:
@@ -87,10 +103,10 @@ func _landscapes(content: Control) -> void:
 		var top := _block_top(c)
 		var bottom := top + BLOCK
 		if c == chapters - 1:
-			top = 0.0
+			top = -map_origin
 		var r := TextureRect.new()
 		if c == 0:
-			bottom = height
+			bottom = height - map_origin
 		else:
 			# Reach down over the chapter below and fade into it.
 			bottom += FADE
@@ -162,10 +178,14 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 		content.add_child(glow)
 		glow.create_tween().set_loops().tween_property(glow, "rotation", TAU, 14.0).from(0.0)
 	var b := Kit.art_button(content, art, rect, "锁" if state == "locked" else "", {"done": Color("#26A69A"), "open": Color("#80CBC4"), "current": Color("#F0508A"), "locked": Color("#9E9E9E")}[state])
+	b.set_meta("level_index", i)
+	b.set_meta("level_state", state)
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
 	if state != "locked":
 		var idx := i
-		b.pressed.connect(func(): app.popups.level_start(idx))
+		b.pressed.connect(func():
+			if idx <= _current_index():
+				app.popups.level_start(idx))
 	var num := str(i + 1)
 	if chest:
 		# Open or shut, the chest's number sits on the same small plate on
@@ -227,21 +247,16 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 
 func _header() -> void:
 	var top := Kit.band(self, 0.0)
-	# Header rects include their screen-band or native capsule offset once.
+	# Header rects include their screen-band offset once.
 	top.position.y = 0.0
-	var back := Kit.art_button(top, "button_back", Kit.header_rect(Rect2(14, 25, 141, 141)), "返")
+	var back := Kit.back_button(top, Kit.header_rect(Rect2(14, 25, 141, 141)))
 	back.pressed.connect(func(): app.goto("home"))
 	# No chapter titles: the map shows only the level path (producer, 2026-11-10).
 	# Same pill as the shop and the candy house (the smaller one left a
 	# five-digit balance touching the "+").
-	# WeChat: larger, at the top centre, clear of the menu capsule.
-	var capsule: bool = app.build_on("capsule")
-	var pill := Kit.header_rect(Rect2(385, 52, 310, 105) if capsule else Rect2(792, 40, 272, 92))
-	var wallet_scale := 1.2 if capsule else 1.0
+	var pill := Kit.flow_rect(Kit.header_rect(Rect2(792, 40, 272, 92)))
+	var wallet_scale := 1.0
 	# Preserve the original artwork, digits and plus as one centred group.
-	# A very narrow native row keeps the full-size wallet just below it.
-	if Kit.native_header_active and pill.get_center().x + pill.size.x * wallet_scale / 2.0 > Kit.native_capsule_left - 12.0:
-		pill.position.y += 120.0
 	var wallet := Control.new()
 	wallet.position = pill.position
 	wallet.size = pill.size
@@ -251,10 +266,10 @@ func _header() -> void:
 	top.add_child(wallet)
 	var local_pill := Rect2(Vector2.ZERO, pill.size)
 	Kit.art(wallet, "coin_pill", local_pill)
-	var fs := 48 if capsule else 42
+	var fs := 42
 	var coins := Kit.text_at(wallet, str(app.profile.data.coins), Kit.pill_text_rect("coin_pill", local_pill), fs, Kit.BROWN)
 	var hit := Kit.hit_area(wallet, local_pill)
-	hit.pressed.connect(func(): app.goto("shop"))
+	hit.pressed.connect(func(): app.open_shop("coins"))
 	app.wallet_changed.connect(func():
 		if is_instance_valid(coins):
 			Kit.set_fit(coins, str(app.profile.data.coins), fs))

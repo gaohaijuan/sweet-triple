@@ -9,7 +9,7 @@ LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 SKIP_DATA = set()
 # Shown only in Chinese (the mainland health notice) or the same in every
 # language (language names, the placeholder glyph of the language icon).
-EXEMPT = ("健康游戏忠告", "简体中文", "日本語", "A文")
+EXEMPT = ("健康游戏忠告", "抵制不良游戏", "适度游戏益脑", "简体中文", "繁體中文", "日本語", "A文")
 
 
 def from_scripts():

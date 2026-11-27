@@ -10,7 +10,7 @@ func _init() -> void:
 	app.profile.data.coins = 500000
 	app.profile.data.house.rewarded.append("living")
 	var page = app.page
-	var picks := {"sofa": "sofa_berry", "table": "table_macaron", "chair": "chair_jelly", "lamp": "lamp_cupcake", "rug": "rug_berry", "cabinet": "cabinet_cupcake", "curtain": "curtain_bow", "wallpaper": "wall_stripe", "floor": "floor_check", "wall_deco": "deco_painting"}
+	var picks := {"sofa": "sofa_berry", "table": "table_macaron", "chair": "chair_jelly", "lamp": "lamp_cupcake", "rug": "rug_berry", "cabinet": "cabinet_cupcake", "curtain": "curtain_bow", "wallpaper": "wall_stripe", "floor": "floor_check", "house": "house_strawberry"}
 	for s in page.room.slots:
 		page._open_drawer(s.id)
 		page._show_preview(s.id, picks.get(s.id, s.items[0].id), -1)

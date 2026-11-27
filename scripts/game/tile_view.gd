@@ -120,6 +120,9 @@ func _draw() -> void:
 		face.shadow_size = int(s * 0.05)
 		face.shadow_offset = Vector2(0, s * 0.06)
 		draw_style_box(face, Rect2(Vector2.ZERO, size))
+	if cloche >= 0 and not gift_closed:
+		_draw_cloche_back(shade)
+		icon_rect = _cloche_inner()
 	if gift_closed:
 		_draw_gift(shade)
 	elif blank:
@@ -157,7 +160,24 @@ func _draw() -> void:
 ## Cover art boxes (texture pixels) for drawing overlays over the tile face.
 static var mystery_visible := Rect2(9, 9, 378, 382)
 static var ice_visible := Rect2(10, 9, 388, 382)
-const CLOCHE_FACE := Rect2(89, 195, 335, 323)
+# The whole dome (knob to base, no badge) in cloche_glass/back/front pixels.
+const CLOCHE_BOX := Rect2(59, 45, 389, 500)
+
+## The dome stands on its own tile's face, badge included, so it never
+## covers the tiles beside or behind it.
+func _cloche_box() -> Rect2:
+	var face := _face_rect()
+	var h := face.size.y * 0.76
+	var w := h * CLOCHE_BOX.size.x / CLOCHE_BOX.size.y
+	return Rect2(face.position.x + (face.size.x - w) / 2, face.end.y - face.size.y * 0.02 - h, w, h)
+
+## The dessert under the dome: a square inside the glass, on the plate.
+func _cloche_inner() -> Rect2:
+	var box := _cloche_box()
+	var k := box.size / CLOCHE_BOX.size
+	var inner := Rect2(box.position + (Vector2(89, 195) - CLOCHE_BOX.position) * k, Vector2(335, 291) * k)
+	var side := minf(inner.size.x, inner.size.y) * 0.92
+	return Rect2(inner.get_center() - Vector2(side, side) / 2, Vector2(side, side))
 
 func _face_rect() -> Rect2:
 	var s := size.x
@@ -313,17 +333,27 @@ func _draw_candle(rect: Rect2, shade: Color) -> void:
 	var w := Art.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(Art.font, Vector2(c.x - w / 2, c.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, (Color("#D32F2F") if danger else Color("#8A4A12")) * shade)
 
+## The back half of the dome's gold base and plate, drawn before the dessert
+## so the dessert stands on it instead of under its far rim.
+func _draw_cloche_back(shade: Color) -> void:
+	var back := Art.ui("cloche_back")
+	if back and Art.ui("cloche_front"):
+		_draw_onto(back, CLOCHE_BOX, _cloche_box(), shade)
+
 ## Placeholder art until the approved slices arrive: a glass dome over the
 ## face with the dessert that lifts it on a round plate at the top.
 func _draw_cloche(shade: Color) -> void:
 	var face := _face_rect()
-	var tex := Art.ui("cloche_glass")
-	# cloche_glass.png (512x588): the tile face fits (89, 195, 335, 323), the
-	# knob's top is at y 47 and the badge sits on it.
+	# cloche_back/cloche_front are cloche_glass cut along the base: the
+	# back half is already under the dessert, the rest goes over it.
+	var split := Art.ui("cloche_back") != null and Art.ui("cloche_front") != null
+	var tex := Art.ui("cloche_front") if split else Art.ui("cloche_glass")
+	# The dome art (512x588) lands by CLOCHE_BOX; the knob's top is at y 47
+	# and the badge sits on it.
 	var knob_top := face.position.y - face.size.y * 0.06
 	if tex:
-		_draw_onto(tex, CLOCHE_FACE, face, shade)
-		knob_top = face.position.y - (CLOCHE_FACE.position.y - 47.0) * face.size.y / CLOCHE_FACE.size.y
+		_draw_onto(tex, CLOCHE_BOX, _cloche_box(), shade)
+		knob_top = _cloche_box().position.y + 2.0 * _cloche_box().size.y / CLOCHE_BOX.size.y
 	else:
 		var glass := StyleBoxFlat.new()
 		glass.bg_color = Color(0.86, 0.95, 1.0, 0.38)
@@ -335,7 +365,7 @@ func _draw_cloche(shade: Color) -> void:
 		glass.corner_radius_bottom_right = int(face.size.x * 0.1)
 		draw_style_box(glass, face.grow(face.size.x * 0.04))
 		draw_line(face.position + face.size * Vector2(0.22, 0.3), face.position + face.size * Vector2(0.3, 0.16), Color(1, 1, 1, 0.85), face.size.x * 0.05)
-	var r := face.size.x * 0.17
+	var r := face.size.x * 0.11
 	var c := Vector2(face.get_center().x, knob_top - r * 0.8)
 	var plate := Art.ui("cloche_badge")
 	if plate:

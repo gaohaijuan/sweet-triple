@@ -8,6 +8,7 @@ const Profile = preload("res://scripts/meta/profile.gd")
 const Sound = preload("res://scripts/game/sound.gd")
 const AdService = preload("res://scripts/services/ad_service.gd")
 const PurchaseService = preload("res://scripts/services/purchase_service.gd")
+const Analytics = preload("res://scripts/services/analytics.gd")
 const Popups = preload("res://scripts/ui/popups.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
 const Art = preload("res://scripts/game/art.gd")
@@ -28,20 +29,39 @@ var profile: Profile
 var sound: Node
 var ads: Node
 var iap: Node
+var analytics: Analytics
 var popups: Popups
 var page: Control
 var page_name := ""
+var _shop_source: Control
+var _shop_source_name := ""
+var _shop_source_mode: Node.ProcessMode
+var _shop_source_language := ""
+var _shop_source_popups: Array[Dictionary] = []
+var _shop_prev_go_back := true
+var _thanks_due: Array[String] = []    # purchases waiting for the home page to thank
 var popup_layer: Control
 var clock_offset := 0          # debug: shift time to test lives and check-in
+const DailyCoinAds = preload("res://scripts/services/daily_coin_ads.gd")
+
+var daily_coins: DailyCoinAds
+var preview_dir := "user://preview"
+var preview_active := false    # "Preview purchases" running: a throwaway save in use
+var preview_coins: DailyCoinAds
+var _real_profile: Profile
+var _real_daily: DailyCoinAds
+var _real_world := {}          # the player's own pages and popups, hidden meanwhile
+var _preview_bar: Control
+var _preview_back: ColorRect
+const PREVIEW_BAR := 84.0
+var fixed_now := 0             # tests: a clock that stands still
 var debug_args := {}
 var capture_dir := ""
 var capture_clock := 0.0
 var capture_index := 0
 var last_lives := -1
 var unlock_all := false
-var _native_layout_clock := 0.0
-var _native_window_signature := ""
-var native_host_path := "/tmp/sweet-triple-wechat/host.json"
+var _layout_clock := 0.0
 
 func _ready() -> void:
 	size = Vector2(1080, 1920)
@@ -49,15 +69,21 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(func():
 		var before := Kit.extra
 		_fit_screen()
+		if preview_active:
+			_frame_preview()
 		if before != Kit.extra and page_name != "" and page_name != "game":
-			goto(page_name))
+			_refresh_page()
+		elif Kit.android_safe_area.has_area() and page_name == "home" and is_instance_valid(page):
+			page.call("fit_android_bands"))
 	var app_theme := Theme.new()
 	app_theme.default_font = Art.font
 	app_theme.default_font_size = 40
 	theme = app_theme
-	for arg in OS.get_cmdline_user_args():
-		var kv: PackedStringArray = arg.trim_prefix("--").split("=", true, 1)
-		debug_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	# A store build takes no test arguments from the command line.
+	if not store_build():
+		for arg in OS.get_cmdline_user_args():
+			var kv: PackedStringArray = arg.trim_prefix("--").split("=", true, 1)
+			debug_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	_fit_screen()
 	capture_dir = debug_args.get("capture", "")
 	if capture_dir != "":
@@ -65,7 +91,11 @@ func _ready() -> void:
 	economy = JSON.parse_string(FileAccess.get_file_as_string("res://data/economy.json"))
 	levels = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json")).levels
 	var save_path: String = debug_args.get("profile", Profile.SAVE_PATH)
-	var had_profile := FileAccess.file_exists(save_path)
+	# A test save keeps its preview beside it; a preview cut short by closing
+	# the game never outlives it.
+	if debug_args.has("profile"):
+		preview_dir = save_path.get_base_dir().path_join("preview")
+	drop_preview_save()
 	profile = Profile.new(economy, save_path)
 	if debug_args.has("fresh") and FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
@@ -76,24 +106,30 @@ func _ready() -> void:
 		profile.data.settings.lang = debug_args.lang
 	elif build_on("zh_only"):
 		profile.data.settings.lang = "zh"
-	Lang.use(String(profile.data.settings.lang))
+	_use_language(String(profile.data.settings.lang))
 	# Test builds may open every level on the map without touching progress.
 	unlock_all = build_on("unlock_all")
+	if store_build():
+		print("store build: unlock_all=%s ads=%s iap=%s" % [unlock_all, build_on("ads", true), build_on("iap", true)])
 	profile.ads_off = not build_on("ads", true)
 	profile.iap_off = not build_on("iap", true)
 	sound = Sound.new()
 	add_child(sound)
 	apply_settings()
+	if OS.has_feature("qa"):
+		_qa_age_reset()
 	ads = AdService.new()
 	add_child(ads)
-	ads.setup()
+	ads.setup(not profile.ads_off and not build_on("daily_coin_ads"), profile.ads_age_ok())
+	ads.consent_form_closed.connect(_privacy_tip)
 	iap = PurchaseService.new()
 	add_child(iap)
-	iap.on_unclaimed = _unclaimed_purchase
+	iap.on_delivered = _purchase_delivered
 	iap.prices_changed.connect(func():
-		if page_name in ["shop", "home"] and popup_layer.get_child_count() == 0:
+		if page_name == "shop" and uses_unified_shop():
+			page.call("refresh_prices")
+		elif page_name in ["shop", "home"] and not popups.is_open():
 			goto(page_name))
-	iap.setup(economy)
 	popups = Popups.new(self)
 	popup_layer = Control.new()
 	popup_layer.size = size
@@ -101,17 +137,36 @@ func _ready() -> void:
 	add_child(popup_layer)
 	ads.overlay_parent = self
 	ads.ad_free = profile.ad_free
+	ads.ads_removed = func(): return bool(profile.data.no_ads)
+	daily_coins = DailyCoinAds.new()
+	add_child(daily_coins)
+	var worldwide := not OS.has_feature("cn") and not build_on("zh_only")
+	var host := OS.get_name()
+	var simulation := Callable()
+	if worldwide and host == "Windows" and OS.has_feature("windows_preview"):
+		simulation = popups.daily_coin_ad_preview
+	if host == "Windows" and OS.has_feature("windows_preview"):
+		ads.preview = popups.rewarded_ad_preview
+	daily_coins.setup(profile, worldwide and host in ["Windows", "Android"],
+		worldwide and host == "Android" and (build_on("daily_coin_ads") or store_build()), simulation,
+		ads.backend if store_build() else null)
+	daily_coins.feedback.connect(func(message: String): toast(message, true))
+	daily_coins.credited.connect(func():
+		wallet_changed.emit()
+		toast(tr("+%d 金币") % daily_coins.amount()))
+	analytics = Analytics.new()
+	add_child(analytics)
+	analytics.setup(String(ProjectSettings.get_setting("application/config/version", "")))
+	iap.setup(profile)
+	ads.ad_finished.connect(func(placement: String, earned: bool):
+		analytics.rewarded(placement, earned, bool(profile.data.no_ads)))
+	daily_coins.credited.connect(func(): analytics.rewarded("daily_coins", true, bool(profile.data.no_ads)))
 	if debug_args.has("level"):
 		goto("game", {"level": int(debug_args.level) - 1})
 	elif debug_args.has("page"):
 		goto(debug_args.page)
 	else:
-		# The desktop WeChat preview follows the release entry flow without
-		# resetting existing desktop progress or accepting privacy on its behalf.
-		var emulate_wechat := debug_args.has("wechat-preview")
-		var first_entry: bool = preload("res://scripts/services/wechat_first_run.gd").start_if_needed(self, OS.has_feature("wechat") or (emulate_wechat and not had_profile))
-		if not first_entry:
-			goto("splash")
+		goto("splash")
 	if debug_args.has("open"):
 		get_tree().create_timer(1.2).timeout.connect(func(): popups.debug_open(debug_args.open))
 
@@ -123,6 +178,7 @@ func _fit_screen() -> void:
 	var h: float = get_viewport().get_visible_rect().size.y
 	Kit.extra = maxf(0.0, (h - 1920.0) / 2.0)
 	position.y = Kit.extra
+	Kit.android_safe_area = _android_safe_area()
 	Kit.inset_top = 0.0
 	Kit.inset_bottom = 0.0
 	if OS.has_feature("mobile"):
@@ -132,40 +188,19 @@ func _fit_screen() -> void:
 			var k := 1080.0 / screen.x
 			Kit.inset_top = safe.position.y * k
 			Kit.inset_bottom = (screen.y - safe.end.y) * k
-	Kit.native_header_active = OS.has_feature("wechat") or debug_args.has("wechat-preview")
-	Kit.native_header_y = 168.0 - Kit.extra
-	Kit.native_capsule_left = 1080.0
-	var window := _wechat_window()
-	_native_window_signature = JSON.stringify(window)
-	if not Kit.native_header_active or window.is_empty():
-		return
-	var width := float(window.get("width", 0))
-	var height := float(window.get("height", 0))
-	if not is_finite(width) or not is_finite(height) or width <= 0 or height <= 0:
-		return
-	var factor := 1080.0 / width
-	var safe: Variant = window.get("safe")
-	var top := 0.0
-	if safe is Dictionary:
-		top = clampf(float(safe.get("top", 0)), 0.0, height)
-	Kit.native_header_y = (top + 24.0) * factor - Kit.extra
-	var capsule: Variant = window.get("capsule")
-	if capsule is Dictionary:
-		var rect := Rect2(float(capsule.get("left", 0)), float(capsule.get("top", 0)), float(capsule.get("width", 0)), float(capsule.get("height", 0)))
-		if rect.size.x > 0 and rect.size.y > 0 and rect.position.x >= 0 and rect.position.y >= 0 and rect.end.x <= width and rect.end.y <= height:
-			Kit.native_header_y = rect.get_center().y * factor - Kit.extra
-			Kit.native_capsule_left = rect.position.x * factor
 
-func _wechat_window() -> Dictionary:
-	if not Kit.native_header_active:
-		return {}
-	var file := FileAccess.open(native_host_path, FileAccess.READ)
-	if file == null or file.get_length() > 16384:
-		return {}
-	var host: Variant = JSON.parse_string(file.get_as_text())
-	if host is Dictionary and host.get("schema") == 1 and host.get("window") is Dictionary:
-		return host.window
-	return {}
+func _android_safe_area() -> Rect2:
+	if OS.get_name() != "Android":
+		return Rect2()
+	var viewport := get_viewport()
+	var visible := viewport.get_visible_rect()
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var transform := viewport.get_screen_transform()
+	if safe.has_area() and not is_zero_approx(transform.determinant()):
+		var clipped := visible.intersection(transform.affine_inverse() * safe)
+		if clipped.has_area():
+			visible = clipped
+	return Rect2(visible.position - position, visible.size)
 
 ## Build switches: --name=value on the command line, else data/build.json
 ## (set with tools/build_flags.py), else the edition's value, else `fallback`.
@@ -174,21 +209,30 @@ func _wechat_window() -> Dictionary:
 ##                    presets the switches below, which can still be set one by one;
 ##                    an exported build takes it from its preset's feature tag
 ##                    ("Android 中文版" carries cn, "Android" carries global)
-##   unlock_all       every level open on the map (test builds)
+##   unlock_all       every level open on the map (test builds; always off
+##                    in a store build)
 ##   ads              false: no ads anywhere, every ad offer is free
 ##   iap              false: no purchases and no pack offers or pop-ups
 ##   zh_only          Chinese only, no language choice
 ##   simple_settings  settings hold the three switches, the language and the version
 ##   shop             "classic" (coin packs, starter pack, bundle, remove-ads,
 ##                    free coins by ad) or "coin" (boosters for coins only)
-##   capsule          top bars keep the top right free for the WeChat mini-game
-##                    menu capsule (x >= 690, centre ~y 120 of the top band)
 const EDITIONS := {
 	"global": {},
-	"cn": {"iap": false, "zh_only": true, "simple_settings": true, "shop": "coin", "capsule": true},
+	"cn": {"iap": false, "zh_only": true, "simple_settings": true, "shop": "coin"},
 }
 
+## A store build (feature tag "store", on the "Google Play" preset) ignores
+## data/build.json, which only switches test builds: these values, then the
+## global edition's defaults.
+const STORE := {"unlock_all": false, "ads": true, "iap": true, "daily_coin_ads": false}
+
+func store_build() -> bool:
+	return OS.has_feature("store")
+
 func build_value(name: String, fallback: Variant) -> Variant:
+	if store_build():
+		return STORE.get(name, EDITIONS.global.get(name, fallback))
 	if debug_args.has(name):
 		return debug_args[name]
 	var d = {}
@@ -200,16 +244,23 @@ func build_value(name: String, fallback: Variant) -> Variant:
 	for tag in EDITIONS:
 		if OS.has_feature(tag):
 			edition = tag
+	if OS.get_name() == "Android":
+		edition = "global"
 	edition = String(debug_args.get("edition", edition))
 	return EDITIONS.get(edition, {}).get(name, fallback)
 
 func build_on(name: String, fallback := false) -> bool:
 	return str(build_value(name, fallback)).to_lower() not in ["false", "0", "off", "no"]
 
+func uses_unified_shop() -> bool:
+	return not OS.has_feature("cn") and shop_version() != "coin"
+
 func shop_version() -> String:
 	return String(build_value("shop", "classic"))
 
 func now() -> int:
+	if fixed_now > 0:
+		return fixed_now
 	return int(Time.get_unix_time_from_system()) + clock_offset
 
 func apply_settings() -> void:
@@ -219,18 +270,283 @@ func apply_settings() -> void:
 	sound.vibrate_on = bool(st.vibrate)
 	sound.start_music()
 
-## Persist and tell every widget the wallet may have changed.
-## A Google Play purchase that finished outside a buy popup (a pending
-## payment completed later, or one found unhandled at start-up), or a
-## one-time pack restored from an earlier install.
-func _unclaimed_purchase(id: String, restore_only: bool) -> void:
-	var ok: bool = profile.restore_purchase(id) if restore_only else profile.grant_paid(id)
-	if not ok:
+## After the first consent form where the law asks for one, the player learns
+## once where to change their ad choice (Settings > Privacy options).
+## The neutral age question (13+ worldwide release), asked once before any
+## part of the ads SDK or Google's consent SDK runs: at the first home visit,
+## or when the first level's win popup is left (the game's first rewarded
+## offers come after it), so a new player still goes straight into level 1.
+## Only where real ads could run (or a test run with --age_gate).
+func age_question_due() -> bool:
+	var applies: bool = debug_args.has("age_gate") or (ads.has_method("age_gate_applies") and ads.age_gate_applies())
+	return applies and str(profile.data.age_band) == "" \
+		and bool(profile.data.tutorial_done) and bool(profile.data.privacy_accepted) and not preview_active
+
+## Asks the age question when it is due, then runs `then`. 18 or older starts
+## the consent request and ads; any other answer, "prefer not to say" too,
+## keeps them off for good.
+func ask_age(then := Callable()) -> void:
+	if not age_question_due():
+		if then.is_valid():
+			then.call()
+		return
+	popups.age_question(func(band: String):
+		profile.data.age_band = band
+		save()
+		if profile.ads_age_ok():
+			ads.start_for_adult()
+			daily_coins.attach(ads.backend)
+		elif ads.has_method("note_answer"):
+			ads.note_answer(band)
+		if then.is_valid():
+			then.call())
+
+## QA builds: {"age_reset": true} in user://qa_ump.json clears the age answer
+## at this start (once), so a device script can replay the question.
+func _qa_age_reset() -> void:
+	var path := "user://qa_ump.json"
+	if not FileAccess.file_exists(path):
+		return
+	var settings = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not settings is Dictionary or not settings.get("age_reset", false):
+		return
+	settings.erase("age_reset")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(settings))
+		f.close()
+	profile.data.age_band = ""
+	profile.save()
+	print("AGE reset")
+
+func _privacy_tip() -> void:
+	if ads.privacy_options_required() and not bool(profile.data.get("privacy_tip_seen", false)):
+		profile.data.privacy_tip_seen = true
+		save()
+		popups.privacy_tip()
+
+## Billing has already durably updated the wallet before this notification.
+func _purchase_delivered(id: String, restored: bool) -> void:
+	wallet_changed.emit()
+	if page_name == "home" and not popups.is_open():
+		goto("home")
+	elif page_name == "shop" and uses_unified_shop():
+		page.call("refresh_prices")
+	if not restored:
+		analytics.purchase(id, PurchaseService.offers.get(id, {}))
+		# An order found while the game starts (one redeemed in the Play Store,
+		# say) would be closed by the move to home or cover the first-launch
+		# welcome, so its thanks wait for the home page.
+		if page_name in ["", "splash"]:
+			_thanks_due.append(id)
+		else:
+			popups.purchase_done(id, profile.iap(id))
+
+## "Preview purchases" (Play review access, open to every player): the game
+## goes on with a copy of the player's save in user://preview, so the nine
+## products and the ad rewards can be tried, levels played and the house
+## decorated, for free and with nothing kept. The copy has no orders, receipts
+## or Ad Skip of the player's, so every product shows from scratch. The
+## player's own pages and popups wait hidden; billing, ads and analytics
+## pause; a banner over every page shows the preview and ends it.
+## The player's save is written first, as on any save; from that moment until
+## exit_preview nothing touches it.
+func enter_preview() -> void:
+	# A level in play is never swapped out from under the player.
+	if preview_active or page_name == "game":
 		return
 	save()
-	if restore_only:
+	_real_profile = profile
+	var start := page_name if page_name in ["home", "map", "house", "shop"] else "home"
+	_real_world = {"page": page, "name": page_name, "mode": page.process_mode if is_instance_valid(page) else Node.PROCESS_MODE_INHERIT,
+		"shop": _shop_source, "shop_name": _shop_source_name, "shop_mode": _shop_source_mode,
+		"shop_language": _shop_source_language, "shop_popups": _shop_source_popups,
+		"shop_go_back": _shop_prev_go_back, "go_back": get_tree().quit_on_go_back, "popups": []}
+	for overlay: Control in popups.open:
+		_real_world.popups.append({"node": overlay, "mode": overlay.process_mode})
+		overlay.hide()
+		overlay.process_mode = Node.PROCESS_MODE_DISABLED
+	popups.open.clear()
+	if is_instance_valid(page):
+		page.hide()
+		page.process_mode = Node.PROCESS_MODE_DISABLED
+	page = null
+	page_name = ""
+	_shop_source = null
+	_shop_source_popups = []
+	_shop_prev_go_back = true
+	drop_preview_save()
+	DirAccess.make_dir_recursive_absolute(preview_dir)
+	var trial := Profile.new(economy, preview_dir.path_join("profile.json"))
+	trial.data = profile.data.duplicate(true)
+	trial.data.purchases = {}
+	trial.data.purchase_receipts = {}
+	trial.data.no_ads = false
+	trial.ads_off = profile.ads_off
+	trial.iap_off = profile.iap_off
+	trial.save()
+	profile = trial
+	preview_active = true
+	ads.paused = true
+	iap.paused = true
+	daily_coins.paused = true
+	analytics.muted = true
+	preview_coins = DailyCoinAds.new()
+	add_child(preview_coins)
+	preview_coins.setup(trial, true, false)
+	preview_coins.feedback.connect(func(message: String): toast(message, true))
+	preview_coins.credited.connect(func():
+		wallet_changed.emit()
+		toast(tr("+%d 金币") % preview_coins.amount()))
+	_real_daily = daily_coins
+	daily_coins = preview_coins
+	_frame_preview()
+	if start == "shop" and uses_unified_shop():
+		get_tree().quit_on_go_back = false
+		_create_page("shop", {"tab": "coins"})
+	else:
+		get_tree().quit_on_go_back = true
+		_create_page(start, {})
+	wallet_changed.emit()
+
+func exit_preview() -> void:
+	if not preview_active:
 		return
-	popups.purchase_done(id, profile.iap(id))
+	preview_active = false
+	# The whole preview goes first, hidden and with every button cut off, so
+	# nothing left over can act on the player's save once it is back.
+	popups.drop_all()
+	for left in [page, _shop_source]:
+		if is_instance_valid(left):
+			popups.disarm(left)
+			left.hide()
+			left.queue_free()
+	for saved in _shop_source_popups:
+		if is_instance_valid(saved.node):
+			popups.disarm(saved.node)
+			saved.node.hide()
+			saved.node.queue_free()
+	profile = _real_profile
+	_real_profile = null
+	daily_coins = _real_daily
+	_real_daily = null
+	preview_coins.queue_free()
+	preview_coins = null
+	drop_preview_save()
+	analytics.muted = false
+	# The player's own pages and popups come back as they were.
+	var w := _real_world
+	_real_world = {}
+	page = w.page
+	page_name = w.name
+	_shop_source = w.shop
+	_shop_source_name = w.shop_name
+	_shop_source_mode = w.shop_mode
+	_shop_source_language = w.shop_language
+	_shop_source_popups = w.shop_popups
+	_shop_prev_go_back = w.shop_go_back
+	get_tree().quit_on_go_back = w.go_back
+	_frame_preview()
+	for saved in w.popups:
+		var overlay: Control = saved.node
+		if is_instance_valid(overlay) and not overlay.is_queued_for_deletion():
+			overlay.process_mode = saved.mode
+			overlay.show()
+			popups.open.append(overlay)
+	# Language and sound changed in the preview stay there.
+	var language := Lang.code
+	_use_language(String(profile.data.settings.lang))
+	apply_settings()
+	if not is_instance_valid(page):
+		goto("home")
+	else:
+		page.process_mode = w.mode
+		page.show()
+		if language != Lang.code:
+			if page_name == "game":
+				page.get("view").refresh_language()
+			elif not popups.is_open():
+				_refresh_page()
+	wallet_changed.emit()
+	# Ads, the daily coin task and Play results held meanwhile carry on next
+	# frame, once the preview's nodes are gone.
+	_resume_services.call_deferred()
+
+func _resume_services() -> void:
+	if not preview_active:
+		ads.paused = false
+		iap.paused = false
+		daily_coins.paused = false
+
+## The preview's frame: the page and popups shrink a little inside a pink
+## border, under a banner on every page that says so and ends it.
+func _frame_preview() -> void:
+	for n in [_preview_bar, _preview_back]:
+		if is_instance_valid(n):
+			popups.disarm(n)
+			n.hide()
+			n.queue_free()
+	_preview_bar = null
+	_preview_back = null
+	for c in [popup_layer, page]:
+		if is_instance_valid(c):
+			c.scale = Vector2.ONE
+			c.position = Vector2.ZERO
+	if not preview_active:
+		return
+	var screen := Kit.screen_rect()
+	_preview_back = ColorRect.new()
+	_preview_back.color = Color("#F7C6D6")
+	_preview_back.position = screen.position
+	_preview_back.size = screen.size
+	_preview_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_preview_back)
+	move_child(_preview_back, 0)
+	_fit_preview(popup_layer)
+	if is_instance_valid(page):
+		_fit_preview(page)
+	_preview_bar = Control.new()
+	_preview_bar.name = "PreviewBar"
+	_preview_bar.position = Vector2(0, Kit.band_shift(0.0))
+	_preview_bar.size = Vector2(1080, PREVIEW_BAR)
+	_preview_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_preview_bar)
+	var strip := ColorRect.new()
+	strip.color = Color("#E8457F")
+	strip.size = _preview_bar.size
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview_bar.add_child(strip)
+	var note := Kit.text_at(_preview_bar, "预览模式:这里的变化不会保留", Rect2(24, 8, 556, 68), 34, Color.WHITE)
+	note.horizontal_alignment = Kit.leading_alignment()
+	var products := Kit.pill("付费商品", "cream", Vector2(236, 64))
+	products.name = "PreviewProducts"
+	products.position = Vector2(592, 10)
+	products.pressed.connect(func(): popups.preview_purchases())
+	_preview_bar.add_child(products)
+	var leave := Kit.pill("退出", "cream", Vector2(216, 64))
+	leave.name = "PreviewExit"
+	leave.position = Vector2(844, 10)
+	leave.pressed.connect(exit_preview)
+	_preview_bar.add_child(leave)
+	if Lang.is_rtl():
+		note.position.x = 1080 - 24 - note.size.x
+		products.position.x = 1080 - 592 - products.size.x
+		leave.position.x = 1080 - 844 - leave.size.x
+
+## Fits a full-screen layer under the banner, centred, keeping its proportions.
+func _fit_preview(c: Control) -> void:
+	var top := Kit.band_shift(0.0)
+	var k := 1.0 - PREVIEW_BAR / (1920.0 + Kit.band_shift(1.0) - top)
+	c.scale = Vector2(k, k)
+	c.position = Vector2(1080.0 * (1.0 - k) / 2.0, PREVIEW_BAR + top * (1.0 - k))
+
+func drop_preview_save() -> void:
+	var dir := DirAccess.open(preview_dir)
+	if dir == null:
+		return
+	for f in dir.get_files():
+		dir.remove(f)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(preview_dir))
 
 func save() -> void:
 	# Level-gated offers (the ¥0.1 limited pack) start their clock on reaching their level.
@@ -242,24 +558,127 @@ func save() -> void:
 ## are rebuilt for the composed ones (a level in play is left running).
 func set_language(lang: String) -> void:
 	profile.data.settings.lang = lang
-	profile.data.settings.lang_chosen = true
+	profile.data.settings.lang_chosen = not lang.is_empty()
+	_use_language(lang)
+	save()
+	if page_name == "game":
+		page.get("view").refresh_language()
+	elif not page_name.is_empty():
+		_refresh_page()
+
+func _use_language(lang: String) -> void:
 	Lang.use(lang)
 	theme.default_font = Art.font
-	save()
-	if page_name != "game":
-		goto(page_name)
 
 func goto(name: String, args := {}) -> void:
+	if uses_unified_shop() and name in ["shop", "shop_coin"]:
+		open_shop(String(args.get("tab", "boosters")), String(args.get("product", "")))
+		return
 	popups.close_all()
+	if page_name == "shop" and uses_unified_shop():
+		get_tree().quit_on_go_back = _shop_prev_go_back
+		_discard_shop_source()
 	if page:
 		page.queue_free()
+	_create_page(name, args)
+
+func _create_page(name: String, args: Dictionary) -> void:
 	page_name = name
 	page = Control.new()
 	page.set_script(PAGES["shop_coin" if name == "shop" and shop_version() == "coin" else name])
 	page.size = size
 	add_child(page)
 	move_child(page, popup_layer.get_index())
+	if preview_active:
+		_fit_preview(page)
 	page.call("setup", self, args)
+	# A new player's first page after the welcome is level 1's tutorial.
+	if name == "home" or name == "game":
+		for id in _thanks_due:
+			popups.purchase_done(id, profile.iap(id))
+		_thanks_due.clear()
+
+func open_shop(tab := "boosters", product := "") -> void:
+	if not uses_unified_shop():
+		goto("shop")
+		return
+	if page_name == "shop":
+		page.call("open_tab", tab, product)
+		return
+	_shop_prev_go_back = get_tree().quit_on_go_back
+	get_tree().quit_on_go_back = false
+	_shop_source = page
+	_shop_source_name = page_name
+	_shop_source_language = Lang.code
+	if is_instance_valid(page):
+		_shop_source_mode = page.process_mode
+		page.hide()
+		page.process_mode = Node.PROCESS_MODE_DISABLED
+	for overlay: Control in popups.open:
+		_shop_source_popups.append({"node": overlay, "mode": overlay.process_mode})
+		overlay.hide()
+		overlay.process_mode = Node.PROCESS_MODE_DISABLED
+	popups.open.clear()
+	_create_page("shop", {"tab": tab, "product": product})
+
+func close_shop() -> void:
+	if page_name != "shop":
+		return
+	if not uses_unified_shop() or not is_instance_valid(_shop_source):
+		goto("home")
+		return
+	popups.close_all()
+	page.hide()
+	page.queue_free()
+	page = _shop_source
+	page_name = _shop_source_name
+	_shop_source = null
+	get_tree().quit_on_go_back = _shop_prev_go_back
+	page.process_mode = _shop_source_mode
+	page.show()
+	for saved in _shop_source_popups:
+		var overlay: Control = saved.node
+		if is_instance_valid(overlay) and not overlay.is_queued_for_deletion():
+			overlay.process_mode = saved.mode
+			overlay.show()
+			popups.open.append(overlay)
+	_shop_source_popups.clear()
+	if _shop_source_language != Lang.code:
+		if page_name == "game":
+			page.get("view").refresh_language()
+		elif not popups.is_open():
+			_refresh_page()
+
+func _discard_shop_source() -> void:
+	if is_instance_valid(_shop_source):
+		_shop_source.queue_free()
+	_shop_source = null
+	for saved in _shop_source_popups:
+		if is_instance_valid(saved.node):
+			saved.node.queue_free()
+	_shop_source_popups.clear()
+
+func _refresh_page() -> void:
+	if page_name == "shop" and uses_unified_shop():
+		var remembered: Dictionary = page.call("position_in_shop")
+		popups.close_all()
+		page.hide()
+		page.queue_free()
+		_create_page("shop", remembered)
+	else:
+		goto(page_name)
+
+func shop_back() -> void:
+	if popups.is_open():
+		popups.close({"root": popups.open.back()})
+	else:
+		close_shop()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and popups and popups.age_back.is_valid():
+		popups.age_back.call()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and page_name == "shop" and uses_unified_shop():
+		shop_back()
 
 func level_def(index: int) -> Dictionary:
 	return levels[clampi(index, 0, levels.size() - 1)]
@@ -274,7 +693,7 @@ func difficulty(index: int) -> String:
 	return "super" if r >= 8.25 else ("hard" if r >= 7.25 else "normal")
 
 ## Short message that floats up and fades.
-func toast(text: String) -> void:
+func toast(text: String, fit := false) -> void:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", 48)
@@ -286,6 +705,11 @@ func toast(text: String) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(l)
+	if fit:
+		l.clip_text = true
+		l.position.x = 40
+		l.size = Vector2(1000, 100)
+		Kit.shrink_to_fit(l, l.size.x, l.size.y)
 	var tw := l.create_tween()
 	tw.tween_property(l, "position:y", 1380.0, 0.9).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.6)
@@ -307,13 +731,14 @@ func _report_untranslated(n: Node) -> void:
 		_report_untranslated(c)
 
 func _process(delta: float) -> void:
-	_native_layout_clock += delta
-	if Kit.native_header_active and _native_layout_clock >= 0.25:
-		_native_layout_clock = 0.0
-		if JSON.stringify(_wechat_window()) != _native_window_signature:
-			_fit_screen()
-			if page_name != "" and page_name != "game" and is_instance_valid(page) and not popups.is_open():
-				goto(page_name)
+	_layout_clock += delta
+	if Kit.android_safe_area.has_area() and _layout_clock >= 0.25:
+		_layout_clock = 0.0
+		var safe := _android_safe_area()
+		if safe != Kit.android_safe_area:
+			Kit.android_safe_area = safe
+			if page_name == "home" and is_instance_valid(page):
+				page.call("fit_android_bands")
 	var lives := profile.lives(now())
 	if lives != last_lives:
 		last_lives = lives

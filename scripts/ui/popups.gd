@@ -5,12 +5,26 @@ extends RefCounted
 const Kit = preload("res://scripts/ui/kit.gd")
 const Common = preload("res://scripts/ui/pages/_common.gd")
 const Lang = preload("res://scripts/core/lang.gd")
+const Store = preload("res://scripts/services/purchase_service.gd")
+const LEGAL_PAGES := {"用户协议": "terms_url", "隐私政策": "privacy_url"}
+const LINK_FONT := 48
 
 var app
 var open: Array = []    # popup roots, top last
+## Android back while the age question is up: answers "prefer not to say".
+var age_back := Callable()
+var _age_quit_was := true
+## Policy pages and support email from data/legal.json; an empty entry keeps
+## the "coming soon" note. Tests swap `open_link` to record the URLs.
+var legal: Dictionary = {}
+var open_link: Callable = func(url: String): OS.shell_open(url)
 
 func _init(owner_app) -> void:
 	app = owner_app
+	if FileAccess.file_exists("res://data/legal.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/legal.json"))
+		if d is Dictionary:
+			legal = d
 
 func _make(title: String, closable := false, width := 907.0) -> Dictionary:
 	var info := Kit.popup(app.popup_layer, title, width, closable)
@@ -43,12 +57,12 @@ func _button(info: Dictionary, text: String, style: String, action: Callable, sz
 
 ## Ad button caption: after "remove ads" the reward is free, so no "watch ad".
 func _ad_label(text: String) -> String:
-	if not app.profile.ad_free():
+	if not app.profile.data.no_ads:
 		return text
-	return text.replace("看广告 ", "免费 ").replace("看广告", "免费").replace("免费 免费", "免费")  # i18n: parts; the results are in the tables
+	return text.replace("看广告 ", "免费 ").replace("看广告", "免费").replace("免费 免费", "免费")  # i18n: parts
 
 func _ad_icon() -> String:
-	return "" if app.profile.ad_free() else "icon_ad_tv"
+	return "" if app.profile.data.no_ads else "icon_ad_tv"
 
 ## Rewarded-ad button that respects the daily limit; `reward` runs on success.
 func _ad_button(info: Dictionary, text: String, kind: String, reward: Callable) -> TextureButton:
@@ -61,6 +75,7 @@ func _ad_button(info: Dictionary, text: String, kind: String, reward: Callable) 
 				app.save()))
 	if _ad_icon() != "":
 		Kit.pill_icon(b, _ad_icon())
+	b.visible = app.ads.can_offer_rewarded(kind)
 	if left <= 0:
 		b.disabled = true
 		b.modulate.a = 0.5
@@ -81,6 +96,7 @@ func _pill_at(box: Control, text: String, style: String, rect: Rect2, action: Ca
 ## Green rewarded-ad pill at a rect; greyed out when today's limit is used.
 func _ad_pill_at(box: Control, text: String, kind: String, rect: Rect2, reward: Callable, once := false) -> TextureButton:
 	var b := _pill_at(box, _ad_label(text), "green", rect, func(): pass, _ad_icon())
+	b.visible = app.ads.can_offer_rewarded(kind)
 	var consumed := [false]
 	b.pressed.connect(func():
 		if consumed[0] or b.disabled:
@@ -96,13 +112,24 @@ func _ad_pill_at(box: Control, text: String, kind: String, rect: Rect2, reward: 
 				app.profile.note_ad(kind, app.now())
 				reward.call()
 				app.save()
-			if is_instance_valid(b) and not b.is_queued_for_deletion():
+			# A reward that closed the popup leaves the pill disabled until the
+			# popup is freed, so a second tap in the same frame (Ad Skip pays at
+			# once) cannot pay or use a try again.
+			if is_instance_valid(b) and not _closing(b):
 				b.disabled = consumed[0] or app.profile.ads_left(kind, app.now()) <= 0
 				b.modulate.a = 0.5 if b.disabled else 1.0))
 	if app.profile.ads_left(kind, app.now()) <= 0:
 		b.disabled = true
 		b.modulate.a = 0.5
 	return b
+
+## True once `node` or a popup holding it has been closed (freed at frame end).
+func _closing(node: Node) -> bool:
+	while node != null:
+		if node.is_queued_for_deletion():
+			return true
+		node = node.get_parent()
+	return false
 
 ## Starts an absolute layout: returns a box whose origin is mockup point `o`.
 func _abs_body(info: Dictionary, body_y: float, height: float) -> Control:
@@ -113,6 +140,46 @@ func _abs_body(info: Dictionary, body_y: float, height: float) -> Control:
 	return box
 
 # ---------------------------------------------------------------- privacy & settings
+
+func daily_coin_ad_preview(done: Callable) -> void:
+	var info := _make("每日广告金币", true)
+	info.body.add_child(Kit.text_block(tr("每次 %d 金币") % app.daily_coins.amount(), 48))
+	var settled := [false]
+	var finish := func(result: String):
+		if not settled[0]:
+			settled[0] = true
+			close(info)
+			done.call(result)
+	info.root.tree_exiting.connect(func():
+		if not settled[0]:
+			settled[0] = true
+			done.call_deferred("cancelled"))
+	_button(info, "领取", "green", finish.bind("earned"), Vector2(650, 120))
+	_button(info, "取消", "cream", finish.bind("cancelled"), Vector2(650, 120))
+	Kit.finish_popup(info)
+
+## Windows preview stand-in for a rewarded video (AdService.preview): the
+## ad button's own caption as the title, then claim or cancel.
+const AD_PREVIEW_TITLES := {
+	"life": "看广告 +1 体力", "booster": "看广告 免费获得", "win_double": "看广告 双倍金币",
+	"revive": "看广告复活", "checkin_double": "看广告 双倍领取", "chest_double": "看广告 双倍领取",
+}
+
+func rewarded_ad_preview(placement: String, done: Callable) -> void:
+	var info := _make(AD_PREVIEW_TITLES.get(placement, "看广告 免费获得"), true)
+	var settled := [false]
+	var finish := func(result: String):
+		if not settled[0]:
+			settled[0] = true
+			close(info)
+			done.call(result)
+	info.root.tree_exiting.connect(func():
+		if not settled[0]:
+			settled[0] = true
+			done.call_deferred("cancelled"))
+	_button(info, "领取", "green", finish.bind("earned"), Vector2(650, 120))
+	_button(info, "取消", "cream", finish.bind("cancelled"), Vector2(650, 120))
+	Kit.finish_popup(info)
 
 func privacy(on_accept: Callable) -> void:
 	var info := _make("温馨提示")
@@ -131,7 +198,112 @@ func privacy(on_accept: Callable) -> void:
 		close(info)
 		on_accept.call())
 	row_buttons = [no, yes]
+	var links: Array = []
+	for title in LEGAL_PAGES:
+		var url := legal_url(LEGAL_PAGES[title])
+		if not url.is_empty():
+			links.append(_link(title, url))
+	if not links.is_empty():
+		var widths: Array = []
+		for l in links:
+			widths.append(l.get_theme_font("font").get_string_size(tr(l.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LINK_FONT).x)
+		# Side by side when both fit the panel, else one per line, each
+		# shrunk to the panel width when needed.
+		if widths.reduce(func(a, w): return a + w + 60.0, 0.0) <= 760.0:
+			info.body.add_child(Kit.row(links, 90, 60.0))
+		else:
+			for i in links.size():
+				if widths[i] > 720.0:
+					links[i].add_theme_font_size_override("font_size", int(LINK_FONT * 720.0 / widths[i]))
+				info.body.add_child(Kit.row([links[i]], 76))
 	info.body.add_child(Kit.row(row_buttons, 150))
+	Kit.finish_popup(info)
+
+## A page address from data/legal.json: one string, or one per language with
+## "en" as the fallback ({"zh": ..., "en": ...}).
+func legal_url(key: String) -> String:
+	var v = legal.get(key, "")
+	if v is Dictionary:
+		# This language's page, else its family's (Traditional Chinese reads
+		# the Chinese one), else the English one.
+		var family := "zh" if Lang.code.begins_with("zh") else Lang.code
+		v = v.get(Lang.code, v.get(family, v.get("en", "")))
+	return str(v)
+
+## Underlined pink words that open a policy page in the browser.
+func _link(text: String, url: String) -> LinkButton:
+	var b := LinkButton.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.underline = LinkButton.UNDERLINE_MODE_ALWAYS
+	b.add_theme_font_size_override("font_size", LINK_FONT)
+	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(state, Color("#D81B60"))
+	b.pressed.connect(func():
+		app.sound.play("tap")
+		open_link.call(url))
+	return b
+
+## Support email with mail and copy buttons.
+## Once, after the consent form: the ad choice can be changed in settings.
+func privacy_tip() -> void:
+	var info := _make("隐私选项", true)
+	info.body.add_child(Kit.text_block("你的广告选择可以随时在\n“设置 > 隐私选项”中更改。", 48))
+	_button(info, "知道了", "pink", func(): close(info), Vector2(560, 130))
+	Kit.finish_popup(info)
+
+## QA builds only: UMP's debug region, a simulated failed or offline request,
+## a consent reset at the next start, and the consent log.
+func qa_ump() -> void:
+	var Backend = load("res://scripts/services/admob_backend.gd")
+	var settings: Dictionary = Backend.qa_settings()
+	var info := _make("UMP 调试(QA)", true, 1000.0)
+	info.root.name = "QaUmp"
+	var box := _abs_body(info, 110, 1340)
+	var pick := func(key: String, value: String):
+		settings[key] = value
+		Backend.qa_save(settings)
+		close(info)
+		qa_ump()
+	Kit.text_at(box, "地区(重启后生效)", Rect2(0, 0, 860, 56), 40, Kit.BROWN)
+	var regions := [["真实网络", "real"], ["EEA", "eea"], ["其他地区", "other"], ["美国受管州", "us_state"]]
+	for i in regions.size():
+		var on: bool = String(settings.get("geography", "real")) == regions[i][1]
+		_pill_at(box, regions[i][0], "pink" if on else "cream", Rect2((i % 2) * 435, 64 + (i / 2) * 92, 420, 80), pick.bind("geography", regions[i][1]))
+	Kit.text_at(box, "模拟", Rect2(0, 260, 860, 56), 40, Kit.BROWN)
+	var modes := [["正常", "none"], ["请求失败", "failure"], ["离线", "offline"]]
+	for i in modes.size():
+		var on: bool = String(settings.get("simulate", "none")) == modes[i][1]
+		_pill_at(box, modes[i][0], "pink" if on else "cream", Rect2(i * 290, 324, 275, 80), pick.bind("simulate", modes[i][1]))
+	var reset_on := bool(settings.get("reset", false))
+	_pill_at(box, "下次启动清除同意" if not reset_on else "下次启动将清除同意", "green" if reset_on else "cream", Rect2(130, 430, 600, 84), func():
+		settings["reset"] = not reset_on
+		Backend.qa_save(settings)
+		close(info)
+		qa_ump())
+	var lines: Array = Backend.qa_lines.slice(maxi(0, Backend.qa_lines.size() - 16))
+	var log := Kit.label("\n".join(lines) if not lines.is_empty() else "(还没有记录)", 22, Kit.BROWN)
+	log.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	log.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	log.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	log.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	log.position = Vector2(0, 540)
+	log.size = Vector2(860, 780)
+	log.clip_text = true
+	box.add_child(log)
+	Kit.finish_popup(info, 40.0)
+
+func contact() -> void:
+	var email := str(legal.get("contact_email", ""))
+	var info := _make("联系我们", true)
+	info.body.add_child(Kit.text_block("客服邮箱", 48))
+	var address := Kit.text_block(email, 52, Color("#D81B60"))
+	address.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	info.body.add_child(address)
+	_button(info, "发邮件", "green", func(): open_link.call("mailto:" + email), Vector2(650, 120))
+	_button(info, "复制邮箱", "cream", func():
+		DisplayServer.clipboard_set(email)
+		app.toast("邮箱已复制"), Vector2(650, 120))
 	Kit.finish_popup(info)
 
 func settings() -> void:
@@ -144,10 +316,10 @@ func settings() -> void:
 	for entry in [["music", "音乐", "icon_music"], ["sfx", "音效", "icon_sound"], ["vibrate", "震动", "icon_vibrate"]]:
 		var key: String = entry[0]
 		var row := _fixed_row(120)
-		Kit.art(row, entry[2], Rect2(30, 12, 150, 96), "", Color("#F8BBD0"))
-		Kit.text_at(row, entry[1], Rect2(205, 25, 300, 70), 56, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		Kit.art(row, entry[2], Kit.flow_rect(Rect2(30, 12, 150, 96), 777.0), "", Color("#F8BBD0"))
+		Kit.text_at(row, entry[1], Kit.flow_rect(Rect2(205, 25, 300, 70), 777.0), 56, Kit.BROWN).horizontal_alignment = Kit.leading_alignment()
 		var toggle: Button = _toggle(bool(st[key]))
-		toggle.position = Vector2(525, 18)
+		toggle.position = Kit.flow_rect(Rect2(Vector2(525, 18), toggle.size), 777.0).position
 		toggle.toggled.connect(func(on):
 			st[key] = on
 			app.apply_settings()
@@ -161,19 +333,23 @@ func settings() -> void:
 	var fixed: bool = app.build_on("zh_only")
 	if app.build_on("simple_settings"):
 		_language_row(info, body, true)
-		_gameclub_entry(info)
 		body.add_child(_fixed_row(14))
 		body.add_child(_version_label())
 		Kit.finish_popup(info, 50.0)
 		return
 	_language_row(info, body, fixed)
 	body.add_child(_fixed_row(14))
-	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"], ["恢复购买", ""]]
-	if not app.build_on("iap", true):
-		links.pop_back()
-	if app.ads.privacy_options_required():
+	var links := [["用户协议", "用户协议内容将在正式版提供。"], ["隐私政策", "隐私政策内容将在正式版提供。"], ["联系我们", "客服邮箱将在正式版提供。"]]
+	if app.iap.supports_restore():
+		links.append(["恢复购买", ""])
+	# Not from a level's pause menu: the preview never replaces a level in play.
+	if app.uses_unified_shop() and not app.profile.iap_off and app.page_name != "game":
+		links.append(["预览付费商品", ""])
+	if app.ads.privacy_options_required() or app.daily_coins.privacy_options_required():
 		# Where the consent law applies, players can change their ad choice.
 		links.insert(2, ["隐私选项", ""])
+	if OS.has_feature("qa"):
+		links.append(["UMP 调试(QA)", ""])
 	for i in links.size():
 		var title: String = links[i][0]
 		var msg: String = links[i][1]
@@ -184,35 +360,44 @@ func settings() -> void:
 		hit.size = Vector2(777, 97)
 		hit.pressed.connect(func():
 			if title == "隐私选项":
-				app.ads.show_privacy_options()
+				if app.daily_coins.privacy_options_required():
+					app.daily_coins.show_privacy_options()
+				else:
+					app.ads.show_privacy_options()
 			elif title == "恢复购买":
-				app.iap.restore(func(list): app.toast("已恢复购买" if not list.is_empty() else "没有需要恢复的购买"))
+				restore_purchases()
+			elif title == "预览付费商品":
+				preview_purchases()
+			elif title == "UMP 调试(QA)":
+				qa_ump()
+			elif title == "联系我们" and not str(legal.get("contact_email", "")).is_empty():
+				contact()
+			elif title in LEGAL_PAGES and not legal_url(LEGAL_PAGES[title]).is_empty():
+				open_link.call(legal_url(LEGAL_PAGES[title]))
 			else:
 				app.toast(msg))
 		row.add_child(hit)
-		Kit.text_at(row, title, Rect2(45, 18, 600, 60), 50, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		Kit.text_at(row, title, Kit.flow_rect(Rect2(45, 18, 600, 60), 777.0), 50, Kit.BROWN).horizontal_alignment = Kit.leading_alignment()
 		if Kit.tex("row_arrow"):
-			Kit.art(row, "row_arrow", Rect2(694, 23, 31, 50))
+			var link_arrow := Kit.art(row, "row_arrow", Kit.flow_rect(Rect2(694, 23, 31, 50), 777.0)) as TextureRect
+			link_arrow.flip_h = Lang.is_rtl()
 		else:
-			Kit.text_at(row, "›", Rect2(680, 18, 50, 60), 60, Kit.BROWN)
+			Kit.text_at(row, "‹" if Lang.is_rtl() else "›", Kit.flow_rect(Rect2(680, 18, 50, 60), 777.0), 60, Kit.BROWN)
 		if i < links.size() - 1:
 			Kit.nine(row, "row_divider", Rect2(43, 93, 696, 4), [7, 0, 7, 0], Color("#F4B6C8"))
 		body.add_child(row)
-	_gameclub_entry(info)
 	body.add_child(_version_label())
 	Kit.finish_popup(info, 50.0)
 
-func _gameclub_entry(info: Dictionary) -> void:
-	if not OS.has_feature("wechat") and not app.debug_args.has("wechat-preview"):
+func restore_purchases() -> void:
+	if app.preview_active:
+		app.toast("预览模式不可购买")
 		return
-	info.body.add_child(_fixed_row(14))
-	var button := _button(info, "游戏圈", "pink", func():
-		var platform: Variant = app.get("wechat_platform")
-		if platform is Node and is_instance_valid(platform) and platform.has_method("open_gameclub"):
-			platform.call("open_gameclub")
+	app.iap.restore(func(list, ok):
+		if not ok:
+			app.toast("暂无法恢复购买")
 		else:
-			app.toast("请在微信中打开游戏圈"), Vector2(620, 110))
-	button.name = "WechatGameClubButton"
+			app.toast("已恢复购买" if not list.is_empty() else "没有需要恢复的购买"))
 
 func _version_label() -> Label:
 	var v := Kit.label(tr("版本 %s") % ProjectSettings.get_setting("application/config/version", "1.0.0"), 38, Kit.BROWN)
@@ -249,15 +434,16 @@ func _language_row(info: Dictionary, body: VBoxContainer, fixed := false) -> voi
 		_language_list(info, lang_row))
 	lang_row.add_child(lang_hit)
 	if Kit.tex("icon_language"):
-		Kit.art(lang_row, "icon_language", Rect2(30, 12, 150, 96))
-	Kit.text_at(lang_row, "语言", Rect2(205, 25, 260, 70), 56, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	Kit.text_at(lang_row, Lang.name_of(Lang.code), Rect2(440, 28, 240, 64), 48, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		Kit.art(lang_row, "icon_language", Kit.flow_rect(Rect2(30, 12, 150, 96), 777.0))
+	Kit.text_at(lang_row, "语言", Kit.flow_rect(Rect2(205, 25, 260, 70), 777.0), 56, Kit.BROWN).horizontal_alignment = Kit.leading_alignment()
+	var name_rect := Kit.flow_rect(Rect2(440, 28, 240, 64), 777.0)
+	Kit.text_at(lang_row, Lang.name_of(Lang.code), name_rect, 48, Kit.BROWN).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if Lang.is_rtl() else HORIZONTAL_ALIGNMENT_RIGHT
 	if Kit.tex("row_arrow"):
-		var arrow := Kit.art(lang_row, "row_arrow", Rect2(694, 35, 31, 50))
+		var arrow := Kit.art(lang_row, "row_arrow", Kit.flow_rect(Rect2(694, 35, 31, 50), 777.0))
 		arrow.pivot_offset = arrow.size / 2
 		arrow.rotation_degrees = 90
 	else:
-		Kit.text_at(lang_row, "⌄", Rect2(680, 20, 50, 60), 60, Kit.BROWN)
+		Kit.text_at(lang_row, "⌄", Kit.flow_rect(Rect2(680, 20, 50, 60), 777.0), 60, Kit.BROWN)
 	body.add_child(lang_row)
 
 func _language_list(info: Dictionary, row: Control) -> void:
@@ -268,8 +454,10 @@ func _language_list(info: Dictionary, row: Control) -> void:
 	shield.position = Vector2(-2000, -2000)
 	shield.size = Vector2(5000, 6000)
 	root.add_child(shield)
-	var line_h := 104.0
+	var options := [["", Lang.t("跟随系统")]] + Lang.available()
+	var line_h := 100.0
 	var card := Panel.new()
+	card.name = "LanguageList"
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("#FFF6E5")
 	sb.border_color = Color("#F06292")
@@ -277,49 +465,59 @@ func _language_list(info: Dictionary, row: Control) -> void:
 	sb.set_corner_radius_all(34)
 	sb.shadow_color = Color(0.45, 0.1, 0.2, 0.35)
 	sb.shadow_size = 18
-	sb.shadow_offset = Vector2(0, 8)
 	card.add_theme_stylebox_override("panel", sb)
-	card.size = Vector2(420, line_h * Lang.LANGS.size() + 24)
-	var at := row.get_global_rect().position - root.get_global_rect().position
-	card.position = at + Vector2(row.size.x - card.size.x - 36, row.size.y - 6)
+	var safe := Kit.android_safe_area if Kit.android_safe_area.has_area() else Kit.screen_rect()
+	var safe_origin: Vector2 = app.get_global_position() - root.get_global_position() + safe.position
+	card.size = Vector2(minf(548, safe.size.x - 32), minf(options.size() * line_h + 24, minf(624, safe.size.y - 32)))
+	var anchor := row.get_global_rect().position - root.get_global_rect().position
+	var leading_x := anchor.x + 36.0 if Lang.is_rtl() else anchor.x + row.size.x - card.size.x - 36.0
+	card.position = Vector2(
+		clampf(leading_x, safe_origin.x + 16.0, safe_origin.x + safe.size.x - card.size.x - 16.0),
+		clampf(anchor.y + row.size.y - 6.0, safe_origin.y + 16.0, safe_origin.y + safe.size.y - card.size.y - 16.0))
 	root.add_child(card)
 	shield.pressed.connect(func():
 		shield.queue_free()
 		card.queue_free())
-	for i in Lang.LANGS.size():
-		var lc: String = Lang.LANGS[i][0]
+	var scroller := ScrollContainer.new()
+	scroller.name = "Languages"
+	scroller.position = Vector2(12, 12)
+	scroller.size = card.size - Vector2(24, 24)
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(scroller)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 0)
+	scroller.add_child(list)
+	var selected := String(app.profile.data.settings.lang)
+	for i in options.size():
+		var lc := String(options[i][0])
 		var hit := Button.new()
+		hit.name = "FollowSystem" if lc.is_empty() else lc
 		hit.flat = true
 		hit.focus_mode = Control.FOCUS_NONE
-		hit.position = Vector2(12, 12 + i * line_h)
-		hit.size = Vector2(card.size.x - 24, line_h)
-		card.add_child(hit)
-		if lc == Lang.code:
+		hit.custom_minimum_size.y = line_h
+		list.add_child(hit)
+		var row_width := scroller.size.x - 20
+		if lc == selected:
 			var band := Panel.new()
 			var hb := StyleBoxFlat.new()
 			hb.bg_color = Color("#FCE4EC")
 			hb.set_corner_radius_all(24)
 			band.add_theme_stylebox_override("panel", hb)
 			band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			band.position = Vector2(6, 6)
-			band.size = hit.size - Vector2(12, 12)
+			band.position = Vector2(4, 5)
+			band.size = Vector2(row_width - 8, line_h - 10)
 			hit.add_child(band)
-			var tick := Kit.text_at(hit, "✓", Rect2(hit.size.x - 92, 14, 70, 76), 56, Color("#E0527E"))
-			tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var name_l := Kit.text_at(hit, String(Lang.LANGS[i][1]), Rect2(36, 16, hit.size.x - 140, 72), 50, Kit.BROWN)
-		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if i > 0:
-			var sep := ColorRect.new()
-			sep.color = Color("#F3C6D3")
-			sep.position = Vector2(30, 0)
-			sep.size = Vector2(hit.size.x - 60, 2)
-			sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hit.add_child(sep)
+			Kit.text_at(hit, "✓", Kit.flow_rect(Rect2(row_width - 60, 13, 50, 74), row_width), 50, Color("#E0527E"))
+			scroller.set_deferred("scroll_vertical", maxi(0, int(i * line_h - scroller.size.y / 2.0)))
+		var name_rect := Kit.flow_rect(Rect2(26, 14, row_width - 96, 72), row_width)
+		var endonym_font := Lang.font_for(lc) if lc in Lang.COMPLEX_SCRIPTS else null
+		var name_label := Kit.text_at(hit, String(options[i][1]), name_rect, 46, Kit.BROWN, Color.TRANSPARENT, 0, endonym_font)
+		name_label.horizontal_alignment = Kit.leading_alignment()
 		hit.pressed.connect(func():
 			app.sound.play("tap")
 			close(info)
-			if lc != Lang.code or not bool(app.profile.data.settings.get("lang_chosen", false)):
+			if lc != selected:
 				app.set_language(lc)
 			settings())
 
@@ -406,6 +604,14 @@ func level_start(index: int) -> void:
 			close(info)
 			lives(func(): level_start(index))
 			return
+		if app.uses_unified_shop():
+			var needed := 0
+			for kind in chosen:
+				if app.profile.booster_count(kind) <= 0:
+					needed += int(app.economy.booster_price[kind])
+			if not app.profile.can_afford(needed):
+				app.open_shop("coins")
+				return
 		for kind in chosen:
 			if not app.profile.use_booster(kind):
 				if not app.profile.buy_booster(kind):
@@ -445,7 +651,10 @@ func _booster_card(parent: Control, rect: Rect2, kind: String, title: String, ic
 	card.toggled.connect(func(on):
 		if on and have <= 0 and not app.profile.can_afford(price):
 			card.set_pressed_no_signal(false)
-			app.toast("金币不足")
+			if app.uses_unified_shop():
+				app.open_shop("coins")
+			else:
+				app.toast("金币不足")
 			return
 		face_on.visible = on
 		face_off.visible = not on
@@ -495,14 +704,20 @@ func lives(on_recovered := Callable()) -> void:
 		if app.profile.refill_lives(app.now()):
 			app.toast("体力已补满")
 			finish_recovery.call()
+		elif app.profile.lives(app.now()) < int(app.economy.lives.max) and app.uses_unified_shop():
+			app.open_shop("coins")
 		else:
 			app.toast("金币不足" if app.profile.lives(app.now()) < int(app.economy.lives.max) else "体力已满"), "coin_small")
-	_ad_pill_at(box, "看广告 +1 体力", "life", Rect2(Vector2(154, 1154) - o, Vector2(774, 177)), func():
+	var life_ad := _ad_pill_at(box, "看广告 +1 体力", "life", Rect2(Vector2(154, 1154) - o, Vector2(774, 177)), func():
 		if recovered[0]:
 			return
 		app.profile.add_life(app.now())
 		app.toast("+1 体力")
 		finish_recovery.call())
+	# Full lives: an ad would only waste one of today's tries.
+	if app.profile.lives(t) >= int(app.economy.lives.max):
+		life_ad.disabled = true
+		life_ad.modulate.a = 0.5
 	Kit.text_at(box, Lang.t("今日剩余 %d 次") % app.profile.ads_left("life", t), Rect2(Vector2(340, 1353) - o, Vector2(400, 56)), 50, Kit.BROWN)
 	Kit.finish_popup(info, 95.0)
 
@@ -524,8 +739,11 @@ func booster_shortage(kind: String, got: Callable) -> void:
 			close(info)
 			got.call()
 		else:
-			close(info)
-			app.toast("金币不足,去商店看看吧"), "coin_small")
+			if app.uses_unified_shop():
+				app.open_shop("coins")
+			else:
+				close(info)
+				app.toast("金币不足,去商店看看吧"), "coin_small")
 	_ad_pill_at(box, "看广告 免费获得", "booster", Rect2(Vector2(164, 1189) - o, Vector2(748, 183)), func():
 		app.profile.add_booster(kind)
 		close(info)
@@ -551,7 +769,9 @@ func _product_name(product_id: String, p: Dictionary) -> String:
 	if p.has("name"):
 		return String(p.name)
 	if product_id == "no_ads":
-		return "去除插屏广告"
+		# The store build has no ads between levels: buying skips the video
+		# on every ad reward (Play title "Permanent Ad Skip").
+		return "永久免看广告"
 	return Lang.t("%d 金币") % int(p.get("coins", 0))
 
 ## Pack offer from the home (starter pack, or the ¥0.1 limited pack from
@@ -576,7 +796,7 @@ func offer_time_left(id: String, short := false) -> String:
 func offer(id: String) -> void:
 	var p: Dictionary = app.profile.iap(id)
 	if p.is_empty() or not app.profile.iap_available(id, app.now()):
-		app.goto("shop")
+		app.open_shop("coins")
 		return
 	var root := Control.new()
 	root.size = Vector2(1080, 1920)
@@ -612,12 +832,10 @@ func offer(id: String) -> void:
 		else:
 			Kit.art(root, "ribbon_limited", Rect2(770, 400, 230, 135), "", Color("#E53935"))
 			Kit.text_at(root, offer_time_left(id), Rect2(800, 425, 175, 60), 40, Kit.CREAM, Color("#B33319"), 7).rotation = 0.17
-		if Kit.tex("sticker_price_blank"):
+		if app.iap.can_buy(id) and Kit.tex("sticker_price_blank"):
 			var burst := Kit.art(root, "sticker_price_blank", Rect2(40, 470, 270, 222))
 			Kit.price_on(burst, "sticker_price_blank", Kit.price_text(p))
 			_pulse(burst)
-		elif Kit.words("sticker_price_limited"):
-			_pulse(Kit.art(root, "sticker_price_limited", Rect2(40, 470, 270, 222)))
 	var items: Array = [["coin_pile_small", "%d" % int(p.coins)]]
 	var icons := {"undo": "icon_undo", "move_out": "icon_move_out", "shuffle": "icon_shuffle", "magnet": "icon_magnet", "extra_slot": "icon_extra_slot"}
 	for k in p.get("boosters", {}):
@@ -644,55 +862,22 @@ func offer(id: String) -> void:
 		card.pivot_offset = card.size / 2
 		card.scale = Vector2.ZERO
 		card.create_tween().tween_property(card, "scale", Vector2.ONE, 0.3).set_delay(0.3 + i * 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var worth := int(p.coins) / 100.0
-	for k in p.get("boosters", {}):
-		worth += int(p.boosters[k]) * int(app.economy.booster_price.get(k, 0)) / 100.0
-	var times := Kit.value_times(p, worth)
-	var times_text := ("%d" % int(times)) if times >= 10 else ("%.1f" % times)
-	# Worth, struck through, then the price: the bargain at a glance.
-	var was := Kit.text_at(root, Lang.t("价值 %s") % Kit.money(worth), Rect2(240, 1175 + drop, 300, 70), 52, Color("#FFE9EF"), Color("#7A1E3A"), 8)
-	var strike := ColorRect.new()
-	strike.color = Color("#FF5C7A")
-	strike.position = Vector2(270, 1207 + drop)
-	strike.size = Vector2(240, 7)
-	strike.rotation = -0.06
-	root.add_child(strike)
-	if p.has("tag") and Kit.words("sticker_1zhe"):
-		# A pack's own deal tag as the big exploding-star sticker (set A).
-		_pulse(Kit.art(root, "sticker_1zhe", Rect2(585, 1080 + drop, 250, 215)))
-	elif p.has("tag"):
-		Common.deal_sticker(root, String(p.tag), Vector2(700, 1205 + drop), 1.35)
-	elif Kit.tex("badge_value"):
-		# Big green value plate (set A) with the words in its measured blank.
-		var plate := Kit.art(root, "badge_value", Rect2(545, 1145 + drop, 400, 148))
-		Kit.text_at(plate, Lang.t("超值 %s 倍") % times_text, Rect2(54, 44, 292, 55), 48, Color("#FFF7E0"), Color("#3D7415"), 8)
-		_pulse(plate)
-	else:
-		var deal := Kit.art(root, "bonus_tag", Rect2(560, 1168 + drop, 270, 90), "", Color("#7CC84A"))
-		Kit.text_at(root, Lang.t("超值 %s 倍") % times_text, Rect2(585, 1182 + drop, 225, 60), 44, Color("#FFF7E0"), Color("#3D7415"), 7)
-		_pulse(deal)
-	was.modulate.a = 0.95
-	if Kit.money(worth) == "" or times <= 0.0:
-		# Google Play has not priced the packs yet: no made-up comparison.
-		was.visible = false
-		strike.visible = false
-	var buy := Kit.pill(Lang.t("仅需 %s") % Kit.price_text(p), "pink", Vector2(861, 209))
+	var available: bool = app.iap.can_buy(id)
+	var buy := Kit.pill(Lang.t("仅需 %s") % Kit.price_text(p) if available else Lang.t("购买"), "pink", Vector2(861, 209))
 	buy.position = Vector2(108, 1300 + drop)
+	buy.disabled = not available
 	root.add_child(buy)
 	buy.pressed.connect(func():
 		app.sound.play("tap")
-		if not app.iap.can_buy(id):
-			app.toast("该商品暂不可购买")
-			return
-		app.iap.buy(id, func(success):
-			if success and app.profile.grant_paid(id):
-				close(info)
-				app.save()
-				purchase_done(id, p)
-				if app.page_name == "home":
-					app.goto("home")
+		buy.disabled = true
+		app.iap.buy(id, func(result):
+			if result == Store.Result.OK:
+				if is_instance_valid(root) and not root.is_queued_for_deletion():
+					close(info)
 			else:
-				app.toast("购买未完成")))
+				if is_instance_valid(buy) and not buy.is_queued_for_deletion():
+					buy.disabled = not app.iap.can_buy(id)
+				_purchase_status(result)))
 	var later := Kit.text_at(root, "以后再说", Rect2(390, 1540 + drop, 300, 80), 50, Color("#FFF1E6"), Color("#5A1A2A"), 8)
 	var later_hit := Kit.hit_area(root, Rect2(390, 1530 + drop, 300, 100))
 	later_hit.pressed.connect(func(): close(info))
@@ -701,9 +886,12 @@ func offer(id: String) -> void:
 	x.pressed.connect(func(): close(info))
 
 func purchase(product_id: String) -> void:
+	if app.preview_active:
+		app.toast("预览模式不可购买")
+		return
 	var p: Dictionary = app.profile.iap(product_id)
 	if p.is_empty() or not app.profile.iap_available(product_id, app.now()) or not app.iap.can_buy(product_id):
-		app.toast("该商品暂不可购买")
+		app.toast("购买未完成")
 		return
 	# Mockup M10 (upper): panel 930 wide; body origin (145, 253).
 	var info := _make("确认购买", true, 930.0)
@@ -715,13 +903,18 @@ func purchase(product_id: String) -> void:
 	_pill_at(box, "取消", "cream", Rect2(Vector2(161, 714) - o, Vector2(363, 163)), func(): close(info))
 	_pill_at(box, "确认", "pink", Rect2(Vector2(546, 714) - o, Vector2(373, 163)), func():
 		close(info)
-		app.iap.buy(product_id, func(success):
-			if success and app.profile.grant_paid(product_id):
-				app.save()
-				purchase_done(product_id, p)
-			else:
-				app.toast("购买未完成")))
+		app.iap.buy(product_id, _purchase_status))
 	Kit.finish_popup(info, 73.0)
+
+func _purchase_status(result: int) -> void:
+	match result:
+		Store.Result.OK: pass
+		Store.Result.UNAVAILABLE: app.toast("购买未完成")
+		Store.Result.CANCELED: app.toast("已取消购买")
+		Store.Result.PENDING: app.toast("付款待完成")
+		Store.Result.SAVE_FAILED: app.toast("购买存档失败，请重试")
+		Store.Result.LEGACY: app.toast("旧订单需核对")
+		_: app.toast("购买未完成")
 
 func purchase_done(product_id: String, p: Dictionary) -> void:
 	app.sound.play("win")
@@ -731,10 +924,142 @@ func purchase_done(product_id: String, p: Dictionary) -> void:
 	var box := _abs_body(info, 90, 613)
 	var art := "coin_pile_big" if p.has("coins") and not p.has("boosters") else _product_art(product_id)
 	Kit.art(box, art, Rect2(Vector2(238, 1169) - o, Vector2(592, 316)), "金币", Color("#FFE7A8"))
-	var what := "+%d" % int(p.coins) if p.has("coins") else "已去除插屏广告"
+	var what := "+%d" % int(p.coins) if p.has("coins") else "已开通永久免看广告"
 	Kit.text_at(box, what, Rect2(Vector2(252, 1500) - o, Vector2(582, 105)), 90 if p.has("coins") else 66, Kit.BROWN, Kit.CREAM, 8)
 	_pill_at(box, "好的", "pink", Rect2(Vector2(270, 1621) - o, Vector2(539, 171)), func(): close(info))
 	Kit.finish_popup(info, 72.0)
+
+# ---------------------------------------------------------------- preview purchases
+
+## The seven ad rewards, by the caption of the popup each one opens.
+const PREVIEW_OFFERS := [
+	["体力不足", "life"], ["道具不足", "booster"], ["过关!", "win_double"], ["看广告复活", "revive"],
+	["每日签到", "checkin_double"], ["三星宝箱", "chest_double"], ["每日广告金币", "daily_coins"],
+]
+
+var preview_info := {}
+
+## "Preview purchases" (Play review access, open to every player): each of the
+## nine products and the seven ad rewards, tried on the copy of the save that
+## App.enter_preview swaps in. The close button only hides this panel (the
+## banner brings it back); Exit ends the preview.
+func preview_purchases() -> void:
+	if not preview_info.is_empty():
+		return
+	if not app.preview_active:
+		app.enter_preview()
+		if not app.preview_active:
+			return
+	var info := _make("预览付费商品", true, 1000.0)
+	preview_info = info
+	var box := _abs_body(info, 128, 1470)
+	var note := Kit.label("免费预览:不扣费、不播广告,退出后全部清空", 36, Kit.BROWN)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.size = Vector2(860, 100)
+	box.add_child(note)
+	# Two lines in every language (Arabic letters stand taller).
+	var fs := 36
+	while fs > 24 and note.get_line_count() * note.get_line_height() > 112:
+		fs -= 2
+		note.add_theme_font_size_override("font_size", fs)
+	var wallet := Kit.text_at(box, "", Rect2(0, 104, 860, 72), 42, Color("#9A2E62"))
+	var show_wallet := func():
+		var units := 0
+		for k in app.profile.data.boosters:
+			units += int(app.profile.data.boosters[k])
+		var line := Lang.t("预览中:%d 金币 · %d 个道具") % [int(app.profile.data.coins), units]
+		if app.profile.data.no_ads:
+			line += " · " + tr("已开通永久免看广告")
+		wallet.text = line
+		wallet.add_theme_font_size_override("font_size", 42)
+		Kit.shrink_to_fit(wallet, 860, 72)
+	show_wallet.call()
+	app.wallet_changed.connect(show_wallet)
+	var products: Array = app.economy.iap
+	for i in products.size():
+		var id := String(products[i].id)
+		var card := Control.new()
+		card.position = Kit.flow_rect(Rect2((i % 3) * 295, 180 + (i / 3) * 245, 270, 230), 860.0).position
+		card.size = Vector2(270, 230)
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(card)
+		Kit.nine(card, "checkin_cell", Rect2(Vector2.ZERO, card.size), [57, 57, 57, 57], Color("#FFF4DE"))
+		Kit.art(card, _product_art(id), Rect2(65, 16, 140, 94), "", Color("#FFE7A8"))
+		Kit.text_at(card, _product_name(id, products[i]), Rect2(14, 110, 242, 46), 34, Kit.BROWN)
+		_pill_at(card, "预览领取", "pink", Rect2(22, 158, 226, 60), _preview_claim.bind(id))
+	Kit.text_at(box, "广告奖励入口", Rect2(0, 920, 860, 56), 44, Kit.BROWN)
+	for i in PREVIEW_OFFERS.size():
+		var x := 222.5 if i == PREVIEW_OFFERS.size() - 1 else (i % 2) * 445.0
+		var rect := Kit.flow_rect(Rect2(x, 985 + (i / 2) * 92, 415, 80), 860.0)
+		_pill_at(box, PREVIEW_OFFERS[i][0], "green", rect, _preview_offer.bind(PREVIEW_OFFERS[i][1]))
+	_pill_at(box, "退出预览", "cream", Rect2(180, 1362, 500, 104), app.exit_preview)
+	info.root.tree_exiting.connect(func():
+		if preview_info.get("root") == info.root:
+			preview_info = {}
+		app.wallet_changed.disconnect(show_wallet))
+	Kit.finish_popup(info, 40.0)
+
+## Every popup goes at once, hidden and with its buttons cut off (the end of a
+## preview, App.exit_preview, before the player's save comes back), so no tap
+## still on its way can act on that save.
+func drop_all() -> void:
+	for root in open:
+		if is_instance_valid(root):
+			disarm(root)
+			root.hide()
+			root.queue_free()
+	open.clear()
+	preview_info = {}
+
+func disarm(node: Node) -> void:
+	if node is BaseButton:
+		node.disabled = true
+		for c in node.pressed.get_connections():
+			node.pressed.disconnect(c.callable)
+	for child in node.get_children():
+		disarm(child)
+
+## A product granted to the preview save, as a real purchase would be. A
+## one-time pack can be claimed again, so the preview can be repeated.
+func _preview_claim(id: String) -> void:
+	if not app.preview_active:
+		return
+	var p: Dictionary = app.profile.iap(id)
+	app.profile.data.purchases.erase(id)
+	if app.profile.grant_paid(id):
+		app.save()
+		purchase_done(id, p)
+
+## Opens the popup one ad reward lives in, on the preview save's progress.
+func _preview_offer(kind: String) -> void:
+	if not app.preview_active:
+		return
+	var p = app.profile
+	var level := clampi(int(p.data.unlocked), 1, app.levels.size())
+	match kind:
+		"life":
+			p.data.lives = 0
+			p.data.lives_at = app.now()
+			lives()
+		"booster":
+			booster_shortage("shuffle", func(): pass)
+		"win_double":
+			win(level - 1, 3, p.record_win(level, 3), func(): pass)
+		"revive":
+			lose(level - 1, "托盘满了", "", true, func(): pass, func(_why: String): pass)
+		"checkin_double":
+			checkin()
+		"chest_double":
+			p.record_win(level, 3)
+			var r: Dictionary = p.claim_perfect_chest(level, app.difficulty(level - 1), [randi() % 3])
+			if not r.is_empty():
+				app.save()
+				reward(r)
+		"daily_coins":
+			if p.data.no_ads:
+				app.preview_coins.activate()
+			else:
+				app.toast("预览模式不播放广告")
 
 ## In-level pause: continue, restart / home (heart badge when a life is
 ## spent) and settings; the close button also continues.
@@ -774,11 +1099,12 @@ func win(index: int, stars: int, coins: int, on_next: Callable) -> void:
 	Kit.art(box, "coin_reward_chip", Rect2(Vector2(303, 906) - o, Vector2(465, 156)), "", Color("#FFF4DE"))
 	var c := Kit.text_at(box, "+%d" % coins, Rect2(Vector2(510, 930) - o, Vector2(220, 88)), 80, Kit.BROWN)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_ad_pill_at(box, "看广告 双倍金币", "win_double", Rect2(Vector2(153, 1121) - o, Vector2(775, 184)), func():
+	var double_offer := _ad_pill_at(box, "看广告 双倍金币", "win_double", Rect2(Vector2(153, 1121) - o, Vector2(775, 184)), func():
 		app.profile.add_coins(coins)
 		c.text = "+%d" % (coins * 2)
 		app.toast("金币翻倍!"), true)
 	var multiplier := Kit.nine(box, "tag_x2", Rect2(Vector2(449, 1078) - o, Vector2(182, 84)), [45, 20, 45, 20], Color("#F06292"))
+	multiplier.visible = double_offer.visible
 	multiplier.pivot_offset = multiplier.size / 2
 	multiplier.scale = Vector2(1.2, 1.2)
 	Kit.text_at(multiplier, "×2", Rect2(31, 5, 120, 54), 50, Kit.CREAM, Color("#B5262C"), 6)
@@ -813,6 +1139,8 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 				app.save()
 				close(info)
 				revive.call()
+			elif app.uses_unified_shop():
+				app.open_shop("coins")
 			else:
 				app.toast("金币不足"), "coin_small")
 		_ad_pill_at(box, "看广告复活", "revive", Rect2(Vector2(171, 1063) - o, Vector2(723, 157)), func():
@@ -924,6 +1252,46 @@ func checkin() -> void:
 		Kit.text_at(box, "今天已签到,明天再来哦", Rect2(Vector2(141, 1400) - o, Vector2(793, 90)), 56, Kit.BROWN)
 	Kit.finish_popup(info, 77.0)
 
+## The neutral age question (13+ worldwide release): four equal choices in
+## age order and "prefer not to say" last in the same style, none picked in
+## advance, nothing said about what an answer changes; it closes only with an
+## answer, and Android back answers "prefer not to say" (Redmi, 39: back quit
+## the game and the question came back at every start). `done` gets the band.
+func age_question(done: Callable) -> void:
+	var info := _make("选择年龄段", false)
+	var note := Kit.text_block("为了给你合适的游戏体验,请选择你的年龄段。只保存在本机,不会上传。", 46)
+	note.custom_minimum_size.x = float(info.width) - 140.0
+	info.body.add_child(note)
+	var answered := [false]
+	var tree: SceneTree = app.get_tree()
+	if not age_back.is_valid():
+		_age_quit_was = tree.quit_on_go_back
+	tree.quit_on_go_back = false
+	var back := [Callable()]
+	# Back is handed back only by the question still showing (one closed
+	# with the others and asked again must not take it from the new one).
+	var release := func():
+		if age_back == back[0]:
+			age_back = Callable()
+			tree.quit_on_go_back = _age_quit_was
+	var answer := func(band: String):
+		if answered[0] or not open.has(info.root):
+			return
+		answered[0] = true
+		release.call()
+		close(info)
+		done.call(band)
+	info.root.tree_exiting.connect(func():
+		if not answered[0]:
+			answered[0] = true
+			release.call())
+	for choice in [["12 岁及以下", "under_13"], ["13–15 岁", "13_15"], ["16–17 岁", "16_17"], ["18 岁及以上", "18_plus"], ["暂不回答", "unknown"]]:
+		var b := _button(info, choice[0], "cream", answer.bind(choice[1]), Vector2(640, 136))
+		b.name = "Age_" + choice[1]
+	back[0] = answer.bind("unknown")
+	age_back = back[0]
+	Kit.finish_popup(info)
+
 func star_chest() -> void:
 	var p: Vector2i = app.profile.chest_progress()
 	if not app.profile.can_open_chest():
@@ -999,6 +1367,8 @@ func reward(r: Dictionary, then := Callable(), title := "恭喜获得") -> void:
 	root.add_child(ad)
 	if _ad_icon() != "":
 		Kit.pill_icon(ad, _ad_icon())
+	ad.visible = app.ads.can_offer_rewarded("chest_double")
+	ad.disabled = not ad.visible
 	if left <= 0:
 		ad.disabled = true
 		ad.modulate.a = 0.5
@@ -1058,6 +1428,7 @@ func debug_open(name: String) -> void:
 		"privacy": privacy(func(): pass)
 		"lives": lives()
 		"checkin": checkin()
+		"age": age_question(func(_band): pass)
 		"chest": reward({"coins": int(app.economy.star_chest.coins), "boosters": {"shuffle": 1, "move_out": 1}})
 		"perfect": perfect_chest(0)
 		"start": level_start(app.current_level_index())

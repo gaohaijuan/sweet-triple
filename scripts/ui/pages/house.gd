@@ -20,6 +20,7 @@ const DEFAULT_MAIN := "#F06A9E"
 const BALANCE_FONT_SIZE := 48
 const ROOM_ROOF_Y := 198.0
 const ROOM_FOOT_Y := 1275.0
+const DEFAULT_SHELL := "house_chocolate"
 
 var app
 var house: Dictionary
@@ -40,16 +41,19 @@ var tag: Control             # name bubble over the selected piece
 var said: Label                    # the message now showing
 var glow: Array = []               # highlight nodes on the picked piece
 var alpha_cache := {}        # texture -> Image, for pixel-exact tapping
+var shell_base: TextureRect  # the house itself: room art and front wall,
+var shell_front: TextureRect # swapped whole by the House Style slot
 
 func setup(owner_app, _args: Dictionary) -> void:
 	app = owner_app
 	house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
 	room = house.rooms[0]
 	layout = room.layout
+	_adopt_wall_art()
 	_build_scene()
 	var top := Kit.band(self, 0.0)
 	top.position.y = Kit.header_shift(80.0)
-	var back := Kit.art_button(top, "button_back", Rect2(18, 14, 131, 132), "返")
+	var back := Kit.back_button(top, Rect2(18, 14, 131, 132))
 	back.pressed.connect(func(): app.goto("home"))
 	var title_rect := Rect2((1080 - 590) / 2.0, 13, 590, 170)
 	Kit.art(top, "popup_ribbon", title_rect)
@@ -65,6 +69,20 @@ func setup(owner_app, _args: Dictionary) -> void:
 	_refresh_header()
 	if app.profile.house_reward_ready(room):
 		_room_done.call_deferred()
+
+## Wall Art became House Style (2026-11-23). A room that had wall art keeps
+## its count: it gets the first style (same price as the cheapest wall art),
+## owned, in the new slot. An empty slot shows the chocolate house.
+func _adopt_wall_art() -> void:
+	var placed: Dictionary = app.profile.data.house.placed.get(room.id, {})
+	if not placed.has("wall_deco"):
+		return
+	if not placed.has("house"):
+		placed["house"] = {"item": "house_icecream", "color": -1}
+		if not app.profile.house_owns("house_icecream"):
+			app.profile.data.house.owned.append("house_icecream")
+	placed.erase("wall_deco")
+	app.save()
 
 # ---------------------------------------------------------------- the room
 
@@ -142,7 +160,7 @@ func _build_scene() -> void:
 	scene.gui_input.connect(_on_scene_input)
 	add_child(scene)
 	if base:
-		_sprite(scene, "room_base", Vector2.ZERO)
+		shell_base = _sprite(scene, "room_base", Vector2.ZERO)
 	else:
 		Common.background(scene, "home_bg")
 	for name in ["floor", "wall", "wall_gifts", "fixtures", "curtain", "items", "front", "fx"]:
@@ -155,7 +173,7 @@ func _build_scene() -> void:
 	for f in layout.get("fixtures", {}):
 		_sprite(layer.fixtures, f, Vector2(layout.fixtures[f][0], layout.fixtures[f][1]))
 	var front: Array = layout.get("front", [0, 0])
-	_sprite(layer.front, "room_front", Vector2(front[0], front[1]))
+	shell_front = _sprite(layer.front, "room_front", Vector2(front[0], front[1]))
 	markers = Control.new()
 	markers.size = Vector2(1080, 1920)
 	markers.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -189,15 +207,31 @@ func _house_tex(name: String) -> Texture2D:
 	return Art.texture("res://assets/house/%s.png" % name)
 
 ## Room art drawn 1:1 on the 1080-wide canvas (room_base is exported at that width).
-func _sprite(parent: Control, art: String, at: Vector2) -> void:
+func _sprite(parent: Control, art: String, at: Vector2) -> TextureRect:
 	var t := _house_tex(art)
 	if t == null:
-		return
+		return null
 	var r := TextureRect.new()
 	r.texture = t
 	r.position = at
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(r)
+	return r
+
+## Dresses the house in a House Style; an empty slot shows the plainest one
+## (producer, 2026-11-23: the strawberry house is the prettiest, so it is the
+## dearest buy). Every style shares the room's inside pixel for pixel, so the
+## furniture, wallpaper and floor sit the same in all of them. The
+## strawberry house is the original room art (room_base / room_front).
+func _set_shell(item_id: String) -> void:
+	if item_id == "":
+		item_id = DEFAULT_SHELL
+	var base := _house_tex(item_id + "_base")
+	var front := _house_tex(item_id + "_front")
+	if shell_base:
+		shell_base.texture = base if base else _house_tex("room_base")
+	if shell_front:
+		shell_front.texture = front if front else _house_tex("room_front")
 
 func _tint(mat_shader: Shader, item: Dictionary, color: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -217,9 +251,16 @@ func _draw_slot(slot_id: String) -> void:
 	drawn[slot_id] = []
 	hit[slot_id] = []
 	var e := _shown(slot_id)
-	if e.is_empty():
-		return
 	var slot := _slot_def(slot_id)
+	if String(slot.kind) == "shell":
+		_set_shell(String(e.get("item", "")))
+		return
+	if e.is_empty():
+		# Gifts that sat on a piece go with it: the teddy on a sofa only tried
+		# on in the drawer stood on the floor once the drawer closed. A room
+		# with every piece put away still gets its free decorations.
+		_draw_gifts()
+		return
 	var item := _item_def(slot, e.item)
 	var color := int(e.get("color", -1))
 	match String(slot.kind):
@@ -235,18 +276,22 @@ func _draw_slot(slot_id: String) -> void:
 				if item.has("anchor_" + side):
 					art.anchor = item["anchor_" + side]
 				var n := _item_sprite(slot_id, layer.curtain, "%s_%s" % [item.id, side], art, color, Vector2(p[0], p[1]), float(item.get("width_" + side, 175)), true)
+				# Art whose rod is flatter than the window is sheared up to it.
+				if item.has("bend_" + side):
+					_bend(n, item["bend_" + side], Vector2(p[0], p[1]))
 				hit[slot_id].append(Rect2(n.position, n.size))
 		_:
 			var cfg: Dictionary = layout.slots[slot_id]
 			# Wall pieces hang behind the furniture; furniture sorts by depth.
-			var on_wall := slot_id == "wall_deco"
-			var n := _item_sprite(slot_id, layer.curtain if on_wall else layer.items, item.id, item, color, Vector2(cfg.pos[0], cfg.pos[1]), float(item.get("width", cfg.width)), on_wall)
+			var on_wall := false
+			var at := _pos(cfg, item)
+			var n := _item_sprite(slot_id, layer.curtain if on_wall else layer.items, item.id, item, color, at, float(item.get("width", cfg.width)), on_wall)
 			# A piece whose own art sits askew carries its own bend.
 			var bend = item.get("bend", cfg.get("bend"))
 			if bend != null:
-				_bend(n, bend, Vector2(cfg.pos[0], cfg.pos[1]))
+				_bend(n, bend, at)
 			# Furniture is drawn back to front; the rug always lies under it.
-			n.set_meta("depth", -1.0 if slot_id == "rug" else float(cfg.pos[1]))
+			n.set_meta("depth", -1.0 if slot_id == "rug" else at.y)
 			hit[slot_id].append(Rect2(n.position + n.size * 0.12, n.size * 0.76))
 			_draw_gifts()
 
@@ -284,9 +329,15 @@ func _draw_gifts(fresh := false) -> void:
 		var at := Vector2(g.pos[0], g.pos[1])
 		var depth := at.y
 		var sup = g.get("support")
-		if sup is Dictionary and not drawn.get(sup.slot, []).is_empty():
+		if sup is Dictionary and drawn.get(sup.slot, []).is_empty():
+			# Flowers for the table and the teddy for the sofa wait for their
+			# piece; on their own they looked like a stray pot on the floor.
+			continue
+		if sup is Dictionary:
 			var host: Control = drawn[sup.slot][0]
-			at = host.position + host.size * Vector2(sup.normalized_point[0], sup.normalized_point[1])
+			# Where the piece rests, even while it is still dropping in.
+			var rest: Vector2 = host.get_meta("rest", host.position)
+			at = rest + host.size * Vector2(sup.normalized_point[0], sup.normalized_point[1])
 			depth = float(host.get_meta("depth", at.y)) + 0.5
 			r.set_meta("slot", sup.slot)
 		r.position = at - Vector2(g.anchor[0], g.anchor[1]) * (w / t.get_width())
@@ -308,6 +359,13 @@ func _draw_gifts(fresh := false) -> void:
 			var centre := to + r.size / 2
 			get_tree().create_timer(0.9).timeout.connect(func(): _sparkles(centre))
 	_sort_items()
+
+## Where a piece stands on the floor. Each piece has its own spot (measured
+## 2026-11-23 in 3D: its back against the wall, inside the room), since the
+## pieces of one slot differ in depth; the slot's spot is the fallback.
+func _pos(cfg: Dictionary, item: Dictionary) -> Vector2:
+	var p: Array = item.get("pos", cfg.pos)
+	return Vector2(p[0], p[1])
 
 func _item_sprite(slot_id: String, parent: Control, art: String, item: Dictionary, color: int, at: Vector2, width: float, centred: bool) -> Control:
 	var t := _house_tex(art)
@@ -385,7 +443,8 @@ func _refresh_markers() -> void:
 	for c in markers.get_children():
 		c.queue_free()
 	for s in room.slots:
-		if not _shown(s.id).is_empty():
+		# A piece the player put away leaves its spot empty on purpose: no "+".
+		if not _shown(s.id).is_empty() or app.profile.house_stowed(room.id, s.id):
 			continue
 		var at := _marker_at(s.id)
 		var size := Vector2(96, 96)
@@ -521,17 +580,24 @@ func _select(id: String) -> void:
 	var e := _shown(id)
 	var slot := _slot_def(id)
 	var label := "%s · %s" % [tr(slot.name), tr(_item_def(slot, e.get("item", "")).get("name", ""))]
+	var buttons := [["tool_color", "色", func(): _open_colors(id)], ["tool_swap", "换", func(): _open_drawer(id)], ["tool_stow", "收", func(): _stow(id)], ["tool_back", "返", func(): _select("")]]
+	# A house style is a whole painted house: it swaps, it does not recolour,
+	# and the house always wears one.
+	if String(slot.kind) == "shell":
+		buttons = [buttons[1], buttons[3]]
+	# Three buttons start at 648; a fourth takes room from the name plate.
+	var x0 := 648.0 - maxf(0, buttons.size() - 3) * 136.0
 	tag = Control.new()
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tag.position = Vector2(24, 1262)
-	tag.size = Vector2(600, 96)
+	tag.size = Vector2(minf(600.0, x0 - 40.0), 96)
 	tools.add_child(tag)
 	Kit.nine(tag, "tag_plate", Rect2(Vector2.ZERO, tag.size), [42, 14, 43, 14])
-	Kit.text_at(tag, label, Rect2(24, 12, 552, 72), 40, Kit.BROWN)
-	var buttons := [["tool_color", "色", func(): _open_colors(id)], ["tool_swap", "换", func(): _open_drawer(id)], ["tool_back", "返", func(): _select("")]]
+	Kit.text_at(tag, label, Rect2(24, 12, tag.size.x - 48, 72), 40, Kit.BROWN)
 	for i in buttons.size():
 		var b := Kit.round_button(buttons[i][0], 118, buttons[i][1])
-		b.position = Vector2(648 + i * 136, 1250)
+		b.name = buttons[i][0]
+		b.position = Vector2(x0 + i * 136, 1250)
 		b.pressed.connect(buttons[i][2])
 		tools.add_child(b)
 		b.scale = Vector2.ZERO
@@ -548,6 +614,8 @@ func _highlight(id: String) -> void:
 			ring.texture = r.texture
 			ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ring.size = r.size
+			# Mirrored art (the cabinets) needs a mirrored outline too.
+			ring.flip_h = r.flip_h
 			ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var m := ShaderMaterial.new()
 			m.shader = OUTLINE
@@ -713,16 +781,22 @@ func _open_drawer(slot_id: String) -> void:
 	var slot := _slot_def(slot_id)
 	var p := _new_panel(String(slot.name))
 	var current: Dictionary = app.profile.house_slot(room.id, slot_id)
+	# A piece put away comes back in the colour it had.
+	var color := int(current.get("color", app.profile.house_stowed_piece(room.id, slot_id).get("color", -1)))
 	var confirm := Kit.pill("", "pink", Vector2(620, 120))
 	confirm.position = Vector2(230, 520)
 	confirm.visible = false
 	p.add_child(confirm)
 	var cards: Array = []
-	for i in slot.items.size():
+	# Three cards fill the drawer; a slot with more shrinks them to fit.
+	var n: int = slot.items.size()
+	var fit := minf(1.0, 976.0 / (n * 316.0 + (n - 1) * 14.0))
+	for i in n:
 		var it: Dictionary = slot.items[i]
 		var card := Control.new()
-		card.position = Vector2(52 + i * 330, 170)
+		card.position = Vector2(52 + i * 330 * fit, 170 + 330 * (1.0 - fit) / 2.0)
 		card.size = Vector2(316, 330)
+		card.scale = Vector2(fit, fit)
 		p.add_child(card)
 		cards.append(card)
 		Kit.nine(card, "card_square", Rect2(Vector2.ZERO, card.size), [90, 90, 90, 90], Color("#FFF4DE"), 0.6)
@@ -749,14 +823,20 @@ func _open_drawer(slot_id: String) -> void:
 			price_base.position = Vector2(48, 252)
 			price_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card.add_child(price_base)
-			Kit.art(card, "coin_small", Rect2(60, 258, 52, 52))
-			Kit.text_at(card, str(int(it.price)), Rect2(110, 254, 150, 58), 40, Kit.BROWN)
+			var price_text := str(int(it.price))
+			var price_label := Kit.text_at(card, price_text, Rect2(0, 254, 150, 58), 40, Kit.BROWN)
+			var text_width: float = price_label.get_theme_font("font").get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+			# Keep the coin and three/four-digit amount together in the same pill.
+			var group_left := 48.0 + (220.0 - 52.0 - 8.0 - text_width) / 2.0
+			Kit.art(card, "coin_small", Rect2(group_left, 258, 52, 52))
+			price_label.position.x = group_left + 52.0 + 8.0
+			price_label.size.x = text_width
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
 		tap.pressed.connect(func():
 			app.sound.play("tap")
 			for k in cards.size():
 				(cards[k] as Control).modulate = Color(1.15, 1.15, 1.15) if k == i else Color(0.92, 0.92, 0.92)
-			_show_preview(slot_id, it.id, int(current.get("color", -1)))
+			_show_preview(slot_id, it.id, color)
 			_set_pill(confirm, "使用" if owned else "购买", "" if owned else str(int(it.price)))
 			confirm.visible = current.get("item", "") != it.id)
 	confirm.pressed.connect(func(): _buy(slot_id))
@@ -787,11 +867,17 @@ func _buy(slot_id: String) -> void:
 		return
 	var slot := _slot_def(slot_id)
 	var it := _item_def(slot, preview.item)
-	var was_empty: bool = app.profile.house_slot(room.id, slot_id).is_empty()
+	# A piece put back where one was put away furnishes nothing new.
+	var before: int = app.profile.house_progress(room).x
 	if not app.profile.house_place(room.id, slot_id, it):
 		app.sound.play("nope")
-		_say("金币不足")
+		if app.uses_unified_shop():
+			app.open_shop("coins")
+		else:
+			_say("金币不足")
 		return
+	if app.get("analytics"):
+		app.analytics.house_placed(slot_id, String(it.id))
 	preview = {}
 	app.save()
 	_close_panel(false)
@@ -799,16 +885,39 @@ func _buy(slot_id: String) -> void:
 	_refresh_markers()
 	_drop_in(slot_id)
 	_refresh_bar()
-	if was_empty:
-		var before: int = app.profile.house_progress(room).x - 1
+	var p: Vector2i = app.profile.house_progress(room)
+	if p.x > before:
 		for g in layout.get("gifts", []):
-			if int(g.tier) == before + 1:
+			if int(g.tier) == p.x:
 				_draw_gifts(true)
-				_say(tr("装修度 %d/%d,送你装修小礼物!") % [before + 1, room.slots.size()])
+				_say(tr("装修度 %d/%d,送你装修小礼物!") % [p.x, p.y])
 				break
-		var p: Vector2i = app.profile.house_progress(room)
 		if p.x == p.y:
 			get_tree().create_timer(0.9).timeout.connect(_room_done)
+
+## Puts the picked piece away: it lifts off and fades, the slot stays empty
+## (no "+" over it), and the piece waits, owned, in the slot's drawer.
+func _stow(slot_id: String) -> void:
+	if not app.profile.house_stow(room.id, slot_id):
+		return
+	app.save()
+	app.sound.play("tap")
+	_select("")
+	var leaving: Array = drawn.get(slot_id, [])
+	drawn[slot_id] = []
+	for n in leaving:
+		if not is_instance_valid(n) or not n is CanvasItem:
+			continue
+		var tw := (n as CanvasItem).create_tween().set_parallel()
+		tw.tween_property(n, "modulate:a", 0.0, 0.3)
+		if n is Control:
+			tw.tween_property(n, "position:y", (n as Control).position.y - 60.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(n.queue_free)
+	_draw_slot(slot_id)
+	_draw_gifts()
+	_refresh_markers()
+	_refresh_bar()
+	_say(tr("已收起,随时可以免费摆回来"))
 
 ## Colour panel: eight sweets colours; the item's own colour is the ball
 ## closest to it, so picking that ball keeps the art untouched.
@@ -909,10 +1018,20 @@ func _tone(c: Color) -> Color:
 ## New furniture drops in with a little bounce and sparkles.
 func _drop_in(slot_id: String) -> void:
 	app.sound.play("unlock")
+	if String(_slot_def(slot_id).kind) == "shell":
+		# The whole house changes: it glows once and sparkles along the roof.
+		for n in [shell_base, shell_front]:
+			if n:
+				n.modulate = Color(1.35, 1.35, 1.35)
+				n.create_tween().tween_property(n, "modulate", Color.WHITE, 0.6)
+		for at in [Vector2(200, 330), Vector2(430, 250), Vector2(660, 280), Vector2(880, 380)]:
+			_sparkles(at)
+		return
 	for n in drawn.get(slot_id, []):
 		if n is Control:
 			var c: Control = n
 			var to := c.position
+			c.set_meta("rest", to)
 			c.position = to - Vector2(0, 120)
 			c.modulate.a = 0.0
 			var tw := c.create_tween().set_parallel()
@@ -970,7 +1089,9 @@ func _room_done() -> void:
 	# Over the room only; the header and the list stay on top.
 	move_child(clip, scene.get_index() + 1)
 	if base:
-		_sprite(clip, "room_base", Vector2.ZERO)
+		var wipe := _sprite(clip, "room_base", Vector2.ZERO)
+		if shell_base:
+			wipe.texture = shell_base.texture
 	else:
 		var c := ColorRect.new()
 		c.color = Color("#FCE4EC")

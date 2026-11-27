@@ -50,6 +50,8 @@ static func ui(name: String) -> Texture2D:
 		var own := texture("res://assets/ui/%s_%s.png" % [name, Lang.code])
 		if own:
 			return own
+		if name == "logo" and Lang.code not in ["en", "ja", "ko"]:
+			return null
 		if name in PRICED and Lang.code != "en":
 			return null
 		# Other languages without their own twin use the English one.

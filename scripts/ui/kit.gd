@@ -4,7 +4,6 @@ extends RefCounted
 ## otherwise, so pages work before their art arrives.
 
 const Lang = preload("res://scripts/core/lang.gd")
-const USD_PER_YUAN := 0.99 / 6.0
 const Art = preload("res://scripts/game/art.gd")
 const Store = preload("res://scripts/services/purchase_service.gd")
 
@@ -27,14 +26,33 @@ static var inset_top := 0.0
 static var inset_bottom := 0.0
 const EDGE_TOP := 40.0
 const EDGE_BOTTOM := 24.0
-## Native WeChat menu row in app-local design coordinates. Header geometry is
-## independent of band_shift so gameplay and bottom controls keep their layout.
-static var native_header_active := false
-static var native_header_y := 0.0
-static var native_capsule_left := 1080.0
+
+## Android's safe area in the app's design coordinates. Only the home and game
+## bands use this; an empty rect keeps their existing layouts on other hosts.
+static var android_safe_area := Rect2()
+
+static func fit_android_band(band: Control, bounds: Rect2, preferred_y: float, clear_above := -INF, clear_below := INF) -> void:
+	var safe := android_safe_area
+	var top := maxf(safe.position.y, clear_above) + 8.0
+	var bottom := minf(safe.end.y, clear_below) - 8.0
+	if not safe.has_area() or not bounds.has_area() or bottom <= top:
+		return
+	# Keep the authored size and spacing whenever the row fits.
+	var factor := minf(1.0, minf(safe.size.x / bounds.size.x, (bottom - top) / bounds.size.y))
+	var x := clampf(540.0 * (1.0 - factor), safe.position.x - bounds.position.x * factor, safe.end.x - bounds.end.x * factor)
+	var y := clampf(bounds.position.y + preferred_y, top, bottom - bounds.size.y * factor)
+	band.position = Vector2(x, y - bounds.position.y * factor)
+	band.scale = Vector2.ONE * factor
+
+## Mirror a navigation rectangle in its own canvas rather than the game board.
+static func flow_rect(rect: Rect2, width := 1080.0) -> Rect2:
+	return Rect2(width - rect.end.x, rect.position.y, rect.size.x, rect.size.y) if Lang.is_rtl() else rect
+
+static func leading_alignment() -> HorizontalAlignment:
+	return HORIZONTAL_ALIGNMENT_RIGHT if Lang.is_rtl() else HORIZONTAL_ALIGNMENT_LEFT
 
 static func header_shift(reference_y: float) -> float:
-	return native_header_y - reference_y if native_header_active else band_shift(0.0)
+	return band_shift(0.0)
 
 static func header_rect(rect: Rect2) -> Rect2:
 	return Rect2(rect.position + Vector2(0, header_shift(rect.get_center().y)), rect.size)
@@ -73,6 +91,10 @@ static func words(name: String) -> Texture2D:
 static func label(text: String, size: int, color := BROWN, outline := Color.TRANSPARENT, outline_size := 0) -> Label:
 	var l := Label.new()
 	l.text = text
+	if is_number_text(text):
+		l.add_theme_font_override("font", number_font())
+	if Lang.is_rtl():
+		l.text_direction = Control.TEXT_DIRECTION_AUTO
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	if outline_size > 0:
@@ -136,12 +158,16 @@ static func nine(parent: Control, name: String, rect: Rect2, m: Array, placehold
 	return np
 
 ## Text box placed at a rect measured from the mockup; shrinks long text.
-static func text_at(parent: Control, text: String, rect: Rect2, size: int, color := BROWN, outline := Color.TRANSPARENT, outline_size := 0) -> Label:
+static func text_at(parent: Control, text: String, rect: Rect2, size: int, color := BROWN, outline := Color.TRANSPARENT, outline_size := 0, font_override: Font = null) -> Label:
 	var l := label(text, size, color, outline, outline_size)
-	shrink_to_fit(l, rect.size.x)
+	if font_override:
+		l.add_theme_font_override("font", font_override)
 	l.position = rect.position
-	l.size = rect.size
+	l.clip_text = true
 	parent.add_child(l)
+	shrink_to_fit(l, rect.size.x, rect.size.y)
+	l.size = rect.size
+	l.set_meta("fit", [size, rect.size])
 	return l
 
 ## Price-less burst art (Google Play sets the price, so none is painted in)
@@ -178,131 +204,10 @@ static func same_size(ls: Array) -> void:
 	for l in ls:
 		l.add_theme_font_size_override("font_size", fs)
 
-## Store price tiers: each dollar price and what the same tier sells for in
-## Japan (yen) and Korea (won), as the stores price them (producer
-## 2026-11-11: prices follow the currency). A release build shows the
-## store's own localized price string instead when billing provides it.
-const PRICE_TIERS := {
-	"0.99": [160, 1500], "1.99": [300, 3000], "2.99": [500, 4400], "4.99": [800, 7500],
-	"9.99": [1500, 15000], "19.99": [3000, 29000], "49.99": [7800, 73000], "99.99": [15000, 149000],
-}
-const YEN_PER_USD := 150.0
-const WON_PER_USD := 1500.0
-
-## The currency the current language shows: yuan in Chinese, yen in
-## Japanese, won in Korean, dollars otherwise.
-static func currency() -> String:
-	return {"zh": "cny", "ja": "jpy", "ko": "krw"}.get(Lang.code, "usd")
-
-## A store product's price in the language's currency: its dollar tier
-## ($0.99), that tier in yen (¥160) or won (₩1,500); in Chinese yuan, whole
-## without decimals, else one decimal (¥3, ¥0.1).
-static func price_text(p: Dictionary) -> String:
-	if Store.live:
-		# Google Play's own price in the player's currency; "…" until Play
-		# has answered (the buy button then says it is not available yet).
-		var play := Store.play_price(String(p.id))
-		return play if play != "" else "…"
-	var usd := float(p.get("usd", 0.99))
-	match currency():
-		"cny":
-			var f := float(p.price)
-			return "¥%d" % int(f) if is_equal_approx(f, roundf(f)) else "¥%.1f" % f
-		"jpy":
-			return "¥" + _thousands(_tier(usd, 0, YEN_PER_USD, 10))
-		"krw":
-			return "₩" + _thousands(_tier(usd, 1, WON_PER_USD, 100))
-	return "$%.2f" % usd
-
-## An amount given in yuan (what a pack is worth) in the language's currency.
-## Dollars follow the store tiers, where ¥6 sells at $0.99; yen and won
-## convert those dollars at the tiers' rate, rounded like store prices.
-static func money(yuan: float) -> String:
-	if Store.live:
-		var micros := Store.play_micros(REF_PACK)
-		if micros <= 0:
-			return ""
-		return money_like(Store.play_price(REF_PACK), yuan / REF_YUAN * micros / 1000000.0)
-	var usd := yuan * USD_PER_YUAN
-	match currency():
-		"cny":
-			return "¥%d" % int(yuan)
-		"jpy":
-			return "¥" + _thousands(int(roundf(usd * YEN_PER_USD / 10.0)) * 10)
-		"krw":
-			return "₩" + _thousands(int(roundf(usd * WON_PER_USD / 100.0)) * 100)
-	return "$%.2f" % usd
-
-static func _tier(usd: float, col: int, rate: float, step: int) -> int:
-	var key := "%.2f" % usd
-	if PRICE_TIERS.has(key):
-		return int(PRICE_TIERS[key][col])
-	return int(roundf(usd * rate / step)) * step
-
-## On Google Play, what a pack is worth is priced like the smallest coin
-## pack (600 coins, ¥6 in the yuan table) in the player's own currency.
-const REF_PACK := "coins_600"
-const REF_YUAN := 6.0
-
-## How many times its price a pack is worth (worth given in yuan).
-static func value_times(p: Dictionary, worth_yuan: float) -> float:
-	if Store.live:
-		var ref := Store.play_micros(REF_PACK)
-		var own := Store.play_micros(String(p.id))
-		if ref <= 0 or own <= 0:
-			return 0.0
-		return worth_yuan / REF_YUAN * ref / own
-	if Lang.is_zh():
-		return worth_yuan / float(p.price)
-	return worth_yuan * USD_PER_YUAN / float(p.get("usd", 0.99))
-
-## `amount` written the way Play wrote `template` ("US$0.99", "1,99 €",
-## "₩1,500", "¥160"): same symbol, same separators, same decimals.
-static func money_like(template: String, amount: float) -> String:
-	var first := -1
-	var last := -1
-	for i in template.length():
-		if template[i].is_valid_int():
-			if first < 0:
-				first = i
-			last = i
-	if first < 0:
-		return template
-	var num := template.substr(first, last - first + 1)
-	var dec_sep := ""
-	var decimals := 0
-	var group_sep := ""
-	for i in range(num.length() - 1, -1, -1):
-		if not num[i].is_valid_int():
-			var tail := num.length() - 1 - i
-			if tail != 3:
-				dec_sep = num[i]
-				decimals = tail
-			else:
-				group_sep = num[i]
-			break
-	for c in num.substr(0, num.length() - (decimals + 1 if dec_sep != "" else 0)):
-		if not c.is_valid_int():
-			group_sep = c
-			break
-	var whole := int(floor(amount)) if decimals > 0 else int(roundf(amount))
-	var body := _thousands(whole)
-	body = body.replace(",", group_sep)
-	if decimals > 0:
-		var frac := int(roundf((amount - whole) * pow(10, decimals)))
-		if frac >= int(pow(10, decimals)):
-			frac = 0
-			body = _thousands(whole + 1).replace(",", group_sep)
-		body += dec_sep + str(frac).pad_zeros(decimals)
-	return template.substr(0, first) + body + template.substr(last + 1)
-
-static func _thousands(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return s + out
+## Prices are always the checkout offer from Google Play.
+static func price_text(product: Dictionary) -> String:
+	var price := Store.play_price(String(product.get("id", "")))
+	return Lang.t("购买") if price.is_empty() else price
 
 ## Reward counts and amounts (+100, ×1, 3300): dark brown with a cream
 ## outline and a soft shadow, the same everywhere.
@@ -324,6 +229,12 @@ static func art_button(parent: Control, name: String, rect: Rect2, glyph := "", 
 	parent.add_child(b)
 	return b
 
+static func back_button(parent: Control, rect: Rect2, width := 1080.0) -> TextureButton:
+	var button := art_button(parent, "button_back", flow_rect(rect, width), "→" if Lang.is_rtl() else "返")
+	if Lang.is_rtl() and button.get_child(0) is TextureRect:
+		(button.get_child(0) as TextureRect).flip_h = true
+	return button
+
 ## Invisible tap area.
 static func hit_area(parent: Control, rect: Rect2) -> Button:
 	var b := Button.new()
@@ -341,7 +252,21 @@ static func pill(text: String, style := "pink", sz := Vector2(700, 160)) -> Text
 	b.size = sz
 	b.pivot_offset = sz / 2
 	b.focus_mode = Control.FOCUS_NONE
+	# An RTL row (Arabic) orders the pills but must not mirror the scaled
+	# face inside one; the caption keeps its own text direction.
+	b.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_press_feedback(b)
+	b.add_child(pill_face(style, sz))
+	var l := label(text, int(sz.y * 0.42), BROWN if style == "cream" else CREAM, CREAM if style == "cream" else OUTLINE, 6 if style == "cream" else 12)
+	# Keep clear of the rounded ends.
+	shrink_to_fit(l, sz.x - sz.y * 0.55, sz.y - 10.0)
+	l.size = sz - Vector2(40, 10)
+	l.position = Vector2(20, 0)
+	b.add_child(l)
+	return b
+
+## The full painted pill face, shared by controls with custom hit areas.
+static func pill_face(style: String, sz: Vector2) -> Control:
 	var t := tex("button_pill_" + style)
 	var pm: Dictionary = _layout().get("popup", {}).get("pill", {}).get(style, {})
 	if t and not pm.is_empty():
@@ -356,7 +281,7 @@ static func pill(text: String, style := "pink", sz := Vector2(700, 160)) -> Text
 		np.position = -Vector2(vis[0], vis[1]) * k
 		np.size = Vector2(sz.x / k + (t.get_width() - float(vis[2])), t.get_height())
 		np.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(np)
+		return np
 	else:
 		var fill: Variant = {"pink": Color("#F0508A"), "green": Color("#7CC84A"), "cream": Color("#FFF1DC")}[style]
 		var p := Panel.new()
@@ -368,14 +293,7 @@ static func pill(text: String, style := "pink", sz := Vector2(700, 160)) -> Text
 		p.add_theme_stylebox_override("panel", sb)
 		p.size = sz
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(p)
-	var l := label(text, int(sz.y * 0.42), BROWN if style == "cream" else CREAM, CREAM if style == "cream" else OUTLINE, 6 if style == "cream" else 12)
-	# Keep clear of the rounded ends.
-	shrink_to_fit(l, sz.x - sz.y * 0.55)
-	l.size = sz - Vector2(40, 10)
-	l.position = Vector2(20, 0)
-	b.add_child(l)
-	return b
+		return p
 
 ## Puts an icon at the left end of a pill and keeps the text to its right.
 static func pill_icon(b: TextureButton, icon: String) -> void:
@@ -452,20 +370,166 @@ static func pill_text_rect(art: String, rect: Rect2) -> Rect2:
 	return Rect2(rect.position + box.position * k + Vector2(0, PILL_DY), box.size * k)
 
 ## Sets a label's text at its base size, shrinking it to its own width.
-static func set_fit(l: Label, text: String, base: int) -> void:
-	l.text = text
-	l.add_theme_font_size_override("font_size", base)
-	shrink_to_fit(l, l.size.x)
+## Only digits and number signs (2580, +50, ×3, 1/5, 05:12): drawn in the
+## game font itself in every language, with no other script's font behind
+## it, whose taller lines would shrink and lower the numbers (Lang.font_for).
+static func is_number_text(text: String) -> bool:
+	return RegEx.create_from_string("^[\\s\\x{2066}-\\x{2069}+\\-−×x/:.,%]*[0-9][\\s\\x{2066}-\\x{2069}0-9+\\-−×x/:.,%]*$").search(text) != null
 
-static func shrink_to_fit(l: Label, max_w := 0.0) -> void:
+static func number_font() -> Font:
+	return Lang.font_for("zh")
+
+## Sets a label's text; number-only text takes the game font itself, at the
+## box's own size (a box made empty was shrunk for a taller script's font).
+static func set_number(l: Label, text: String) -> void:
+	l.text = text
+	if is_number_text(text):
+		l.add_theme_font_override("font", number_font())
+		if l.has_meta("fit"):
+			var fit: Array = l.get_meta("fit")
+			l.add_theme_font_size_override("font_size", fit[0])
+			shrink_to_fit(l, fit[1].x, fit[1].y)
+	elif l.has_theme_font_override("font") and l.get_theme_font("font") == number_font():
+		# Words again: back to the language's own font.
+		l.remove_theme_font_override("font")
+
+static func set_fit(l: Label, text: String, base: int) -> void:
+	set_number(l, text)
+	l.add_theme_font_size_override("font_size", base)
+	shrink_to_fit(l, l.size.x, l.size.y)
+
+static func shrink_to_fit(l: Label, max_w := 0.0, max_h := 0.0) -> void:
 	var w := max_w if max_w > 0.0 else l.size.x
 	var fs := l.get_theme_font_size("font_size")
 	var font := l.get_theme_font("font")
+	if Lang.code in Lang.COMPLEX_SCRIPTS and not l.is_inside_tree() and not l.has_theme_font_override("font"):
+		font = Art.font
 	var widest := 0.0
-	for line in TranslationServer.translate(l.text).split("\n"):
+	var lines := TranslationServer.translate(l.text).split("\n")
+	for line in lines:
 		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var fitted := fs
 	if widest > w and widest > 0:
-		l.add_theme_font_size_override("font_size", int(fs * w / widest))
+		fitted = int(fs * w / widest)
+	# Taller scripts' lines are kept inside the box; numbers in the game font
+	# itself stand as tall as in every other language.
+	if Lang.code in Lang.COMPLEX_SCRIPTS and max_h > 0.0 and font != number_font():
+		var line_height := font.get_height(fs) * lines.size()
+		if line_height > max_h:
+			fitted = mini(fitted, int(fs * max_h / line_height))
+	if fitted < fs:
+		l.add_theme_font_size_override("font_size", maxi(1, fitted))
+
+## Caption colours for each candy face, from the approved shop art (A3/B3,
+## 2026-11-22): cream letters with a dark rim of the face's own hue on
+## coloured faces, warm brown on cream. Never near-black: the producer finds
+## dark letters on a coloured button hard to read and ugly.
+const FACE_TEXT := {
+	"green": [Color("#FEF1CA"), Color("#286E0C")],
+	"pink": [Color("#FEF1CA"), Color("#D12441")],
+	"cream": [Color("#7D3012"), Color.TRANSPARENT],
+}
+
+static var _ink_raise := {}
+
+## How far a one-line label must move up so its letters, not its line box,
+## sit on the middle: the line box adds the font's descent below the letters
+## and spare ascent above them (measured on "H", the height of capitals and
+## digits).
+static func ink_raise(font: Font, size: int) -> float:
+	var key := "%d:%d" % [font.get_instance_id(), size]
+	if _ink_raise.has(key):
+		return _ink_raise[key]
+	var raise := 0.0
+	var rids := font.get_rids()
+	if not rids.is_empty():
+		var ts := TextServerManager.get_primary_interface()
+		var at := Vector2i(size, 0)
+		var glyph := ts.font_get_glyph_index(rids[0], size, "H".unicode_at(0), 0)
+		ts.font_render_glyph(rids[0], at, glyph)
+		var top := ts.font_get_glyph_offset(rids[0], at, glyph).y
+		var tall := ts.font_get_glyph_size(rids[0], at, glyph).y
+		if tall > 0.0:
+			raise = font.get_ascent(size) + top + tall / 2.0 - font.get_height(size) / 2.0
+	_ink_raise[key] = raise
+	return raise
+
+## Text on `face`, the flat front of a button or frame (without its rim,
+## bottom lip or gloss): shrunk to fit and centred on its letters, so every
+## caption sits in the visual middle in every language.
+static func caption(parent: Control, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var l := label(text, size, fill, stroke, stroke_size)
+	l.horizontal_alignment = align
+	parent.add_child(l)
+	var font := l.get_theme_font("font")
+	var lines := TranslationServer.translate(text).count("\n") + 1
+	var fs := size
+	while fs > 8 and font.get_height(fs) * lines > face.size.y * 1.12:
+		fs -= 1
+	l.add_theme_font_size_override("font_size", fs)
+	shrink_to_fit(l, face.size.x, face.size.y)
+	_two_lines_if_tiny(l, face, size)
+	place_caption(l, face)
+	return l
+
+## A long caption that had to shrink a lot (German, Russian) reads better
+## as two lines at a bigger size, when the face is tall enough for two.
+static func _two_lines_if_tiny(l: Label, face: Rect2, size: int) -> void:
+	var words := String(TranslationServer.translate(l.text))
+	var fs := l.get_theme_font_size("font_size")
+	if fs >= size * 0.75 or words.contains("\n") or not words.contains(" "):
+		return
+	var middle := words.length() / 2
+	var cut := -1
+	for i in words.length():
+		if words[i] == " " and (cut < 0 or absi(i - middle) < absi(cut - middle)):
+			cut = i
+	var split := words.substr(0, cut) + "\n" + words.substr(cut + 1)
+	var font := l.get_theme_font("font")
+	var wide := 0.0
+	for line in split.split("\n"):
+		wide = maxf(wide, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	var two := mini(size, int(size * face.size.x / maxf(1.0, wide)))
+	while two > 8 and font.get_height(two) * 2.0 > face.size.y * 1.12:
+		two -= 1
+	if two > fs:
+		l.text = split
+		l.add_theme_font_size_override("font_size", two)
+		l.add_theme_constant_override("line_spacing", -int(two * 0.18))
+
+## Re-centres a caption on its face after its text or size changed.
+static func place_caption(l: Label, face: Rect2) -> void:
+	var fs := l.get_theme_font_size("font_size")
+	var font := l.get_theme_font("font")
+	var lines := TranslationServer.translate(l.text).count("\n") + 1
+	var h := maxf(face.size.y, font.get_height(fs) * lines + 4.0)
+	l.size = Vector2(face.size.x, h)
+	l.position = Vector2(face.position.x, face.get_center().y - h / 2.0 - ink_raise(font, fs))
+	# The UI audit centres the letters on this face.
+	l.set_meta("face", face)
+
+## An icon and its words as one group centred on `face`, a small fixed gap
+## apart: an icon pinned to the end of a wide button drifts away from its
+## words. Returns the label; the icon is its sibling.
+static func icon_caption(parent: Control, icon: Texture2D, icon_size: float, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0) -> Label:
+	var gap := icon_size * 0.14
+	var room := Rect2(face.position, Vector2(face.size.x - icon_size - gap, face.size.y))
+	var l := caption(parent, text, room, size, fill, stroke, stroke_size)
+	var fs := l.get_theme_font_size("font_size")
+	var words := l.get_theme_font("font").get_string_size(TranslationServer.translate(text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + stroke_size
+	var x := face.get_center().x - (icon_size + gap + words) / 2.0
+	var pic := TextureRect.new()
+	pic.texture = icon
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.size = Vector2(icon_size, icon_size)
+	pic.position = Vector2(x + words + gap if Lang.is_rtl() else x, face.get_center().y - icon_size / 2.0)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(pic)
+	l.size.x = words
+	l.position.x = x if Lang.is_rtl() else x + icon_size + gap
+	l.set_meta("face", face)
+	return l
 
 ## Title words for a popup_ribbon drawn into `rect` (the art keeps its
 ## proportions, centred): inside the ribbon's flat band, clear of the gloss
@@ -484,7 +548,7 @@ static func ribbon_title(parent: Control, text: String, rect: Rect2) -> Label:
 	l.add_theme_constant_override("shadow_offset_y", maxi(3, int(fs * 0.07)))
 	# Long titles may run onto the ribbon's front face beyond the flat band
 	# (face is art x 120..645 at band height) before the letters shrink.
-	shrink_to_fit(l, band.size.x * 1.1)
+	shrink_to_fit(l, band.size.x * 1.1, band.size.y)
 	# Centred on the ink, not the line box (re-measured 2026-11-11 after the
 	# producer saw titles sitting low: the glyph middle lands 0.16 of the
 	# size below the band's middle with the old 0.11 / 0.22 nudges).
@@ -558,7 +622,7 @@ static func popup(host: Control, title: String, width := 907.0, closable := fals
 	var info := {"root": root, "panel": panel, "frame": frame, "body": body, "width": width}
 	if closable:
 		var c := round_button("button_close", 120, "×", Color("#E0457E"))
-		c.position = Vector2(width - 95, -25)
+		c.position = flow_rect(Rect2(width - 95, -25, 120, 120), width).position
 		panel.add_child(c)
 		info.close = c
 	return info
@@ -588,6 +652,8 @@ static func finish_popup(info: Dictionary, bottom_pad := 70.0) -> void:
 ## A centred row inside a popup body.
 static func row(children: Array, height: float, gap := 24.0) -> HBoxContainer:
 	var h := HBoxContainer.new()
+	if Lang.is_rtl():
+		h.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", int(gap))
 	h.custom_minimum_size = Vector2(0, height)

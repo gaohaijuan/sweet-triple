@@ -9,17 +9,11 @@
   130,
   130
  ],
- "level_plaque": [
-  281,
-  11,
-  511,
-  157
- ],
  "coin_pill": [
   14,
-  40,
-  268,
-  80
+  27,
+  368,
+  104
  ],
  "progress_bar": [
   106,
@@ -78,7 +72,7 @@
    "offset_y": -12
   },
   "coin_text": {
-   "size": 40,
+   "size": 54,
    "color": "#692908",
    "outline_size": 0
   },
@@ -147,12 +141,6 @@
   "w": 165,
   "h": 171
  },
- "ribbon_text_box": [
-  136,
-  40,
-  478,
-  107
- ],
  "coin_text_box": [181, 22, 262, 88],
  "hand_size": 190,
  "hand_tip": [

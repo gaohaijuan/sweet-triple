@@ -57,14 +57,6 @@ static func title_ribbon(page: Control, text: String, y := 20.0) -> void:
 	var w := 620.0
 	var r := Kit.picture("popup_ribbon", Vector2(w, w * 0.34))
 	r.position = Vector2((1080 - w) / 2, y)
-	if Kit.native_header_active:
-		# Align the ribbon's title face; its folded tails extend below it.
-		var texture := Kit.tex("popup_ribbon")
-		var art := Vector2(texture.get_width(), texture.get_height()) if texture else Vector2(762, 258)
-		var k := minf(r.size.x / art.x, r.size.y / art.y)
-		var text_box: Array = Kit._layout().get("popup", {}).get("ribbon_text_box", [177, 40, 408, 110])
-		var face_center := (r.size.y - art.y * k) / 2.0 + (float(text_box[1]) + float(text_box[3]) / 2.0) * k
-		r.position.y = Kit.native_header_y - face_center
 	page.add_child(r)
 	Kit.ribbon_title(page, text, Rect2(r.position, r.size))
 

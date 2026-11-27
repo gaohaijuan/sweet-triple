@@ -13,6 +13,7 @@ class ControlledAds extends Node:
 		callback = func(ok: bool):
 			busy = false
 			done.call(ok)
+	func can_offer_rewarded(_placement := "") -> bool: return true
 	func show_interstitial(done: Callable) -> void: done.call()
 	func privacy_options_required() -> bool: return false
 	func show_privacy_options() -> void: pass

@@ -1,3 +1,5 @@
 {
- "public_key": ""
+  "public_key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAroZp2PnBZQadQ1YSlNZ+hyYL58vKc50ACGxofwrlHTDiLlPY8X8tk/DWbRIbWpBPepvZVOuqj3EH7pmZBJfyCruyIcUr7wVtfRz3Cxvyq6pD6QeVNW0TKa9fFmTnBDgl4yEz48KGl2EEiF+frXL827gdJGAXaweU4gLKRHO9pQEqatbCbsg6kzf1MMKRzvp0qfRPbwkA6XWKa7yTnNcohihldVC81x1YTXyNhIHUFiO/y2U4PsuPg5YWxDZwxcADsOjI9h/5sIZXGitSjD7gPD+ZBGBpwCmSrT1An8et+tS0ovD5W40jwoEpgSJeKQ36yWACXnde4ai52KjiBtgx2QIDAQAB",
+  "play_billing_enabled": true,
+  "package_name": "com.candyhouse.game"
 }
