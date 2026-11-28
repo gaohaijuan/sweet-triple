@@ -49,7 +49,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	_build_scene()
 	var top := Kit.band(self, 0.0)
 	top.position.y = Kit.header_shift(80.0)
-	var back := Kit.art_button(top, "button_back", Rect2(18, 14, 131, 132), "返")
+	var back := Kit.back_button(top, Rect2(18, 14, 131, 132))
 	back.pressed.connect(func(): app.goto("home"))
 	var title_rect := Rect2((1080 - 590) / 2.0, 13, 590, 170)
 	Kit.art(top, "popup_ribbon", title_rect)
@@ -749,8 +749,14 @@ func _open_drawer(slot_id: String) -> void:
 			price_base.position = Vector2(48, 252)
 			price_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card.add_child(price_base)
-			Kit.art(card, "coin_small", Rect2(60, 258, 52, 52))
-			Kit.text_at(card, str(int(it.price)), Rect2(110, 254, 150, 58), 40, Kit.BROWN)
+			var price_text := str(int(it.price))
+			var price_label := Kit.text_at(card, price_text, Rect2(0, 254, 150, 58), 40, Kit.BROWN)
+			var text_width: float = price_label.get_theme_font("font").get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+			# Keep the coin and three/four-digit amount together in the same pill.
+			var group_left := 48.0 + (220.0 - 52.0 - 8.0 - text_width) / 2.0
+			Kit.art(card, "coin_small", Rect2(group_left, 258, 52, 52))
+			price_label.position.x = group_left + 52.0 + 8.0
+			price_label.size.x = text_width
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
 		tap.pressed.connect(func():
 			app.sound.play("tap")
@@ -790,7 +796,10 @@ func _buy(slot_id: String) -> void:
 	var was_empty: bool = app.profile.house_slot(room.id, slot_id).is_empty()
 	if not app.profile.house_place(room.id, slot_id, it):
 		app.sound.play("nope")
-		_say("金币不足")
+		if app.uses_unified_shop():
+			app.open_shop("coins")
+		else:
+			_say("金币不足")
 		return
 	preview = {}
 	app.save()

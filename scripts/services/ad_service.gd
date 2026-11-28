@@ -1,6 +1,5 @@
 extends Node
-## One interface for native WeChat ads, Android AdMob and desktop mock ads.
-## WeChat rewards require the native completed-video response; no mock fallback.
+## One interface for native WeChat ads and Android AdMob.
 
 class NativeAdInputBlock extends Control:
 	func _input(_event: InputEvent) -> void:
@@ -8,22 +7,20 @@ class NativeAdInputBlock extends Control:
 
 signal ad_finished(placement: String, rewarded: bool)
 
-const MOCK_SECONDS := 2.0
-
 var overlay_parent: Control
-var fail_next := false          # testing: make the next ad fail to load
 var busy := false
 ## Returns true when the player bought "remove ads": rewarded ads then grant
 ## at once and interstitials are skipped.
 var ad_free := Callable()
 var backend: Node
 var _wechat_backend := false
+var _booster_test := false
 var _was_muted := false
 var _muting := false
 var _input_block: Control
 
 ## Select the platform backend without requesting or showing an ad at startup.
-func setup() -> void:
+func setup(enabled := true) -> void:
 	if OS.has_feature("wechat"):
 		_wechat_backend = true
 		backend = load("res://scripts/services/wechat_ad_backend.gd").new()
@@ -32,9 +29,15 @@ func setup() -> void:
 		return
 	if OS.get_name() != "Android" or not Engine.has_singleton("PoingGodotAdMob"):
 		return
+	_booster_test = OS.is_debug_build() and OS.has_feature("admob_rewarded_test")
+	if not enabled and not _booster_test:
+		return
 	backend = load("res://scripts/services/admob_backend.gd").new()
 	add_child(backend)
-	backend.start()
+	if _booster_test:
+		backend.start_rewarded_test()
+	else:
+		backend.start()
 
 ## Whether settings should show "Privacy options" (consent may be changed).
 func privacy_options_required() -> bool:
@@ -47,46 +50,35 @@ func show_privacy_options() -> void:
 func _skip() -> bool:
 	return ad_free.is_valid() and bool(ad_free.call())
 
-## Rewarded video. `done` is called with true only when the reward is earned.
-func show_rewarded(placement: String, done: Callable) -> void:
-	if busy:
-		done.call(false)
-		return
-	if _skip():
-		ad_finished.emit(placement, true)
-		done.call(true)
-		return
-	if fail_next:
-		fail_next = false
-		_toast("广告加载失败,请稍后再试")
-		done.call(false)
-		return
-	if backend:
-		_real(placement, done)
-		return
-	_play(placement, done, true)
+func can_offer_rewarded(placement := "") -> bool:
+	return backend != null and (not _booster_test or placement == "booster")
 
-## Interstitial between levels; `done` always runs afterwards.
+## Reward only the native playback completion. A hidden or stale button
+## cannot yield a free reward when the ad backend is unavailable.
+func show_rewarded(placement: String, done: Callable) -> void:
+	if busy or not can_offer_rewarded(placement):
+		done.call(false)
+		return
+	_real(placement, done)
+
+## Interstitial between levels; done always runs afterwards.
 func show_interstitial(done: Callable) -> void:
-	if busy or _skip():
+	if busy or _booster_test or _skip() or backend == null:
 		done.call()
 		return
-	if backend:
-		busy = true
-		_mute(true)
-		_block_game_input(true)
-		backend.show_interstitial(func():
-			_block_game_input(false)
-			_mute(false)
-			busy = false
-			ad_finished.emit("interstitial", false)
-			done.call())
-		return
-	_play("interstitial", func(_ok): done.call(), false)
+	busy = true
+	_mute(true)
+	_block_game_input(true)
+	backend.show_interstitial(func():
+		_block_game_input(false)
+		_mute(false)
+		busy = false
+		ad_finished.emit("interstitial", false)
+		done.call())
 
 func _real(placement: String, done: Callable) -> void:
 	if not _wechat_backend and not backend.has_rewarded():
-		backend.show_rewarded(func(_e): pass)    # starts loading one
+		backend.show_rewarded(func(_e): pass)
 		_toast("广告加载失败,请稍后再试")
 		done.call(false)
 		return
@@ -149,32 +141,6 @@ func _wechat_failure_toast() -> void:
 func _exit_tree() -> void:
 	_block_game_input(false)
 	_mute(false)
-
-func _play(placement: String, done: Callable, rewarded: bool) -> void:
-	busy = true
-	var o := Control.new()
-	o.size = Vector2(1080, 1920)
-	o.mouse_filter = Control.MOUSE_FILTER_STOP
-	var bg := ColorRect.new()
-	bg.color = Color(0.08, 0.06, 0.1, 0.94)
-	var extra: float = preload("res://scripts/ui/kit.gd").extra
-	bg.position = Vector2(0, -extra)
-	bg.size = Vector2(1080, 1920 + 2 * extra)
-	o.add_child(bg)
-	var l := Label.new()
-	l.text = "广告播放中…\n(测试版模拟广告)"
-	l.size = Vector2(1080, 300)
-	l.position = Vector2(0, 800)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 56)
-	l.add_theme_color_override("font_color", Color.WHITE)
-	o.add_child(l)
-	overlay_parent.add_child(o)
-	get_tree().create_timer(MOCK_SECONDS).timeout.connect(func():
-		o.queue_free()
-		busy = false
-		ad_finished.emit(placement, rewarded)
-		done.call(true))
 
 func _toast(text: String) -> void:
 	if is_instance_valid(overlay_parent) and overlay_parent.has_method("toast"):

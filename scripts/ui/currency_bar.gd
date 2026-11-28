@@ -18,7 +18,7 @@ func setup(owner_app, with_lives := true, coins := true, lives_at := Vector2(473
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Rects measured from the home mockup (M3_B).
 	if coins:
-		coin_label = _pill(Rect2(46, 54, 393, 117), Kit.pill_text_rect("coin_pill", Rect2(46, 54, 393, 117)), "coin_pill", "金", Color("#F5B82E"), func(): app.goto("shop"))
+		coin_label = _pill(Rect2(46, 54, 393, 117), Kit.pill_text_rect("coin_pill", Rect2(46, 54, 393, 117)), "coin_pill", "金", Color("#F5B82E"), func(): app.open_shop("coins"))
 	if show_lives:
 		var lr := Rect2(lives_at, Vector2(364, 117))
 		life_label = _pill(lr, Kit.pill_text_rect("life_pill", lr), "life_pill", "♥", Color("#F06292"), func(): app.popups.lives())

@@ -1,0 +1,29 @@
+[
+  {
+    "file": "NotoSansThaiLooped-Regular.ttf",
+    "license_file": "NotoSansThaiLooped-OFL.txt",
+    "source": "https://notofonts.github.io/thai/fonts/NotoSansThaiLooped/full/ttf/NotoSansThaiLooped-Regular.ttf",
+    "license_source": "https://raw.githubusercontent.com/notofonts/thai/main/OFL.txt",
+    "version": "Version 2.000;fontc 1.0.0; tilvisan (v0.1.1)",
+    "sha256": "4efbc41d94136b38aa0aa10d15554c1356d3d22b0378552a67ea0315e075f5fd",
+    "license_sha256": "dad6e6abc2bf3fc37cc698af7607c3f4d4235039695713b222e5a034fb5b9b1c"
+  },
+  {
+    "file": "NotoSansArabic-Regular.ttf",
+    "license_file": "NotoSansArabic-OFL.txt",
+    "source": "https://notofonts.github.io/arabic/fonts/NotoSansArabic/full/ttf/NotoSansArabic-Regular.ttf",
+    "license_source": "https://raw.githubusercontent.com/notofonts/arabic/main/OFL.txt",
+    "version": "Version 2.013; ttfautohint (v1.8.4.16-eb64)",
+    "sha256": "7b5e989f16f038de13fec71d10b2bee1fc11b5b997a8dbb7b6b75a50652513bd",
+    "license_sha256": "a7a5a25eb188bf1cd96982030d53e23c33485c69b1044a562254226857ee13af"
+  },
+  {
+    "file": "NotoSansDevanagari-Regular.ttf",
+    "license_file": "NotoSansDevanagari-OFL.txt",
+    "source": "https://notofonts.github.io/devanagari/fonts/NotoSansDevanagari/full/ttf/NotoSansDevanagari-Regular.ttf",
+    "license_source": "https://raw.githubusercontent.com/notofonts/devanagari/main/OFL.txt",
+    "version": "Version 2.007;fontc 1.0.0; tilvisan (v0.1.1)",
+    "sha256": "9206ded88d2e68d5491c034b6ed381c219c84cdba6ea2703c755e68a8b95929c",
+    "license_sha256": "a216f6f8d85c7228093e0ee5e258d9d377e6671f68acb4db1930b29583d0f331"
+  }
+]

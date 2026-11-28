@@ -35,7 +35,7 @@ func _init() -> void:
 	_comeback_gifts()
 	_perfect_chests()
 	_house()
-	_economy_balance_regression()
+	_early_rewards_and_purchase_compatibility()
 	_language()
 	_play_store()
 	print("checks=%d failures=%d" % [checks, failures])
@@ -46,7 +46,7 @@ func _coins_and_boosters() -> void:
 	check(p.data.coins == 200, "new player starts with 200 coins")
 	check(p.booster_count("shuffle") == 0, "new player has no free starting boosters")
 	check(not p.spend(201) and p.data.coins == 200, "cannot overspend")
-	check(p.buy_booster("shuffle") and p.data.coins == 110 and p.booster_count("shuffle") == 1, "buy shuffle for 90")
+	check(p.buy_booster("shuffle") and p.data.coins == 50 and p.booster_count("shuffle") == 1, "buy shuffle for 150")
 	check(p.use_booster("shuffle") and p.booster_count("shuffle") == 0, "use a booster")
 	p.data.coins = 565
 	check(p.buy_bundle() and p.data.coins == 0 and p.booster_count("undo") == 3, "bundle gives 3 of each")
@@ -109,11 +109,12 @@ func _checkin() -> void:
 func _ads() -> void:
 	var t := 1_800_000_000
 	var p := fresh(t)
-	check(p.ads_left("free_coins", t) == 5, "5 free-coin ads a day")
-	for i in 5:
-		p.note_ad("free_coins", t)
-	check(p.ads_left("free_coins", t) == 0, "limit reached")
-	check(p.ads_left("free_coins", t + 86400) == 5, "limit resets the next day")
+	var today := Profile.day_key(t)
+	check(p.daily_coin_ads_left(today) == 3, "3 free-coin ads a day")
+	for i in 3:
+		check(p.claim_daily_coin_ad(today), "completed ad saves its coins and slot")
+	check(p.daily_coin_ads_left(today) == 0 and not p.claim_daily_coin_ad(today), "fourth claim is rejected")
+	check(p.daily_coin_ads_left(Profile.day_key(t + 86400)) == 3, "daily reward quota resets on next day")
 	check(not p.interstitial_due(5, t), "no interstitial before level 8")
 	p.data.levels_since_ad = 0
 	check(not p.interstitial_due(8, t) and not p.interstitial_due(9, t) and p.interstitial_due(10, t + 1000), "at most one interstitial per 3 levels")
@@ -225,11 +226,11 @@ func _perfect_chests() -> void:
 	check(p.perfect_chest_ready(4), "three stars leave a chest")
 	var coins: int = p.data.coins
 	var r := p.claim_perfect_chest(4, "normal", [1])
-	check(r.coins == 24 and p.data.coins == coins + 24 and r.boosters.get("move_out", 0) == 1, "normal chest: 24 coins and the picked booster")
+	check(r.coins == 24 and p.data.coins == coins + 24 and r.boosters.is_empty() and p.booster_count("move_out") == 0, "normal three-star reward: 24 coins without boosters")
 	check(p.claim_perfect_chest(4, "normal", [1]).is_empty() and not p.perfect_chest_ready(4), "a chest opens once")
 	p.record_win(12, 3)
 	var r2 := p.claim_perfect_chest(12, "super", [0, 0])
-	check(r2.coins == 60 and r2.boosters.get("undo", 0) == 2, "super chest: 60 coins and two boosters")
+	check(r2.coins == 60 and r2.boosters.is_empty() and p.booster_count("undo") == 0, "super three-star reward: 60 coins without boosters")
 
 func _house() -> void:
 	var house: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
@@ -266,60 +267,51 @@ func _language() -> void:
 	var p := fresh()
 	check(p.data.settings.lang == "" and not p.data.settings.lang_chosen, "new players follow the device language")
 	Lang.use("")
-	check(Lang.code == Lang.system() and Lang.system() in ["en", "zh", "ja", "ko"], "empty language means the device's")
-	var pack: Dictionary = {}
-	for it in economy.iap:
-		if it.id == "starter":
-			pack = it
-	Lang.use("en")
-	check(Lang.t("设置") == "Settings" and Lang.t("第 %d 关") % 3 == "Level 3", "English texts and formats")
-	check(Kit.price_text(pack) == "$1.99", "English prices in dollars")
-	Lang.use("zh")
-	check(Lang.t("设置") == "设置" and Lang.t("第 %d 关") % 3 == "第 3 关", "Chinese stays Chinese")
-	check(Kit.price_text(pack) == "¥3", "Chinese prices in yuan")
-	Lang.use("ja")
-	check(Lang.t("设置") == "設定" and Lang.t("第 %d 关") % 3 == "レベル 3", "Japanese texts")
-	check(Kit.price_text(pack) == "¥300" and Kit.money(18.0) == "¥450", "Japanese prices in yen")
-	Lang.use("ko")
-	check(Lang.t("设置") == "설정" and Lang.t("第 %d 关") % 3 == "레벨 3" and Lang.font().has_char("설".unicode_at(0)), "Korean texts and font")
-	check(Kit.price_text(pack) == "₩3,000" and Kit.price_text({"usd": 99.99}) == "₩149,000", "Korean prices in won")
-	Lang.use("fr")
-	check(Lang.code == "en", "unknown language falls back to English")
-	for it in economy.iap:
-		check(float(it.get("usd", 0)) > 0, "%s has a dollar price" % it.id)
+	check(Lang.code == Lang.system(), "default follows the system")
+	var cases := {
+		"zh-CN": ["zh", "设置"], "zh-Hant-HK": ["zh_TW", "設定"],
+		"en-US": ["en", "Settings"], "es-MX": ["es_419", "Configuración"],
+		"pt-BR": ["pt_BR", "Configurações"], "ja-JP": ["ja", "設定"],
+		"ko-KR": ["ko", "설정"], "fr-CA": ["fr", "Paramètres"], "de-DE": ["de", "Einstellungen"],
+		"id-ID": ["id", "Pengaturan"], "vi-VN": ["vi", "Cài đặt"],
+		"ru-RU": ["ru", "Настройки"], "tr-TR": ["tr", "Ayarlar"], "it-IT": ["it", "Impostazioni"]
+	}
+	for tag in cases:
+		var expected: Array = cases[tag]
+		Lang.use(Lang.system(tag))
+		check(Lang.code == expected[0] and Lang.t("设置") == expected[1], "%s translates settings" % tag)
+		var heading := Lang.t("第 %d 关") % 3
+		check(heading.contains("3"), "%s level placeholder works" % tag)
+	p.data.settings.lang = "pt_BR"
+	p.data.settings.lang_chosen = true
+	check(p.save(), "language is written")
+	var reloaded := Profile.new(economy, p.path)
+	reloaded.load_or_create(1800000000)
+	check(reloaded.data.settings.lang == "pt_BR" and reloaded.data.settings.lang_chosen, "language persists across a restart")
+	Lang.use("unknown")
+	check(Lang.code == "en", "unsupported locale falls back to English")
 
-## Google Play prices: shown as Play wrote them, comparisons in micros.
 func _play_store() -> void:
 	Lang.use("en")
-	check(Kit.money_like("US$0.99", 12.5) == "US$12.50", "Play-style dollars")
-	check(Kit.money_like("1,99 €", 3.0) == "3,00 €", "Play-style euros with a decimal comma")
-	check(Kit.money_like("₩1,500", 12345.0) == "₩12,345", "Play-style won with grouping")
-	check(Kit.money_like("¥160", 450.4) == "¥450", "Play-style yen without decimals")
-	Store.live = true
-	Store.offers = {
-		"coins_600": {"formatted_price": "¥160", "price_amount_micros": 160000000, "price_currency_code": "JPY"},
-		"limited": {"formatted_price": "¥160", "price_amount_micros": 160000000, "price_currency_code": "JPY"},
-	}
-	var lim := {"id": "limited", "price": 0.1, "usd": 0.99}
-	check(Kit.price_text(lim) == "¥160", "live price is Play's own string")
-	check(Kit.price_text({"id": "coins_3300"}) == "…", "unpriced product waits for Play")
-	check(Kit.money(12.0) == "¥320" and is_equal_approx(Kit.value_times(lim, 12.0), 2.0), "worth priced like the smallest coin pack")
-	Store.live = false
-	Store.offers = {}
+	Store.offers.clear()
+	check(Kit.price_text({"id": "limited", "price": 0.1}) == "Buy", "the store does not show a hard-coded price")
+	for price in ["0,99 €", "R$ 4,90", "₩1,500", "¥160"]:
+		Store.offers["coins_600"] = {"formatted_price": price}
+		check(Kit.price_text({"id": "coins_600"}) == price, "Play price displayed verbatim")
+	Store.offers.clear()
 
 
-## Compatibility baseline from 0.4.0. This guards actual rewards, purchases and
-## saved ownership rather than merely checking that the JSON was edited.
-func _economy_balance_regression() -> void:
+## The first ten levels retain their introductory rewards in 0.4.3. Purchase
+## prices, chest rewards and saved ownership remain compatible with 0.4.2.
+func _early_rewards_and_purchase_compatibility() -> void:
 	for difficulty in ["normal", "hard", "super"]:
 		var multiplier := 1.5 if difficulty == "hard" else (2.0 if difficulty == "super" else 1.0)
 		for stars in range(0, 4):
 			var p := fresh()
-			var old_reward := int((10.0 + 10.0 * stars) * multiplier)
 			var actual := p.record_win(1, stars, difficulty)
-			check(actual * 100 <= old_reward * 40, "%s/%d stars: win reward is at most 40 percent of 0.4.0" % [difficulty, stars])
+			check(actual == int((4.0 + 4.0 * stars) * multiplier), "%s/%d stars: introductory win reward remains unchanged" % [difficulty, stars])
 			check(p.data.coins == 200 + actual, "%s/%d stars: only returned reward reaches wallet" % [difficulty, stars])
-	var expected_prices := {"undo": 75, "move_out": 115, "shuffle": 90, "extra_slot": 150, "magnet": 125}
+	var expected_prices := {"undo": 100, "move_out": 200, "shuffle": 150, "extra_slot": 200, "magnet": 150}
 	for kind in expected_prices:
 		var p := fresh()
 		var price := int(expected_prices[kind])
@@ -327,27 +319,31 @@ func _economy_balance_regression() -> void:
 		check(not p.buy_booster(kind) and p.data.coins == price - 1 and p.booster_count(kind) == 0, "%s cannot be bought below new price" % kind)
 		p.data.coins = price
 		check(p.buy_booster(kind) and p.data.coins == 0 and p.booster_count(kind) == 1, "%s charges new price and grants one use" % kind)
-	var old_perfect := {"normal": 60, "hard": 100, "super": 150}
-	for difficulty in old_perfect:
+	var perfect_rewards := {"normal": 24, "hard": 40, "super": 60}
+	for difficulty in perfect_rewards:
 		var p := fresh()
 		p.record_win(1, 3, difficulty)
 		var before: int = p.data.coins
 		var reward := p.claim_perfect_chest(1, difficulty, [0, 1])
-		check(int(reward.coins) * 100 <= int(old_perfect[difficulty]) * 40 and p.data.coins == before + int(reward.coins), "%s perfect chest pays reduced reward" % difficulty)
+		check(int(reward.coins) == int(perfect_rewards[difficulty]) and p.data.coins == before + int(reward.coins), "%s perfect chest keeps its 0.4.2 coin reward" % difficulty)
+		check(reward.boosters.is_empty(), "%s per-level three-star reward reports no boosters" % difficulty)
+		for kind in economy.start_boosters:
+			check(p.booster_count(kind) == 0, "%s per-level three-star reward never adds %s" % [difficulty, kind])
 		before = p.data.coins
 		check(p.claim_perfect_chest(1, difficulty, [0, 1]).is_empty() and p.data.coins == before, "%s perfect chest cannot be collected twice" % difficulty)
 	var chapter := fresh()
 	chapter.record_win(10, 3)
 	var before: int = chapter.data.coins
 	var chapter_reward := chapter.claim_chapter_chest(10)
-	check(chapter_reward.coins == 60 and chapter.data.coins == before + 60, "chapter chest pays 40 percent of previous 150")
+	check(chapter_reward.coins == 60 and chapter.data.coins == before + 60, "chapter chest keeps its 60-coin reward")
+	check(chapter_reward.boosters.size() == 2 and int(chapter_reward.boosters.get("move_out", 0)) == 1 and int(chapter_reward.boosters.get("shuffle", 0)) == 1 and chapter.booster_count("move_out") == 1 and chapter.booster_count("shuffle") == 1, "chapter chest still grants its two boosters")
 	before = chapter.data.coins
 	check(chapter.claim_chapter_chest(10).is_empty() and chapter.data.coins == before, "chapter chest cannot be collected twice")
 	var stars_profile := fresh()
 	for level in range(1, 11):
 		stars_profile.record_win(level, 3)
 	before = stars_profile.data.coins
-	check(stars_profile.open_chest(0).coins == 40 and stars_profile.data.coins == before + 40, "star chest pays 40 percent of previous 100")
+	check(stars_profile.open_chest(0).coins == 40 and stars_profile.data.coins == before + 40, "star chest keeps its 40-coin reward")
 	before = stars_profile.data.coins
 	check(stars_profile.open_chest(0).is_empty() and stars_profile.data.coins == before, "star chest cannot reopen without another 30 stars")
 	var shell = load("res://scripts/ui/app.gd").new()
@@ -356,15 +352,12 @@ func _economy_balance_regression() -> void:
 		var p := fresh()
 		var income := 0
 		var perfect_income := 0
-		var previous_income := 0
 		for index in 8:
 			var difficulty: String = shell.difficulty(index)
-			var multiplier := 1.5 if difficulty == "hard" else (2.0 if difficulty == "super" else 1.0)
-			previous_income += int((10.0 + 10.0 * stars) * multiplier)
 			income += p.record_win(index + 1, stars, difficulty)
 			if stars == 3:
 				perfect_income += int(p.claim_perfect_chest(index + 1, difficulty, [0, 1]).coins)
-		check(income == 36 * (stars + 1) and income * 100 <= previous_income * 40, "first eight authored levels/%d stars: win income reduced 60 percent" % stars)
+		check(income == 36 * (stars + 1), "first eight authored levels/%d stars: introductory win income remains unchanged" % stars)
 		check(perfect_income == (228 if stars == 3 else 0) and p.data.coins == 200 + income + perfect_income, "first eight levels/%d stars: wallet equals actual earned rewards" % stars)
 		check(not p.can_open_chest() and p.claim_chapter_chest(8).is_empty(), "first eight levels do not prematurely grant star/chapter chests")
 	shell.free()
@@ -387,6 +380,8 @@ func _economy_balance_regression() -> void:
 	legacy.data.boosters = {"undo": 8, "move_out": 6, "shuffle": 12, "extra_slot": 2, "magnet": 5}
 	legacy.data.unlocked = 37
 	legacy.data.stars = {"1": 3, "12": 3}
+	legacy.data.perfect_chests = [1]
+	legacy.data.chapter_chests = [10]
 	legacy.data.house = {"placed": {"living": {"sofa": {"item": "sofa_cream", "color": 2}}}, "owned": ["sofa_cream"], "rewarded": []}
 	legacy.save()
 	var resumed := Profile.new(economy, legacy_path)
@@ -401,6 +396,17 @@ func _economy_balance_regression() -> void:
 	var sofa: Dictionary = house.rooms[0].slots[3]
 	check(resumed.house_place("living", "sofa", sofa.items[0]) and resumed.data.coins == 87654, "old owned sofa remains free after price increase")
 	check(resumed.house_place("living", "sofa", sofa.items[1]) and resumed.data.coins == 87654 - 780, "previously unowned sofa uses new purchase price")
+	var before_claim: int = resumed.data.coins
+	check(resumed.claim_perfect_chest(1, "normal", [0]).is_empty() and resumed.data.coins == before_claim, "upgraded save cannot reclaim an already collected three-star reward")
+	check(resumed.claim_chapter_chest(10).is_empty() and resumed.data.coins == before_claim, "upgraded save cannot reclaim an already collected chapter chest")
+	var pending := resumed.claim_perfect_chest(12, "super", [0, 1])
+	check(pending.boosters.is_empty() and resumed.data.coins == before_claim + 60, "old unclaimed three-star reward now grants only its coins")
+	for kind in legacy.data.boosters:
+		check(resumed.booster_count(kind) == int(legacy.data.boosters[kind]), "claiming old pending reward preserves %s inventory" % kind)
+	resumed.save()
+	var reopened := Profile.new(economy, legacy_path)
+	reopened.load_or_create(1_800_000_020)
+	check(reopened.claim_perfect_chest(12, "super", [0, 1]).is_empty() and reopened.data.coins == resumed.data.coins, "reopening after upgrade cannot grant the pending reward twice")
 	var daily_coins: Array = []
 	for day in economy.checkin:
 		daily_coins.append(int(day.get("coins", 0)))

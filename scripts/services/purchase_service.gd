@@ -1,224 +1,243 @@
 extends Node
-## In-app purchases behind one interface. On Android with the Google Play
-## Billing plugin (addons/GodotGooglePlayBilling) it talks to Google Play:
-## prices come from Play in the player's own currency, purchases go through
-## Play's payment sheet, and every purchase is consumed (coin packs) or
-## acknowledged (one-time packs) after it is granted - Play refunds anything
-## left unhandled for three days. Elsewhere (desktop, tests) it is a mock:
-## every purchase succeeds after a short delay.
+## Billing owns delivery. UI callbacks only report the result.
 
-signal purchase_finished(product_id: String, ok: bool)
-## Play's prices arrived (or changed): pages showing prices may redraw.
 signal prices_changed
 
+enum Result { OK, UNAVAILABLE, CANCELED, PENDING, ERROR, SAVE_FAILED, LEGACY }
+
+const Profile = preload("res://scripts/meta/profile.gd")
 const PLUGIN := "GodotGooglePlayBilling"
 const CLIENT := "res://addons/GodotGooglePlayBilling/BillingClient.gd"
-const TOKENS_PATH := "user://iap_tokens.json"
+const LEGACY_PATH := "user://iap_tokens.json"
 const RESP_OK := 0
 const USER_CANCELED := 1
 const ITEM_ALREADY_OWNED := 7
 const PURCHASED := 1
 const PENDING := 2
 
-## Product id -> Play's one-time offer for it ({formatted_price,
-## price_amount_micros, price_currency_code, ...}); filled once Play answers.
 static var offers := {}
-## True when the Play store is in use (an Android build with the plugin).
-static var live := false
 
-var fail_next := false          # mock: make the next purchase fail
-## Product ids that are bought once (acknowledged, never consumed).
-var once_ids: Array = []
-var product_ids: PackedStringArray = []
-## Called with (product_id, restore_only) for a paid purchase that no
-## buy() call is waiting for: one finished later (pending payment), or one
-## found unhandled at start-up, or a one-time pack found by "restore".
-var on_unclaimed := Callable()
-## Base64 public key from Play Console (Monetization setup); when set, a
-## purchase whose signature does not match it is ignored.
-var public_key := ""
-
+var on_delivered := Callable()
+var _profile: Profile
 var _client: Node
-var _waiting := {}              # product id -> done Callable of buy()
-var _handled: Array = []        # purchase tokens already granted
+var _verification_key: CryptoKey
+var _package_name := ""
+var _ids := PackedStringArray()
+var _legacy := {}
+var _settling := {}
+var _pending_id := ""
+var _buy_done := Callable()
+var _buy_generation := 0
 var _restore_done := Callable()
 
-func setup(economy: Dictionary) -> void:
-	for p in economy.iap:
-		product_ids.append(String(p.id))
-		if p.get("once", false):
-			once_ids.append(String(p.id))
-	if FileAccess.file_exists("res://data/store.json"):
-		var cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/store.json"))
-		if cfg is Dictionary:
-			public_key = String(cfg.get("public_key", ""))
+func setup(profile: Profile) -> void:
+	_profile = profile
+	offers.clear()
+	if profile.iap_off or OS.get_name() != "Android" or OS.has_feature("wechat"):
+		return
 	if not Engine.has_singleton(PLUGIN) or not ResourceLoader.exists(CLIENT):
 		return
-	live = true
-	_load_tokens()
+	var cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/store.json"))
+	if not cfg is Dictionary or cfg.get("play_billing_enabled", false) != true:
+		return
+	var encoded := String(cfg.get("public_key", "")).strip_edges()
+	_package_name = String(cfg.get("package_name", "")).strip_edges()
+	if encoded.is_empty() or _package_name.is_empty():
+		return
+	var key := CryptoKey.new()
+	var pem := "-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----" % encoded
+	if key.load_from_string(pem, true) != OK:
+		return
+	_verification_key = key
+	for product in profile.economy.iap:
+		_ids.append(String(product.id))
+	_read_legacy()
 	_client = load(CLIENT).new()
 	add_child(_client)
-	_client.connected.connect(_on_connected)
+	_client.connected.connect(_query_store)
+	_client.disconnected.connect(_on_disconnected)
+	_client.connect_error.connect(func(_code, _message): _on_disconnected())
 	_client.query_product_details_response.connect(_on_product_details)
 	_client.query_purchases_response.connect(_on_purchases_query)
 	_client.on_purchase_updated.connect(_on_purchase_updated)
 	_client.start_connection()
 
-## Play's price for a product, e.g. "US$0.99" or "¥160"; "" if Play has not
-## (yet) offered it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and _client != null:
+		_settling.clear()
+		if _client.is_ready():
+			_query_store()
+		elif _client.get_connection_state() != 1:
+			_client.start_connection()
+
+func _exit_tree() -> void:
+	if is_instance_valid(_client):
+		_client.end_connection()
+	offers.clear()
+
 static func play_price(product_id: String) -> String:
-	var o: Dictionary = offers.get(product_id, {})
-	return String(o.get("formatted_price", ""))
+	return String(offers.get(product_id, {}).get("formatted_price", ""))
 
-## Play's price in micros (1/1,000,000 of the currency unit); 0 if unknown.
-static func play_micros(product_id: String) -> int:
-	return int(offers.get(product_id, {}).get("price_amount_micros", 0))
-
-static func play_currency() -> String:
-	for o in offers.values():
-		return String(o.get("price_currency_code", ""))
-	return ""
-
-## Whether a product can be bought right now.
 func can_buy(product_id: String) -> bool:
-	return not live or offers.has(product_id)
+	return _client != null and _client.is_ready() and not play_price(product_id).is_empty()
 
 func buy(product_id: String, done: Callable) -> void:
-	if not live:
-		get_tree().create_timer(0.6).timeout.connect(func():
-			var ok := not fail_next
-			fail_next = false
-			purchase_finished.emit(product_id, ok)
-			done.call(ok))
+	if not can_buy(product_id) or _buy_done.is_valid():
+		done.call(Result.UNAVAILABLE)
 		return
-	if not can_buy(product_id) or _waiting.has(product_id):
-		done.call(false)
-		return
-	var r: Dictionary = _client.purchase(product_id)
-	var code := int(r.get("response_code", -1))
+	_pending_id = product_id
+	_buy_done = done
+	_buy_generation += 1
+	var attempt := _buy_generation
+	var offer: Dictionary = offers[product_id]
+	var response: Dictionary = _client.purchase(product_id, String(offer.get("purchase_option_id", "")), String(offer.get("offer_id", "")))
+	var code := int(response.get("response_code", -1))
 	if code == ITEM_ALREADY_OWNED:
-		# Paid before but never handed out: hand it out now via the query.
+		_settling.clear()
 		_client.query_purchases(0)
-	if code != RESP_OK:
-		done.call(false)
-		return
-	_waiting[product_id] = done
+	elif code != RESP_OK:
+		_finish(Result.CANCELED if code == USER_CANCELED else Result.ERROR)
+	if _buy_done.is_valid():
+		get_tree().create_timer(120.0).timeout.connect(func():
+			if attempt == _buy_generation:
+				_finish(Result.ERROR))
 
-## Restores one-time packs bought before (after a reinstall or on a new
-## phone); `done` gets the restored product ids.
+## A configured Play Billing client can restore owned products even if it must reconnect.
+func supports_restore() -> bool:
+	return is_instance_valid(_client)
+
 func restore(done: Callable) -> void:
-	if not live:
-		get_tree().create_timer(0.4).timeout.connect(func(): done.call([]))
+	if _client == null or not _client.is_ready() or _restore_done.is_valid():
+		done.call([], false)
 		return
 	_restore_done = done
+	_settling.clear()
 	_client.query_purchases(0)
 
-# ---------------------------------------------------------------- Play
-
-func _on_connected() -> void:
-	_client.query_product_details(product_ids, 0)
+func _query_store() -> void:
+	_client.query_product_details(_ids, 0)
 	_client.query_purchases(0)
 
-func _on_product_details(r: Dictionary) -> void:
-	if int(r.get("response_code", -1)) != RESP_OK:
-		return
-	for d in r.get("product_details", []):
-		var list = d.get("one_time_purchase_offer_details_list")
-		if list is Array and not list.is_empty():
-			offers[String(d.product_id)] = _cheapest(list)
+func _on_disconnected() -> void:
+	offers.clear()
+	prices_changed.emit()
+	_finish(Result.UNAVAILABLE)
+	_finish_restore([], false)
+
+func _on_product_details(response: Dictionary) -> void:
+	offers.clear()
+	if int(response.get("response_code", -1)) == RESP_OK:
+		for product in response.get("product_details", []):
+			var id := String(product.get("product_id", ""))
+			if id not in _ids:
+				continue
+			for option in product.get("one_time_purchase_offer_details_list", []):
+				if not option is Dictionary or String(option.get("formatted_price", "")).strip_edges().is_empty():
+					continue
+				if not offers.has(id) or int(option.get("price_amount_micros", 0)) < int(offers[id].get("price_amount_micros", 0)):
+					offers[id] = option
 	prices_changed.emit()
 
-static func _cheapest(list: Array) -> Dictionary:
-	var best: Dictionary = list[0]
-	for o in list:
-		if int(o.get("price_amount_micros", 0)) < int(best.get("price_amount_micros", 0)):
-			best = o
-	return best
-
-func _on_purchase_updated(r: Dictionary) -> void:
-	var code := int(r.get("response_code", -1))
+func _on_purchase_updated(response: Dictionary) -> void:
+	var code := int(response.get("response_code", -1))
 	if code != RESP_OK:
-		# Cancelled or failed: every waiting buy() ends without a purchase.
-		for id in _waiting.keys():
-			_finish(id, false)
+		_finish(Result.CANCELED if code == USER_CANCELED else Result.ERROR)
 		return
-	for p in r.get("purchases", []):
-		_handle(p, false)
+	for purchase in response.get("purchases", []):
+		_handle(purchase)
 
-func _on_purchases_query(r: Dictionary) -> void:
-	var restored: Array = []
-	if int(r.get("response_code", -1)) == RESP_OK:
-		for p in r.get("purchases", []):
-			var id := _handle(p, true)
-			if id != "" and once_ids.has(id):
+func _on_purchases_query(response: Dictionary) -> void:
+	var restored: Array[String] = []
+	var ok := int(response.get("response_code", -1)) == RESP_OK
+	if ok:
+		for purchase in response.get("purchases", []):
+			var id := _handle(purchase)
+			if id.is_empty():
+				var ids := Array(purchase.get("product_ids", []))
+				if ids.size() == 1 and int(purchase.get("purchase_state", 0)) == PURCHASED and _profile.iap(String(ids[0])).get("once", false):
+					ok = false
+			elif _profile.iap(id).get("once", false) and id not in restored:
 				restored.append(id)
-	if _restore_done.is_valid():
-		var cb := _restore_done
-		_restore_done = Callable()
-		cb.call(restored)
+	_finish_restore(restored, ok)
 
-## Hands out one Play purchase and settles it with Play. Returns its
-## product id ("" if nothing was done).
-func _handle(p: Dictionary, from_query: bool) -> String:
-	var ids: Array = Array(p.get("product_ids", []))
-	if ids.is_empty():
+func _handle(purchase: Dictionary) -> String:
+	var ids := Array(purchase.get("product_ids", []))
+	if ids.size() != 1:
 		return ""
 	var id := String(ids[0])
-	var token := String(p.get("purchase_token", ""))
-	if int(p.get("purchase_state", 0)) != PURCHASED:
-		# Pending (paid later, e.g. cash at a shop): nothing to hand out yet.
-		if _waiting.has(id):
-			_finish(id, false)
+	var product := _profile.iap(id)
+	if product.is_empty():
 		return ""
-	if not _signed(p):
-		push_warning("IAP: signature mismatch for %s" % id)
+	if int(purchase.get("purchase_state", 0)) != PURCHASED:
+		if id == _pending_id:
+			_finish(Result.PENDING if int(purchase.get("purchase_state", 0)) == PENDING else Result.ERROR)
 		return ""
-	var once := once_ids.has(id)
-	if not _handled.has(token):
-		# A one-time pack Play already acknowledged was handed out on some
-		# earlier install: only its flag comes back (no second coins).
-		var restore_only: bool = once and bool(p.get("is_acknowledged", false))
-		if _waiting.has(id) and not from_query:
-			_finish(id, true)
-		elif on_unclaimed.is_valid():
-			on_unclaimed.call(id, restore_only)
-		_handled.append(token)
-		_save_tokens()
-	if once:
-		if not bool(p.get("is_acknowledged", false)):
-			_client.acknowledge_purchase(token)
-	else:
-		_client.consume_purchase(token)
+	var receipt := String(purchase.get("purchase_token", ""))
+	if receipt.is_empty() or int(purchase.get("quantity", 1)) != 1 or not _verified(purchase, id, receipt):
+		if id == _pending_id:
+			_finish(Result.ERROR)
+		return ""
+	var key := receipt.sha256_text()
+	if _legacy.has(key) and not _profile.data.purchase_receipts.has(key):
+		if id == _pending_id:
+			_finish(Result.LEGACY)
+		return ""
+	var once := bool(product.get("once", false))
+	var acknowledged := bool(purchase.get("is_acknowledged", false))
+	var committed := _profile.commit_purchase(id, key, once and acknowledged)
+	if committed == Profile.PurchaseCommit.FAILED:
+		if id == _pending_id:
+			_finish(Result.SAVE_FAILED)
+		return ""
+	# The wallet and receipt are durable before Google is notified. On resume or
+	# reconnect, an unsettled order can be retried without granting it again.
+	if not _settling.has(key) and not (once and acknowledged):
+		_settling[key] = true
+		if once:
+			_client.acknowledge_purchase(receipt)
+		else:
+			_client.consume_purchase(receipt)
+	if id == _pending_id:
+		_finish(Result.OK)
+	if committed in [Profile.PurchaseCommit.GRANTED, Profile.PurchaseCommit.RESTORED] and on_delivered.is_valid():
+		on_delivered.call(id, committed == Profile.PurchaseCommit.RESTORED)
 	return id
 
-func _finish(id: String, ok: bool) -> void:
-	var done: Callable = _waiting.get(id, Callable())
-	_waiting.erase(id)
-	purchase_finished.emit(id, ok)
+func _finish(result: Result) -> void:
+	var done := _buy_done
+	_pending_id = ""
+	_buy_done = Callable()
 	if done.is_valid():
-		done.call(ok)
+		done.call(result)
 
-## Checks Play's signature over the purchase JSON with the app's public key.
-func _signed(p: Dictionary) -> bool:
-	if public_key == "":
-		return true
-	var key := CryptoKey.new()
-	var pem := "-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n" % public_key
-	if key.load_from_string(pem, true) != OK:
+func _finish_restore(items: Array, ok: bool) -> void:
+	var done := _restore_done
+	_restore_done = Callable()
+	if done.is_valid():
+		done.call(items, ok)
+
+## Client-side signature check for isolated licensing trials. Production
+## fulfillment should validate the order and its purchase state on a backend.
+func _verified(purchase: Dictionary, id: String, receipt: String) -> bool:
+	if _verification_key == null or String(purchase.get("package_name", "")) != _package_name:
 		return false
-	var ctx := HashingContext.new()
-	ctx.start(HashingContext.HASH_SHA256)
-	ctx.update(String(p.get("original_json", "")).to_utf8_buffer())
-	var sig := Marshalls.base64_to_raw(String(p.get("signature", "")))
-	return Crypto.new().verify(HashingContext.HASH_SHA256, ctx.finish(), sig, key)
+	var raw := String(purchase.get("original_json", ""))
+	var signed = JSON.parse_string(raw)
+	if not signed is Dictionary or String(signed.get("packageName", "")) != _package_name:
+		return false
+	var ids: Variant = signed.get("productIds", [signed.get("productId", "")])
+	if not ids is Array or ids != [id] or String(signed.get("purchaseToken", signed.get("token", ""))) != receipt:
+		return false
+	var signature := Marshalls.base64_to_raw(String(purchase.get("signature", "")))
+	if signature.is_empty():
+		return false
+	return Crypto.new().verify(HashingContext.HASH_SHA1, raw.sha1_buffer(), signature, _verification_key)
 
-func _load_tokens() -> void:
-	if FileAccess.file_exists(TOKENS_PATH):
-		var a = JSON.parse_string(FileAccess.get_file_as_string(TOKENS_PATH))
-		if a is Array:
-			_handled = a
-
-func _save_tokens() -> void:
-	var f := FileAccess.open(TOKENS_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(_handled.slice(-200)))
+func _read_legacy() -> void:
+	if not FileAccess.file_exists(LEGACY_PATH):
+		return
+	var tokens = JSON.parse_string(FileAccess.get_file_as_string(LEGACY_PATH))
+	if tokens is Array:
+		for token in tokens:
+			if token is String and not token.is_empty():
+				_legacy[token.sha256_text()] = true

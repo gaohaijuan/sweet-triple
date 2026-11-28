@@ -7,6 +7,7 @@ class FakeAds extends RefCounted:
 	var calls := 0
 	var mode := "pending"
 	var callback := Callable()
+	func can_offer_rewarded(_placement := "") -> bool: return true
 	func show_rewarded(_kind: String, done: Callable) -> void:
 		calls += 1
 		callback = done
@@ -112,7 +113,7 @@ func _run() -> void:
 	chest.ad.pressed.emit()
 	fixture.app.ads.callback.call(true)
 	check(fixture.app.profile.data.coins == chest.balance + int(chest.reward.coins), "chest repeated press/duplicate callback adds exactly one original coin reward")
-	check(fixture.app.profile.booster_count("undo") == chest.boosters + int(chest.reward.boosters.undo), "chest repeated completion doubles original booster once")
+	check(fixture.app.profile.booster_count("undo") == chest.boosters and chest.reward.boosters.is_empty(), "coin-only three-star reward stays booster-free after repeated completion")
 	check(fixture.app.ads.calls == 1 and fixture.app.saves == 1, "chest success settles once")
 	await _dispose(fixture)
 

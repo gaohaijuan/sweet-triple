@@ -6,6 +6,7 @@ const GameState = preload("res://scripts/core/game_state.gd")
 const BoardRules = preload("res://scripts/core/board_rules.gd")
 const TileView = preload("res://scripts/game/tile_view.gd")
 const Kit = preload("res://scripts/ui/kit.gd")
+const Lang = preload("res://scripts/core/lang.gd")
 const Art = preload("res://scripts/game/art.gd")
 const PulseRing = preload("res://scripts/game/pulse_ring.gd")
 const IntroDemo = preload("res://scripts/game/intro_demo.gd")
@@ -53,6 +54,9 @@ var magnet_armed := false     # magnet chosen: the next dessert tapped is pulled
 var debug_demo := ""
 var _header_nodes: Array[Control] = []
 var _header_shift := 0.0
+var _android_header: Control
+var _android_boosters: Control
+var _last_android_safe_area := Rect2()
 
 # Debug capture: --autoplay plays the known solution, --capture=<dir> saves frames.
 var autoplay := false
@@ -143,11 +147,20 @@ const BANDS := {"pause_button": 0.0, "level_plaque": 0.0, "coin_pill": 0.0, "pro
 	"board": 0.4, "hold_row": 0.6, "tray": 0.6, "boosters": 1.0}
 
 func _band(key: String) -> float:
+	if Kit.android_safe_area.has_area() and key in ["pause_button", "level_plaque", "coin_pill", "progress_bar", "boosters"]:
+		return 0.0
 	if key in ["pause_button", "level_plaque", "progress_bar"] and Kit.native_header_active:
 		return Kit.header_shift(80.0)
 	return Kit.band_shift(BANDS[key]) if BANDS.has(key) else 0.0
 
 func _sync_header() -> void:
+	if _android_header != null:
+		if _last_android_safe_area != Kit.android_safe_area:
+			_last_android_safe_area = Kit.android_safe_area
+			var bounds := _rect("pause_button").merge(_rect("level_plaque")).merge(_rect("coin_pill")).merge(_rect("progress_bar"))
+			Kit.fit_android_band(_android_header, bounds, Kit.band_shift(0.0), -INF, _rect("board").position.y)
+			_fit_android_boosters()
+		return
 	var shift := _band("pause_button")
 	var delta := shift - _header_shift
 	if is_zero_approx(delta):
@@ -162,6 +175,15 @@ func _sync_header() -> void:
 	_header_shift = shift
 
 # ---------------------------------------------------------------- building
+
+func _group_android_band(first_child: int) -> Control:
+	var count := get_child_count() - first_child
+	var band := Control.new()
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(band)
+	for i in count:
+		get_child(first_child).reparent(band, false)
+	return band
 
 func _build_static() -> void:
 	var bg_tex := Art.ui("background")
@@ -184,7 +206,8 @@ func _build_static() -> void:
 	var first_header_child := get_child_count()
 	# WeChat: no coins on the board page and the pause button on the left,
 	# clear of the menu capsule at the top right (producer 2026-11-15).
-	var capsule: bool = app != null and app.build_on("capsule")
+	var android := Kit.android_safe_area.has_area()
+	var capsule: bool = not android and app != null and app.build_on("capsule")
 	var pause_rect := _rect("pause_button")
 	if capsule:
 		pause_rect.position.x = 14
@@ -208,6 +231,12 @@ func _build_static() -> void:
 	else:
 		hud.coins = _plaque(_rect("coin_pill"), Color("#FFF6E6"), Color("#7A4A32"), 40)
 		hud.coins.get_child(0).text = "● 1280"
+	if app and app.uses_unified_shop() and hud.has("coins"):
+		var wallet := Kit.hit_area(hud.coins, Rect2(Vector2.ZERO, hud.coins.size))
+		wallet.name = "GameShopCoins"
+		wallet.pressed.connect(func():
+			if not _blocked():
+				app.open_shop("coins"))
 	var bar_rect := _rect("progress_bar")
 	if Art.ui("progress_bg") and Art.ui("progress_fill"):
 		var bg_rect := _fit_rect(bar_rect, Art.ui("progress_bg"))
@@ -252,11 +281,14 @@ func _build_static() -> void:
 			star = l
 		hud.stars.append(star)
 
-	for index in range(first_header_child, get_child_count()):
-		var node := get_child(index) as Control
-		if node:
-			_header_nodes.append(node)
-	_header_shift = _band("pause_button")
+	if android:
+		_android_header = _group_android_band(first_header_child)
+	else:
+		for index in range(first_header_child, get_child_count()):
+			var node := get_child(index) as Control
+			if node:
+				_header_nodes.append(node)
+		_header_shift = _band("pause_button")
 	var hold_rect := _rect("hold_row")
 	hud.hold = _build_hold_row(hold_rect)
 	hud.hold.modulate.a = 0.0
@@ -269,6 +301,7 @@ func _build_static() -> void:
 		var slot := _panel(Rect2(_tray_slot(i) - Vector2.ONE * layout.tray_slot / 2, Vector2.ONE * layout.tray_slot), Color("#EBCDAE"), Color.TRANSPARENT, 24)
 		slot.modulate.a = 0.7
 
+	var first_booster_child := get_child_count()
 	for i in 4:
 		var key: String = ["undo", "move_out", "shuffle", "magnet"][i]
 		var label: String = ["撤回", "移出", "洗牌", "磁铁"][i]
@@ -298,6 +331,9 @@ func _build_static() -> void:
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(name_label)
 		booster_buttons[key] = {"button": b, "badge": badge, "label": name_label, "badge_at": badge_at - c, "label_at": name_label.position - c}
+
+	if android:
+		_android_boosters = _group_android_band(first_booster_child)
 
 	board_layer = Control.new()
 	board_layer.size = size
@@ -439,6 +475,8 @@ func _text_style(key: String) -> Dictionary:
 	return out
 
 func _apply_text_style(l: Label, style: Dictionary) -> void:
+	if Lang.is_rtl():
+		l.text_direction = Control.TEXT_DIRECTION_AUTO
 	l.add_theme_font_size_override("font_size", int(style.get("size", 40)))
 	l.add_theme_color_override("font_color", Color(style.get("color", "#7A4A32")))
 	if int(style.get("outline_size", 0)) > 0:
@@ -1372,6 +1410,17 @@ func _place_boosters() -> void:
 				ic.size = b.size * 0.6
 		e.badge.position = c + e.badge_at * k
 		e.label.position = c + Vector2(e.label_at.x, e.label_at.y * k)
+	_fit_android_boosters()
+
+func _fit_android_boosters() -> void:
+	if _android_boosters == null:
+		return
+	var bounds := Rect2()
+	for control: Control in _android_boosters.get_children():
+		if control.visible:
+			var rect := control.get_rect()
+			bounds = bounds.merge(rect) if bounds.has_area() else rect
+	Kit.fit_android_band(_android_boosters, bounds, Kit.band_shift(1.0), hud.tray.get_rect().end.y)
 
 ## Magnet chosen: the button glows and the next dessert tapped is pulled.
 func _arm_magnet(on: bool) -> void:
@@ -1512,6 +1561,11 @@ func _thaw(ids: Array) -> void:
 		if left == 0:
 			sound.play("unlock", 1.2)
 			_burst(v.global_position - global_position + v.size / 2, Color("#A8DBFF"))
+
+func refresh_language() -> void:
+	theme.default_font = Art.font
+	hud.level.get_child(0).text = tr("第 %d 关") % int(levels[level_index].id)
+	_refresh_hud()
 
 func _refresh_hud() -> void:
 	_refresh_box_counts()
@@ -1982,12 +2036,18 @@ func _open_popup(title: String, subtitle: String, buttons: Array, stars := -1, b
 		st.text = _balance_lines(tr(subtitle), st, panel_w - 160)
 		var lines := st.text.count("\n") + 1
 		var lh: float = pl.subtitle_line
+		if Lang.code in Lang.COMPLEX_SCRIPTS:
+			st.clip_text = true
 		st.size = Vector2(panel_w - 160, lh * lines)
 		st.position = Vector2(80, y)
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		st.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_shrink_to_fit(st)
-		panel.add_child(st)
+		if Lang.code in Lang.COMPLEX_SCRIPTS:
+			panel.add_child(st)
+			_shrink_to_fit(st)
+		else:
+			_shrink_to_fit(st)
+			panel.add_child(st)
 		y += lh * lines + float(pl.block_gap)
 	panel.set_meta("body_top", y)
 	y += body_height
@@ -2048,13 +2108,19 @@ func _pill_button(label: String, style: String, sz: Vector2) -> BaseButton:
 		b.add_child(np)
 	var l := Label.new()
 	l.text = label
+	if Lang.code in Lang.COMPLEX_SCRIPTS:
+		l.clip_text = true
 	l.size = sz - Vector2(60, 12)
 	l.position = Vector2(30, 0)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_apply_text_style(l, _text_style("pill_text_cream" if style == "cream" else "pill_text"))
-	_shrink_to_fit(l)
-	b.add_child(l)
+	if Lang.code in Lang.COMPLEX_SCRIPTS:
+		b.add_child(l)
+		_shrink_to_fit(l)
+	else:
+		_shrink_to_fit(l)
+		b.add_child(l)
 	return b
 
 ## Reduce a label's font size until its text fits its box.
@@ -2065,8 +2131,19 @@ func _balance_lines(text: String, l: Label, width: float) -> String:
 	if "\n" in text:
 		return text
 	var fs := l.get_theme_font_size("font_size")
-	if l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
+	var font := Art.font if Lang.code in Lang.COMPLEX_SCRIPTS else l.get_theme_font("font")
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
 		return text
+	if Lang.code == "th":
+		var paragraph := TextParagraph.new()
+		paragraph.width = width
+		paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
+		paragraph.add_string(text, font, fs, "th")
+		var lines := PackedStringArray()
+		for i in paragraph.get_line_count():
+			var line := paragraph.get_line_range(i)
+			lines.append(text.substr(line.x, line.y - line.x).strip_edges())
+		return "\n".join(lines)
 	var mid := text.length() / 2
 	if " " in text:
 		var best := -1
@@ -2079,6 +2156,9 @@ func _balance_lines(text: String, l: Label, width: float) -> String:
 	return text.substr(0, mid) + "\n" + text.substr(mid)
 
 func _shrink_to_fit(l: Label) -> void:
+	if Lang.code in Lang.COMPLEX_SCRIPTS:
+		Kit.shrink_to_fit(l, l.size.x, l.size.y)
+		return
 	var fs := l.get_theme_font_size("font_size")
 	var font := l.get_theme_font("font")
 	var widest := 0.0

@@ -6,31 +6,63 @@ extends RefCounted
 ## go through tr()/Lang.t() before formatting. Art with words in it has a
 ## per-language twin (<name>_<code>.png), picked by Art.ui.
 
-const LANGS := [["en", "English"], ["zh", "简体中文"], ["ja", "日本語"], ["ko", "한국어"]]
+const LANGS := [
+	["zh", "简体中文"], ["zh_TW", "繁體中文"], ["en", "English"],
+	["es_419", "Español (Latinoamérica)"], ["pt_BR", "Português (Brasil)"],
+	["ja", "日本語"], ["ko", "한국어"], ["fr", "Français"], ["de", "Deutsch"], ["id", "Bahasa Indonesia"], ["vi", "Tiếng Việt"],
+	["ru", "Русский"], ["tr", "Türkçe"], ["it", "Italiano"],
+	["th", "ไทย"], ["ar", "العربية"], ["hi", "हिन्दी"],
+]
 const DEFAULT := "en"
-# Each language's own rounded font, with the others behind it so any
-# language name (日本語, 한국어) still draws in the settings row.
+# Each script uses its own bundled font. The original fonts also supply
+# Latin, CJK and game symbols missing from the primary font.
 const FONT_FILES := {
 	"zh": "res://assets/fonts/LXGW975YuanSC-700W.ttf",
 	"ja": "res://assets/fonts/MPLUSRounded1c-Bold.ttf",
 	"ko": "res://assets/fonts/Jua-Regular.ttf",
+	"th": "res://assets/fonts/NotoSansThaiLooped-Regular.ttf",
+	"ar": "res://assets/fonts/NotoSansArabic-Regular.ttf",
+	"hi": "res://assets/fonts/NotoSansDevanagari-Regular.ttf",
 }
+
+const COMPLEX_SCRIPTS := ["th", "ar", "hi"]
 
 static var code := ""
 static var _fonts := {}
 static var _own: Array[RegEx] = []     # this language's texts as patterns (checks)
 
-## The device's language when the game has it (any Chinese reads Simplified),
-## else English.
-static func system() -> String:
-	var l := OS.get_locale_language()
-	return l if l in ["zh", "ja", "ko"] else DEFAULT
+## Map a system locale to an available catalogue.
+static func system(locale := "") -> String:
+	var tag := (OS.get_locale() if locale.is_empty() else locale).replace("-", "_").to_lower()
+	var parts := tag.split("_", false)
+	if parts.is_empty():
+		return DEFAULT
+	match parts[0]:
+		"zh":
+			return "zh_TW" if parts.has("hant") or parts.has("tw") or parts.has("hk") or parts.has("mo") else "zh"
+		"es":
+			return "es_419"
+		"pt":
+			return "pt_BR"
+		"in":
+			return "id"
+		"ja", "ko", "fr", "de", "id", "vi", "ru", "tr", "it", "th", "ar", "hi":
+			return parts[0]
+		_:
+			return DEFAULT
+
+static func available() -> Array:
+	return LANGS.filter(func(entry):
+		var language: String = entry[0]
+		if language in COMPLEX_SCRIPTS and not ResourceLoader.exists(FONT_FILES[language]):
+			return false
+		return language == "zh" or FileAccess.file_exists("res://data/i18n/%s.json" % language))
 
 ## Loads the tables once and switches to `lang`: "" follows the device,
 ## unknown codes fall back to the default.
 static func use(lang: String) -> void:
 	if code == "":
-		for l in LANGS:
+		for l in available():
 			var path: String = "res://data/i18n/%s.json" % l[0]
 			if not FileAccess.file_exists(path):
 				continue
@@ -44,13 +76,16 @@ static func use(lang: String) -> void:
 			TranslationServer.add_translation(tr)
 	if lang == "":
 		lang = system()
-	code = lang if LANGS.any(func(l): return l[0] == lang) else DEFAULT
+	code = lang if available().any(func(l): return l[0] == lang) else DEFAULT
 	TranslationServer.set_locale(code)
 
 ## The game font for the current language (English uses the Chinese
 ## font's Latin letters, as before).
 static func font() -> Font:
-	var c := code if code in FONT_FILES else "zh"
+	return font_for(code)
+
+static func font_for(language: String) -> Font:
+	var c := language if language in FONT_FILES and ResourceLoader.exists(FONT_FILES[language]) else "zh"
 	if not _fonts.has(c):
 		var f: FontFile = (load(FONT_FILES[c]) as FontFile).duplicate()
 		var rest: Array[Font] = []
@@ -58,8 +93,13 @@ static func font() -> Font:
 			if k != c:
 				rest.append(load(FONT_FILES[k]))
 		f.fallbacks = rest
+		if c in COMPLEX_SCRIPTS:
+			f.allow_system_fallback = false
 		_fonts[c] = f
 	return _fonts[c]
+
+static func is_rtl() -> bool:
+	return code == "ar"
 
 static func t(s: String) -> String:
 	return TranslationServer.translate(s)
@@ -68,7 +108,7 @@ static func t(s: String) -> String:
 ## source. Chinese characters give it away, except in Japanese, where kanji
 ## are fine when the text has kana or matches one of the Japanese texts.
 static func looks_untranslated(shown: String) -> bool:
-	if is_zh() or LANGS.any(func(l): return shown.contains(l[1])):
+	if code in ["zh", "zh_TW"] or LANGS.any(func(l): return shown.contains(l[1])):
 		return false
 	if not RegEx.create_from_string("[\\x{4e00}-\\x{9fff}]").search(shown):
 		return false

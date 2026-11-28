@@ -11,14 +11,66 @@
   "base": 4,
   "per_star": 4,
   "hard_mult": 1.5,
-  "super_mult": 2.0
+  "super_mult": 2.0,
+  "tiers": [
+   {
+    "from_level": 1,
+    "base": 4,
+    "per_star": 4
+   },
+   {
+    "from_level": 11,
+    "base": 60,
+    "per_star": 10
+   },
+   {
+    "from_level": 21,
+    "base": 105,
+    "per_star": 15
+   },
+   {
+    "from_level": 31,
+    "base": 150,
+    "per_star": 20
+   },
+   {
+    "from_level": 41,
+    "base": 200,
+    "per_star": 20
+   },
+   {
+    "from_level": 51,
+    "base": 250,
+    "per_star": 20
+   },
+   {
+    "from_level": 61,
+    "base": 290,
+    "per_star": 20
+   },
+   {
+    "from_level": 71,
+    "base": 330,
+    "per_star": 20
+   },
+   {
+    "from_level": 81,
+    "base": 370,
+    "per_star": 20
+   },
+   {
+    "from_level": 91,
+    "base": 410,
+    "per_star": 20
+   }
+  ]
  },
  "booster_price": {
-  "undo": 75,
-  "move_out": 115,
-  "shuffle": 90,
-  "extra_slot": 150,
-  "magnet": 125
+  "undo": 100,
+  "move_out": 200,
+  "shuffle": 150,
+  "extra_slot": 200,
+  "magnet": 150
  },
  "booster_bundle": {
   "price": 565,
@@ -75,7 +127,7 @@
   "random_booster": 1
  },
  "ad_limits": {
-  "free_coins": 5,
+  "free_coins": 3,
   "booster": 3,
   "life": 5,
   "checkin_double": 1,
@@ -83,7 +135,7 @@
   "revive": 99,
   "chest_double": 99
  },
- "ad_free_coins": 50,
+ "ad_free_coins": 100,
  "interstitial": {
   "from_level": 8,
   "every_levels": 3,
@@ -174,15 +226,15 @@
  "perfect_chest": {
   "normal": {
    "coins": 24,
-   "boosters": 1
+   "boosters": 0
   },
   "hard": {
    "coins": 40,
-   "boosters": 1
+   "boosters": 0
   },
   "super": {
    "coins": 60,
-   "boosters": 2
+   "boosters": 0
   }
  }
 }

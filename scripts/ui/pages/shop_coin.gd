@@ -3,6 +3,7 @@ extends Control
 ## All artwork and text below belong exclusively to this page.
 
 const Kit = preload("res://scripts/ui/kit.gd")
+const Lang = preload("res://scripts/core/lang.gd")
 const Art = preload("res://scripts/game/art.gd")
 const TEXT_PRIMARY := Color("#4A1D08")
 const TEXT_SECONDARY := Color("#603014")
@@ -30,7 +31,7 @@ var canvas: Control
 var balance: Label
 var rows: Dictionary = {}
 
-func setup(owner_app, _args: Dictionary) -> void:
+func setup(owner_app, args: Dictionary) -> void:
 	app = owner_app
 	# The shop is painted as eight opaque strips. Keep its controls proportional
 	# and extend only the original backdrop between cards on taller screens.
@@ -73,8 +74,14 @@ func setup(owner_app, _args: Dictionary) -> void:
 	_region("footer", Rect2(0, 0, PAGE_WIDTH, 227), Rect2(0, footer_top, PAGE_WIDTH, 227))
 	var back_rect := Rect2(16, 27, 100, 104)
 	back_rect.position.y += Kit.header_shift(back_rect.get_center().y * k) / k
-	Kit.art(canvas, "button_back", back_rect)
-	_hit(back_rect, func(): app.goto("home"))
+	if Lang.is_rtl():
+		var back := Kit.back_button(canvas, back_rect, PAGE_WIDTH)
+		back.pressed.connect(func():
+			app.sound.play("tap")
+			app.goto(String(args.get("back", "home"))))
+	else:
+		Kit.art(canvas, "button_back", back_rect)
+		_hit(back_rect, func(): app.goto(String(args.get("back", "home"))))
 	var title_label := _label("商店", Rect2(322, 82 + header_top, 300, 80), 64, Kit.CREAM, true, Kit.OUTLINE)
 	title_label.add_theme_constant_override("outline_size", 4)
 	# The bundled CJK font raises this label above its requested 80px height.
@@ -97,7 +104,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	app.wallet_changed.connect(_refresh)
 	_refresh()
 
-func _region(source_name: String, source: Rect2, target: Rect2, flip := false) -> void:
+func _region(source_name: String, source: Rect2, target: Rect2, flip := false, mirror := false) -> void:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = load("res://assets/ui/coin_shop/%s.png" % source_name)
 	atlas.region = source
@@ -105,6 +112,7 @@ func _region(source_name: String, source: Rect2, target: Rect2, flip := false) -
 	var image := TextureRect.new()
 	image.texture = atlas
 	image.flip_v = flip
+	image.flip_h = mirror
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_SCALE
 	# Adjacent atlas strips can land between device pixels after scaling.
@@ -120,6 +128,9 @@ func _label(value: String, rect: Rect2, font_size: int, color := TEXT_PRIMARY, o
 	var label := Kit.label(value, font_size, color, outline_color if outline else Color.TRANSPARENT, 2 if outline else 0)
 	label.add_theme_font_override("font", Art.font)
 	label.position = rect.position
+	if Lang.code in Lang.COMPLEX_SCRIPTS:
+		label.clip_text = true
+		Kit.shrink_to_fit(label, rect.size.x, rect.size.y)
 	label.size = rect.size
 	canvas.add_child(label)
 	return label
@@ -133,28 +144,31 @@ func _hit(rect: Rect2, action: Callable) -> Button:
 		action.call())
 	return button
 
-func _add_row(definition: Array, center: float) -> void:
+func _mirror(rect: Rect2, mirror: bool) -> Rect2:
+	return Kit.flow_rect(rect, PAGE_WIDTH) if mirror else rect
+
+func _add_row(definition: Array, center: float, mirror := false) -> void:
 	var kind: String = definition[0]
-	Kit.art(canvas, "icon_" + kind, Rect2(116, center - 61, 124, 124))
-	var name_label := _label(definition[1], Rect2(275, center - 74, 290, 50), 39)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var description := _label(definition[2], Rect2(275, center - 22, 312, 38), 25, TEXT_SECONDARY)
-	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.art(canvas, "icon_" + kind, _mirror(Rect2(116, center - 61, 124, 124), mirror))
+	var name_label := _label(definition[1], _mirror(Rect2(275, center - 74, 290, 50), mirror), 39)
+	name_label.horizontal_alignment = Kit.leading_alignment() if mirror else HORIZONTAL_ALIGNMENT_LEFT
+	var description := _label(definition[2], _mirror(Rect2(275, center - 22, 312, 38), mirror), 25, TEXT_SECONDARY)
+	description.horizontal_alignment = Kit.leading_alignment() if mirror else HORIZONTAL_ALIGNMENT_LEFT
 	Kit.set_fit(description, tr(definition[2]), 25)
 	var count := _label("", Rect2(275, center + 26, 312, 44), 30, TEXT_STATUS)
-	var deficit := _label("", Rect2(275, center + 26, 312, 44), 30, TEXT_STATUS)
-	deficit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var deficit := _label("", _mirror(Rect2(275, center + 26, 312, 44), mirror), 30, TEXT_STATUS)
+	deficit.horizontal_alignment = Kit.leading_alignment() if mirror else HORIZONTAL_ALIGNMENT_LEFT
 	var price: int = int(app.economy.booster_price[kind])
 	var price_text: String = tr("%d 金币") % price
 	# Coin and price sit together, centred over the buy button in the strip
 	# between the card's top edge and the button.
 	var price_width: float = Art.font.get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
 	var coin_left: float = 717.0 - (48.0 + price_width) / 2.0
-	Kit.art(canvas, "coin_small", Rect2(coin_left, center - 71, 38, 39))
-	var price_label := _label(price_text, Rect2(coin_left + 48, center - 76, price_width + 2, 48), 36, TEXT_PRICE)
-	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.art(canvas, "coin_small", _mirror(Rect2(coin_left, center - 71, 38, 39), mirror))
+	var price_label := _label(price_text, _mirror(Rect2(coin_left + 48, center - 76, price_width + 2, 48), mirror), 36, TEXT_PRICE)
+	price_label.horizontal_alignment = Kit.leading_alignment() if mirror else HORIZONTAL_ALIGNMENT_LEFT
 	var button_y: float = center - 20.0 + float(BUY_Y_OFFSETS.get(kind, 0.0))
-	var button_rect := Rect2(603, button_y, 232, 84)
+	var button_rect := _mirror(Rect2(603, button_y, 232, 84), mirror)
 	var muted := Panel.new()
 	muted.position = button_rect.position
 	muted.size = button_rect.size
@@ -164,14 +178,16 @@ func _add_row(definition: Array, center: float) -> void:
 	style.set_corner_radius_all(42)
 	muted.add_theme_stylebox_override("panel", style)
 	canvas.add_child(muted)
-	var action_label := _label("", Rect2(Vector2(610, button_y), Vector2(216, 84)), BUY_FONT_SIZE, Color.WHITE, true, TEXT_PRIMARY)
+	var action_label := _label("", _mirror(Rect2(610, button_y, 216, 84), mirror), BUY_FONT_SIZE, Color.WHITE, true, TEXT_PRIMARY)
 	# Slight simulated weight on the existing font; no replacement font asset.
 	var buy_font := FontVariation.new()
 	buy_font.base_font = Art.font
 	buy_font.variation_embolden = 0.5
 	action_label.add_theme_font_override("font", buy_font)
-	_hit(button_rect, _buy.bind(kind))
-	rows[kind] = {"center": center, "count": count, "deficit": deficit, "muted": muted, "action": action_label}
+	var buy := _hit(button_rect, _buy.bind(kind))
+	if mirror or app.uses_unified_shop():
+		buy.name = "Booster_" + kind
+	rows[kind] = {"center": center, "mirror": mirror, "count": count, "deficit": deficit, "muted": muted, "action": action_label}
 
 func _refresh() -> void:
 	Kit.set_fit(balance, str(int(app.profile.data.coins)), 44)
@@ -181,18 +197,25 @@ func _refresh() -> void:
 		var price: int = int(app.economy.booster_price[kind])
 		var enough: bool = int(app.profile.data.coins) >= price
 		var count: Label = row.count
-		count.position = Vector2(275, center + 26) if enough else Vector2(423, center - 72)
-		count.size = Vector2(312, 44) if enough else Vector2(164, 44)
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enough else HORIZONTAL_ALIGNMENT_RIGHT
+		var count_rect := _mirror(Rect2(275, center + 26, 312, 44) if enough else Rect2(423, center - 72, 164, 44), row.mirror)
+		count.position = count_rect.position
+		count.size = count_rect.size
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enough != bool(row.mirror) else HORIZONTAL_ALIGNMENT_RIGHT
 		Kit.set_fit(count, tr("已拥有 %d 个") % app.profile.booster_count(kind), 30)
 		row.deficit.visible = not enough
 		row.deficit.text = tr("还差 %d 金币") % maxi(0, price - int(app.profile.data.coins))
 		row.muted.visible = not enough
-		row.action.text = "购买 ×1" if enough else "金币不足"
+		if app.uses_unified_shop():
+			Kit.set_fit(row.action, tr("购买 ×1" if enough else "金币不足"), BUY_FONT_SIZE)
+		else:
+			row.action.text = "购买 ×1" if enough else "金币不足"
 
 func _buy(kind: String) -> void:
 	if not app.profile.buy_booster(kind):
-		app.toast("金币不足，可通过通关、签到和宝箱获得")
+		if app.uses_unified_shop():
+			app.open_shop("coins")
+		else:
+			app.toast("金币不足，可通过通关、签到和宝箱获得")
 		return
 	app.save()
 	app.toast(tr("已购买%s ×1") % tr(str(ROWS.filter(func(row): return row[0] == kind)[0][1])))

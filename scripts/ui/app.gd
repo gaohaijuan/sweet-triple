@@ -31,8 +31,17 @@ var iap: Node
 var popups: Popups
 var page: Control
 var page_name := ""
+var _shop_source: Control
+var _shop_source_name := ""
+var _shop_source_mode: Node.ProcessMode
+var _shop_source_language := ""
+var _shop_source_popups: Array[Dictionary] = []
+var _shop_prev_go_back := true
 var popup_layer: Control
 var clock_offset := 0          # debug: shift time to test lives and check-in
+const DailyCoinAds = preload("res://scripts/services/daily_coin_ads.gd")
+
+var daily_coins: DailyCoinAds
 var debug_args := {}
 var capture_dir := ""
 var capture_clock := 0.0
@@ -50,7 +59,9 @@ func _ready() -> void:
 		var before := Kit.extra
 		_fit_screen()
 		if before != Kit.extra and page_name != "" and page_name != "game":
-			goto(page_name))
+			_refresh_page()
+		elif Kit.android_safe_area.has_area() and page_name == "home" and is_instance_valid(page):
+			page.call("fit_android_bands"))
 	var app_theme := Theme.new()
 	app_theme.default_font = Art.font
 	app_theme.default_font_size = 40
@@ -76,7 +87,7 @@ func _ready() -> void:
 		profile.data.settings.lang = debug_args.lang
 	elif build_on("zh_only"):
 		profile.data.settings.lang = "zh"
-	Lang.use(String(profile.data.settings.lang))
+	_use_language(String(profile.data.settings.lang))
 	# Test builds may open every level on the map without touching progress.
 	unlock_all = build_on("unlock_all")
 	profile.ads_off = not build_on("ads", true)
@@ -86,14 +97,15 @@ func _ready() -> void:
 	apply_settings()
 	ads = AdService.new()
 	add_child(ads)
-	ads.setup()
+	ads.setup(not profile.ads_off and not build_on("daily_coin_ads"))
 	iap = PurchaseService.new()
 	add_child(iap)
-	iap.on_unclaimed = _unclaimed_purchase
+	iap.on_delivered = _purchase_delivered
 	iap.prices_changed.connect(func():
-		if page_name in ["shop", "home"] and popup_layer.get_child_count() == 0:
+		if page_name == "shop" and uses_unified_shop():
+			page.call("refresh_prices")
+		elif page_name in ["shop", "home"] and not popups.is_open():
 			goto(page_name))
-	iap.setup(economy)
 	popups = Popups.new(self)
 	popup_layer = Control.new()
 	popup_layer.size = size
@@ -101,6 +113,19 @@ func _ready() -> void:
 	add_child(popup_layer)
 	ads.overlay_parent = self
 	ads.ad_free = profile.ad_free
+	daily_coins = DailyCoinAds.new()
+	add_child(daily_coins)
+	var worldwide := not OS.has_feature("wechat") and not OS.has_feature("cn") and not debug_args.has("wechat-preview") and not build_on("zh_only")
+	var host := OS.get_name()
+	var simulation := Callable()
+	if worldwide and host == "Windows" and OS.has_feature("windows_preview"):
+		simulation = popups.daily_coin_ad_preview
+	daily_coins.setup(profile, worldwide and host in ["Windows", "Android"], worldwide and host == "Android" and build_on("daily_coin_ads"), simulation)
+	daily_coins.feedback.connect(func(message: String): toast(message, true))
+	daily_coins.credited.connect(func():
+		wallet_changed.emit()
+		toast(tr("+%d 金币") % daily_coins.amount()))
+	iap.setup(profile)
 	if debug_args.has("level"):
 		goto("game", {"level": int(debug_args.level) - 1})
 	elif debug_args.has("page"):
@@ -123,6 +148,7 @@ func _fit_screen() -> void:
 	var h: float = get_viewport().get_visible_rect().size.y
 	Kit.extra = maxf(0.0, (h - 1920.0) / 2.0)
 	position.y = Kit.extra
+	Kit.android_safe_area = _android_safe_area()
 	Kit.inset_top = 0.0
 	Kit.inset_bottom = 0.0
 	if OS.has_feature("mobile"):
@@ -155,6 +181,19 @@ func _fit_screen() -> void:
 		if rect.size.x > 0 and rect.size.y > 0 and rect.position.x >= 0 and rect.position.y >= 0 and rect.end.x <= width and rect.end.y <= height:
 			Kit.native_header_y = rect.get_center().y * factor - Kit.extra
 			Kit.native_capsule_left = rect.position.x * factor
+
+func _android_safe_area() -> Rect2:
+	if OS.get_name() != "Android" or OS.has_feature("wechat"):
+		return Rect2()
+	var viewport := get_viewport()
+	var visible := viewport.get_visible_rect()
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var transform := viewport.get_screen_transform()
+	if safe.has_area() and not is_zero_approx(transform.determinant()):
+		var clipped := visible.intersection(transform.affine_inverse() * safe)
+		if clipped.has_area():
+			visible = clipped
+	return Rect2(visible.position - position, visible.size)
 
 func _wechat_window() -> Dictionary:
 	if not Kit.native_header_active:
@@ -200,11 +239,18 @@ func build_value(name: String, fallback: Variant) -> Variant:
 	for tag in EDITIONS:
 		if OS.has_feature(tag):
 			edition = tag
+	if OS.has_feature("wechat") or debug_args.has("wechat-preview"):
+		edition = "cn"
+	elif OS.get_name() == "Android":
+		edition = "global"
 	edition = String(debug_args.get("edition", edition))
 	return EDITIONS.get(edition, {}).get(name, fallback)
 
 func build_on(name: String, fallback := false) -> bool:
 	return str(build_value(name, fallback)).to_lower() not in ["false", "0", "off", "no"]
+
+func uses_unified_shop() -> bool:
+	return not OS.has_feature("wechat") and not OS.has_feature("cn") and not debug_args.has("wechat-preview") and shop_version() != "coin"
 
 func shop_version() -> String:
 	return String(build_value("shop", "classic"))
@@ -219,18 +265,15 @@ func apply_settings() -> void:
 	sound.vibrate_on = bool(st.vibrate)
 	sound.start_music()
 
-## Persist and tell every widget the wallet may have changed.
-## A Google Play purchase that finished outside a buy popup (a pending
-## payment completed later, or one found unhandled at start-up), or a
-## one-time pack restored from an earlier install.
-func _unclaimed_purchase(id: String, restore_only: bool) -> void:
-	var ok: bool = profile.restore_purchase(id) if restore_only else profile.grant_paid(id)
-	if not ok:
-		return
-	save()
-	if restore_only:
-		return
-	popups.purchase_done(id, profile.iap(id))
+## Billing has already durably updated the wallet before this notification.
+func _purchase_delivered(id: String, restored: bool) -> void:
+	wallet_changed.emit()
+	if page_name == "home" and not popups.is_open():
+		goto("home")
+	elif page_name == "shop" and uses_unified_shop():
+		page.call("refresh_prices")
+	if not restored:
+		popups.purchase_done(id, profile.iap(id))
 
 func save() -> void:
 	# Level-gated offers (the ¥0.1 limited pack) start their clock on reaching their level.
@@ -242,17 +285,31 @@ func save() -> void:
 ## are rebuilt for the composed ones (a level in play is left running).
 func set_language(lang: String) -> void:
 	profile.data.settings.lang = lang
-	profile.data.settings.lang_chosen = true
+	profile.data.settings.lang_chosen = not lang.is_empty()
+	_use_language(lang)
+	save()
+	if page_name == "game":
+		page.get("view").refresh_language()
+	elif not page_name.is_empty():
+		_refresh_page()
+
+func _use_language(lang: String) -> void:
 	Lang.use(lang)
 	theme.default_font = Art.font
-	save()
-	if page_name != "game":
-		goto(page_name)
 
 func goto(name: String, args := {}) -> void:
+	if uses_unified_shop() and name in ["shop", "shop_coin"]:
+		open_shop(String(args.get("tab", "boosters")), String(args.get("product", "")))
+		return
 	popups.close_all()
+	if page_name == "shop" and uses_unified_shop():
+		get_tree().quit_on_go_back = _shop_prev_go_back
+		_discard_shop_source()
 	if page:
 		page.queue_free()
+	_create_page(name, args)
+
+func _create_page(name: String, args: Dictionary) -> void:
 	page_name = name
 	page = Control.new()
 	page.set_script(PAGES["shop_coin" if name == "shop" and shop_version() == "coin" else name])
@@ -260,6 +317,86 @@ func goto(name: String, args := {}) -> void:
 	add_child(page)
 	move_child(page, popup_layer.get_index())
 	page.call("setup", self, args)
+
+func open_shop(tab := "boosters", product := "") -> void:
+	if not uses_unified_shop():
+		goto("shop")
+		return
+	if page_name == "shop":
+		page.call("open_tab", tab, product)
+		return
+	_shop_prev_go_back = get_tree().quit_on_go_back
+	get_tree().quit_on_go_back = false
+	_shop_source = page
+	_shop_source_name = page_name
+	_shop_source_language = Lang.code
+	if is_instance_valid(page):
+		_shop_source_mode = page.process_mode
+		page.hide()
+		page.process_mode = Node.PROCESS_MODE_DISABLED
+	for overlay: Control in popups.open:
+		_shop_source_popups.append({"node": overlay, "mode": overlay.process_mode})
+		overlay.hide()
+		overlay.process_mode = Node.PROCESS_MODE_DISABLED
+	popups.open.clear()
+	_create_page("shop", {"tab": tab, "product": product})
+
+func close_shop() -> void:
+	if page_name != "shop":
+		return
+	if not uses_unified_shop() or not is_instance_valid(_shop_source):
+		goto("home")
+		return
+	popups.close_all()
+	page.hide()
+	page.queue_free()
+	page = _shop_source
+	page_name = _shop_source_name
+	_shop_source = null
+	get_tree().quit_on_go_back = _shop_prev_go_back
+	page.process_mode = _shop_source_mode
+	page.show()
+	for saved in _shop_source_popups:
+		var overlay: Control = saved.node
+		if is_instance_valid(overlay) and not overlay.is_queued_for_deletion():
+			overlay.process_mode = saved.mode
+			overlay.show()
+			popups.open.append(overlay)
+	_shop_source_popups.clear()
+	if _shop_source_language != Lang.code:
+		if page_name == "game":
+			page.get("view").refresh_language()
+		elif not popups.is_open():
+			_refresh_page()
+
+func _discard_shop_source() -> void:
+	if is_instance_valid(_shop_source):
+		_shop_source.queue_free()
+	_shop_source = null
+	for saved in _shop_source_popups:
+		if is_instance_valid(saved.node):
+			saved.node.queue_free()
+	_shop_source_popups.clear()
+
+func _refresh_page() -> void:
+	if page_name == "shop" and uses_unified_shop():
+		var remembered: Dictionary = page.call("position_in_shop")
+		popups.close_all()
+		page.hide()
+		page.queue_free()
+		_create_page("shop", remembered)
+	else:
+		goto(page_name)
+
+func shop_back() -> void:
+	if popups.is_open():
+		popups.close({"root": popups.open.back()})
+	else:
+		close_shop()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and page_name == "shop" and uses_unified_shop():
+		shop_back()
 
 func level_def(index: int) -> Dictionary:
 	return levels[clampi(index, 0, levels.size() - 1)]
@@ -274,7 +411,7 @@ func difficulty(index: int) -> String:
 	return "super" if r >= 8.25 else ("hard" if r >= 7.25 else "normal")
 
 ## Short message that floats up and fades.
-func toast(text: String) -> void:
+func toast(text: String, fit := false) -> void:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", 48)
@@ -286,6 +423,11 @@ func toast(text: String) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(l)
+	if fit:
+		l.clip_text = true
+		l.position.x = 40
+		l.size = Vector2(1000, 100)
+		Kit.shrink_to_fit(l, l.size.x, l.size.y)
 	var tw := l.create_tween()
 	tw.tween_property(l, "position:y", 1380.0, 0.9).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.6)
@@ -314,6 +456,13 @@ func _process(delta: float) -> void:
 			_fit_screen()
 			if page_name != "" and page_name != "game" and is_instance_valid(page) and not popups.is_open():
 				goto(page_name)
+	elif Kit.android_safe_area.has_area() and _native_layout_clock >= 0.25:
+		_native_layout_clock = 0.0
+		var safe := _android_safe_area()
+		if safe != Kit.android_safe_area:
+			Kit.android_safe_area = safe
+			if page_name == "home" and is_instance_valid(page):
+				page.call("fit_android_bands")
 	var lives := profile.lives(now())
 	if lives != last_lives:
 		last_lives = lives
