@@ -275,7 +275,7 @@ func privacy_tip() -> void:
 ## QA builds only: UMP's debug region, a simulated failed or offline request,
 ## a consent reset at the next start, and the consent log.
 func qa_ump() -> void:
-	var Backend = load("res://scripts/services/admob_backend.gd")
+	var Backend = load("res://scripts/services/gma_backend.gd")
 	var settings: Dictionary = Backend.qa_settings()
 	var info := _make("UMP 调试(QA)", true, 1000.0)
 	info.root.name = "QaUmp"
@@ -296,11 +296,17 @@ func qa_ump() -> void:
 		var on: bool = String(settings.get("simulate", "none")) == modes[i][1]
 		_pill_at(box, modes[i][0], "pink" if on else "cream", Rect2(i * 290, 324, 275, 80), pick.bind("simulate", modes[i][1]))
 	var reset_on := bool(settings.get("reset", false))
-	_pill_at(box, "下次启动清除同意" if not reset_on else "下次启动将清除同意", "green" if reset_on else "cream", Rect2(130, 430, 600, 84), func():
+	_pill_at(box, "下次启动清除同意" if not reset_on else "下次启动将清除同意", "green" if reset_on else "cream", Rect2(0, 430, 540, 84), func():
 		settings["reset"] = not reset_on
 		Backend.qa_save(settings)
 		close(info)
 		qa_ump())
+	# Google's Ad Inspector: the requests and the age signals they carried.
+	_pill_at(box, "Ad Inspector", "cream", Rect2(560, 430, 300, 84), func():
+		if app.ads.backend and app.ads.backend.has_method("open_ad_inspector"):
+			app.ads.backend.open_ad_inspector()
+		else:
+			app.toast("广告 SDK 还没启动"))
 	var lines: Array = Backend.qa_lines.slice(maxi(0, Backend.qa_lines.size() - 16))
 	var log := Kit.label("\n".join(lines) if not lines.is_empty() else "(还没有记录)", 22, Kit.BROWN)
 	log.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY

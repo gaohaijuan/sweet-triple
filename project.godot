@@ -22,7 +22,7 @@ config/name_localized={
 "zh_HK": "甜蜜三連",
 "zh_TW": "甜蜜三連"
 }
-config/version="0.9.9"
+config/version="1.0.1"
 run/main_scene="res://scenes/app.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/show_image=false
@@ -40,7 +40,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg", "res://addons/admob/plugin.cfg", "res://addons/GameAnalytics/plugin.cfg")
+enabled=PackedStringArray("res://addons/GodotGooglePlayBilling/plugin.cfg", "res://addons/GameAnalytics/plugin.cfg")
 
 [internationalization]
 

@@ -40,7 +40,7 @@ func setup(profile: Profile, show_task: bool, allow_android_ads: bool, simulate 
 		return
 	_simulate = simulate
 	_last_day = _day()
-	if not allow_android_ads or profile.ads_off or not Engine.has_singleton("PoingGodotAdMob"):
+	if not allow_android_ads or profile.ads_off or not Engine.has_singleton("CandyAds"):
 		return
 	if shared != null:
 		attach(shared)
@@ -56,7 +56,7 @@ func setup(profile: Profile, show_task: bool, allow_android_ads: bool, simulate 
 	var unit := String(settings.get("rewarded", "")).strip_edges()
 	if not _valid_rewarded_config(app_id, unit, OS.is_debug_build()):
 		return
-	_backend = load("res://scripts/services/admob_backend.gd").new()
+	_backend = load("res://scripts/services/gma_backend.gd").new()
 	add_child(_backend)
 	_backend.rewarded_availability_changed.connect(func(): changed.emit())
 	_backend.start_rewarded_only(unit)
@@ -134,6 +134,8 @@ func _completed(result: String, request: int) -> void:
 	if not _watching or request != _request:
 		return
 	_watching = false
+	if OS.has_feature("qa"):
+		print("AGE reward placement=daily_coins result=%s" % result)
 	if result == "earned" and (_simulate.is_valid() or ads_removed() or not _profile.ads_off):
 		_earned_day = _day()
 		_commit_reward()

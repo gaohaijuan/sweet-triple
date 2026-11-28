@@ -7,11 +7,15 @@ extends Node
 ## test units from data/ads.json.
 ##
 ## Age (13+ worldwide release): nothing of the ads SDK or Google's consent
-## SDK (UMP) starts until the player has answered the neutral age question
-## with 18 or older. Younger players, and anyone not asked yet, get no
-## consent request, no SDK start-up and no ad; the game plays on for free.
-## The plugin's Android side does nothing on its own at launch: every UMP
-## and ads call comes from admob_backend.gd, which is only created here.
+## SDK (UMP) starts until the player has answered the neutral age question.
+## 18 or older: the adult path. 13-15 or 16-17 where the region rules cover
+## that band (Eligibility, data/teen_rules.json): restricted ads, CHILD
+## treatment and the G cap set before the SDK starts. Everyone else, and
+## anyone not asked yet, gets no consent request, no SDK start-up and no ad;
+## the game plays on for free. Ads come from play-services-ads (Google
+## Play's Families Self-Certified Ads SDK list) through CandyAds, which does
+## nothing on its own at launch: every UMP and ads call comes from
+## gma_backend.gd, which is only created here.
 
 const DailyCoinAds = preload("res://scripts/services/daily_coin_ads.gd")
 const STORE_CONFIG := "res://data/ads_store.json"
@@ -58,6 +62,9 @@ var mode := "none"
 ## Whether a teen is still covered right now (SIM and network re-read);
 ## checked before a teen ad loads or shows and when the game comes back.
 var teen_still_ok: Callable
+## A covered teen's request settings from the region row:
+## {"treatment": "child", "max_rating": "G", "under_age": bool}.
+var teen_config := {}
 
 ## Select the platform backend without requesting or showing an ad at startup;
 ## `ads_mode` ("adult" or "teen"; true = "adult") lets it start now, else it
@@ -65,11 +72,13 @@ var teen_still_ok: Callable
 func setup(enabled := true, ads_mode: Variant = false) -> void:
 	mode = ("adult" if ads_mode else "none") if ads_mode is bool else String(ads_mode)
 	_booster_test = OS.is_debug_build() and OS.has_feature("admob_rewarded_test")
-	var decision := start_decision(OS.get_name() == "Android" and Engine.has_singleton("PoingGodotAdMob"), enabled or _booster_test, mode != "none")
+	var decision := start_decision(OS.get_name() == "Android" and Engine.has_singleton("CandyAds"), enabled or _booster_test, mode != "none")
 	_can_start = decision != "off"
 	if decision == "start":
 		_create_backend()
 	_age_line("start %s mode=%s" % [decision, mode])
+	if OS.has_feature("qa") and Engine.has_singleton("CandyAds"):
+		print("ADS launch init_provider_present=%s" % Engine.get_singleton("CandyAds").initProviderPresent())
 
 ## "off": no real ads in this build or on this device; "wait_age": not until
 ## the player says 18 or older; "start": consent request and ads now.
@@ -106,12 +115,10 @@ func note_answer(band: String) -> void:
 	_age_line("answered %s" % band)
 
 func _create_backend() -> void:
-	backend = load("res://scripts/services/admob_backend.gd").new()
+	backend = load("res://scripts/services/gma_backend.gd").new()
 	if mode == "teen":
-		# Restricted ads (1.0.0, the certified SDK); this backend has none yet,
-		# and no region row is open before then.
-		backend.set("age_treatment", "teen")
-		backend.set("eligible_now", func(): return not teen_still_ok.is_valid() or bool(teen_still_ok.call()))
+		backend.age_config = teen_config
+		backend.eligible_now = func(): return not teen_still_ok.is_valid() or bool(teen_still_ok.call())
 	add_child(backend)
 	backend.consent_form_closed.connect(func(): consent_form_closed.emit())
 	_start_backend()
@@ -180,6 +187,7 @@ func show_rewarded(placement: String, done: Callable) -> void:
 		# A preview reward is no ad event.
 		if not paused:
 			ad_finished.emit(placement, true)
+		_age_line("reward placement=%s result=free_ad_skip" % placement)
 		done.call(true)
 		return
 	if paused:
@@ -223,6 +231,7 @@ func _real(placement: String, done: Callable) -> void:
 	backend.show_rewarded(func(earned: bool):
 		_mute(false)
 		busy = false
+		_age_line("reward placement=%s mode=%s earned=%s" % [placement, mode, earned])
 		_settle(func():
 			ad_finished.emit(placement, earned)
 			done.call(earned)))

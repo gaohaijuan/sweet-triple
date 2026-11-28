@@ -5,29 +5,13 @@ extends SceneTree
 ## store feature tag is simulated with AdService.store.
 
 const AdService = preload("res://scripts/services/ad_service.gd")
-const AdMobBackend = preload("res://scripts/services/admob_backend.gd")
+const GmaBackend = preload("res://scripts/services/gma_backend.gd")
+const FakeAds = preload("res://tests/fake_candy_ads.gd")
 const DailyCoinAds = preload("res://scripts/services/daily_coin_ads.gd")
 
 const APP_ID := "ca-app-pub-9619339310682073~9949029160"
 const REWARDED := "ca-app-pub-9619339310682073/6117595368"
 const TEST_PUBLISHER := "ca-app-pub-3940256099942544"
-
-class FakeRewardedAd extends RewardedAd:
-	var shows := 0
-	var reward_listener: OnUserEarnedRewardListener
-
-	func _init(uid: int) -> void:
-		super(uid)
-
-	func register_callbacks() -> void:
-		pass
-
-	func show(listener := OnUserEarnedRewardListener.new()) -> void:
-		shows += 1
-		reward_listener = listener
-
-	func destroy() -> void:
-		full_screen_content_callback = FullScreenContentCallback.new()
 
 ## Records how AdService starts its backend and whether it asks for interstitials.
 class StartProbe extends Node:
@@ -62,11 +46,6 @@ func _run() -> void:
 	_start_checks()
 	await _reward_checks()
 	_daily_coin_checks()
-	var mock_factory = load("res://addons/admob/internal/mock/mock_admob_factory.gd")
-	for mock: Node in mock_factory._mocks.values():
-		if not mock.is_inside_tree():
-			mock.free()
-	mock_factory._mocks.clear()
 	var report := {"checks": _checks, "failures": _failures.size(), "errors": _failures,
 		"environment": "Godot headless, store ad config and AdService with injected rewarded SDK callbacks; no live ads"}
 	print(JSON.stringify(report))
@@ -139,47 +118,46 @@ func _start_checks() -> void:
 
 func _reward_checks() -> void:
 	var service := AdService.new()
-	var backend := AdMobBackend.new()
+	var backend := GmaBackend.new()
+	var fake := FakeAds.new()
+	backend.bridge = fake
+	root.add_child(fake)
 	root.add_child(service)
 	service.add_child(backend)
 	service.backend = backend
 	service.store = true
-	backend._rewarded_only = true
 	backend.rewarded_unit = REWARDED
+	backend._rewarded_consent_updated = true
 	var results: Array = []
 	var done := func(earned: bool): results.append(earned)
 
-	var cancelled := FakeRewardedAd.new(1)
-	backend._rewarded = cancelled
+	backend._rewarded_ready = true
 	service.show_rewarded("booster", done)
-	cancelled.full_screen_content_callback.on_ad_dismissed_full_screen_content.call()
+	fake.play("closed")
 	await process_frame
 	_check(results == [false] and not service.busy, "closing early gives no reward")
 
-	var failed := FakeRewardedAd.new(2)
-	backend._rewarded = failed
+	backend._rewarded_ready = true
 	service.show_rewarded("booster", done)
-	failed.full_screen_content_callback.on_ad_failed_to_show_full_screen_content.call(null)
+	fake.play("show_failed 0")
 	await process_frame
 	_check(results == [false, false] and not service.busy, "a failed show gives no reward")
 
-	backend._rewarded = null
+	backend._rewarded_ready = false
 	service.show_rewarded("booster", done)
 	_check(results == [false, false, false], "no loaded ad gives no reward")
 
-	var completed := FakeRewardedAd.new(3)
-	backend._rewarded = completed
+	backend._rewarded_ready = true
 	service.show_rewarded("booster", done)
-	var earn: Callable = completed.reward_listener.on_user_earned_reward
-	var dismiss: Callable = completed.full_screen_content_callback.on_ad_dismissed_full_screen_content
-	earn.call(null)
-	earn.call(null)
-	dismiss.call()
-	dismiss.call()
+	fake.play("earned")
+	fake.play("earned")
+	fake.play("closed")
+	fake.play("closed")
 	await process_frame
 	_check(results == [false, false, false, true], "a completed view gives exactly one reward")
-	_check(backend._interstitial == null and not backend._loading_interstitial, "no interstitial was requested")
+	_check(not backend.has_method("_load_interstitial"), "the store backend has no interstitial at all")
 	service.queue_free()
+	fake.queue_free()
 
 ## Remove-ads buyers take the shop's daily coins without a video, within the daily limit.
 func _daily_coin_checks() -> void:

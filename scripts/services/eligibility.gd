@@ -50,6 +50,16 @@ static func teen_open(band: String, country: String, rules: Dictionary) -> bool:
 			return bool(row.get(band, false))
 	return false
 
+## A covered teen's ad settings from the region row: the age treatment and
+## content cap for every request (CHILD and G unless the row is stricter
+## still), and whether UMP is told the player is under the age of consent.
+static func teen_config(band: String, country: String, rules: Dictionary) -> Dictionary:
+	for row in rules.get("rows", []):
+		if row is Dictionary and country in row.get("countries", []):
+			return {"treatment": String(row.get("treatment", "child")), "max_rating": String(row.get("max_rating", "G")),
+				"under_age": bool(row.get("under_age_of_consent", {}).get(band, true))}
+	return {"treatment": "child", "max_rating": "G", "under_age": true}
+
 ## Play statistics: only a player who said 18 or older and turned them on.
 static func analytics_ok(band: String, choice: String) -> bool:
 	return band == "18_plus" and choice == "granted"

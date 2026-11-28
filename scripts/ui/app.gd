@@ -346,11 +346,15 @@ func ads_mode(noted := false) -> String:
 	var region := Eligibility.region(region_signals())
 	var rules := teen_rules
 	var simulated := OS.has_feature("qa") and bool(_qa_settings().get("teen_rules_open", false)) and String(region.country) != ""
+	var simulated_region := OS.has_feature("qa") and String(_qa_settings().get("region", "")) != ""
 	if simulated:
 		rules = {"rows": [{"countries": [region.country], "13_15": true, "16_17": true}]}
 	var mode := Eligibility.ads_mode(String(profile.data.age_band), String(region.country), rules)
+	if mode == "teen" and ads:
+		ads.teen_config = Eligibility.teen_config(String(profile.data.age_band), String(region.country), rules)
 	if log:
-		_qa_line("AGE eligibility band=%s country=%s why=%s mode=%s%s" % [profile.data.age_band if profile.data.age_band != "" else "none", region.country if region.country != "" else "-", region.why, mode, " QA_SIMULATED" if simulated else ""])
+		_qa_line("AGE eligibility band=%s country=%s why=%s mode=%s%s%s" % [profile.data.age_band if profile.data.age_band != "" else "none", region.country if region.country != "" else "-", region.why, mode,
+			" QA_SIMULATED_REGION" if simulated_region else "", " QA_SIMULATED_RULES" if simulated else ""])
 	return mode
 
 func _qa_settings() -> Dictionary:

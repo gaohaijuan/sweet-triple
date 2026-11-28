@@ -1,5 +1,5 @@
 extends SceneTree
-## Consent before ads (UMP in the AdMob backend): ads start only when the
+## Consent before ads (UMP in the certified-SDK backend, gma_backend.gd): ads start only when the
 ## stored choice allows them, as the UMP SDK's own canRequestAds() says once
 ## this start's request has finished; where the law asks, the form comes
 ## first; a failed or offline request falls back on an earlier valid choice
@@ -7,57 +7,48 @@ extends SceneTree
 ## state), a simulated failure or offline start that still lets the real
 ## request finish, a consent reset, and a log of every step in order that
 ## never holds an id. After a form the player is told
-## once where to change the choice. Real AdMobBackend with UMP and the ads
-## SDK stood in for; the App part in a dedicated --qa-root.
+## once where to change the choice. Real gma_backend with UMP and the ads
+## SDK (CandyAds) stood in for; the App part in a dedicated --qa-root.
 
-const Backend = preload("res://scripts/services/admob_backend.gd")
+const Backend = preload("res://scripts/services/gma_backend.gd")
 const UNKNOWN := 0
 const NOT_REQUIRED := 1
 const REQUIRED := 2
 const OBTAINED := 3
 
-class FakeForm extends ConsentForm:
+## The CandyAds bridge's consent form calls (shown, then closed by the test).
+class FormBridge extends Node:
+	signal ump_form_closed(result: String)
 	var shown := 0
-	var dismissed := Callable()
-	func show(done := func(_e): pass) -> void:
-		shown += 1
-		dismissed = done
+	func umpShowForm() -> void: shown += 1
+	func adsInitialize(_t: String, _r: String) -> String: return "" 
 
 class Probe extends Backend:
 	var status := UNKNOWN
-	## What the SDK's canRequestAds() answers: -1 follows the status as UMP does.
+	## What UMP's canRequestAds() answers: -1 follows the status as UMP does.
 	var native := -1
 	var native_reads := 0
 	var options := 0
 	var form_available := false
 	var requests: Array = []
-	var form := FakeForm.new(1)
 	var resets := 0
 	var reward_loads := 0
-	var interstitial_loads := 0
-	func _update_consent(request: ConsentRequestParameters, answered: Callable, failed: Callable) -> void:
+	func _update_consent(request: Dictionary, answered: Callable, failed: Callable) -> void:
 		requests.append([request, answered, failed])
 	func _reset_consent() -> void: resets += 1
-	func _consent_status() -> int: return status
-	func _native_can_request_ads() -> bool:
+	func _status() -> Dictionary:
 		native_reads += 1
-		return status in [NOT_REQUIRED, OBTAINED] if native == -1 else native == 1
-	func _privacy_status() -> int: return options
-	func _form_available() -> bool: return form_available
-	func _load_form(loaded: Callable, _failed: Callable) -> void: loaded.call(form)
+		return {"consent": status, "privacy": options, "form": form_available, "gdpr": 0, "purpose1": "",
+			"can_request": status in [NOT_REQUIRED, OBTAINED] if native == -1 else native == 1}
+	func _load_form(loaded: Callable, _failed: Callable) -> void: loaded.call(true)
 	func _load_rewarded() -> void:
 		_log("rewarded_load")
 		reward_loads += 1
-	func _load_interstitial() -> void: interstitial_loads += 1
 
-## The SDK's ConsentInformation as JavaClassWrapper hands it over.
-class FakeInformation extends RefCounted:
-	var answer = null
-	func canRequestAds(): return answer
-
-class NativeProbe extends Backend:
-	var info = null
-	func _ump_consent_information(): return info
+## CandyAds answering umpStatus() with `answer`.
+class StatusBridge extends Node:
+	var answer := "{}"
+	func umpStatus() -> String: return answer
 
 class StubBackend extends Node:
 	var paused := false
@@ -85,9 +76,8 @@ func check(ok: bool, what: String) -> void:
 	checks += 1
 	if not ok: failures.append(what)
 
-func _probe(rewarded_only := true) -> Probe:
+func _probe(_rewarded_only := true) -> Probe:
 	var p := Probe.new()
-	p._rewarded_only = rewarded_only
 	root.add_child(p)
 	return p
 
@@ -110,27 +100,31 @@ func _run() -> void:
 	var mark := Backend.qa_lines.size()
 	var p := _probe()
 	p.start_rewarded_only("unit")
-	check(p.requests.size() == 1 and p.requests[0][0].consent_debug_settings == null, "the real region by default: no debug settings")
+	check(p.requests.size() == 1 and int(p.requests[0][0].geography) == 0 and String(p.requests[0][0].device) == "", "the real region by default: no debug settings")
 	p.status = NOT_REQUIRED
 	p.requests[0][1].call()
 	check(not p.started and p.reward_loads == 0, "no ad before the SDK reports ready")
 	Backend._on_sdk_initialized(null)
-	check(p.started and p.reward_loads == 1 and p.interstitial_loads == 0, "then one rewarded ad loads, no interstitial")
+	check(p.started and p.reward_loads == 1, "then one rewarded ad loads (this backend has no interstitial)")
 	check(_steps(mark) == ["refresh", "refresh_ok", "status", "sdk_init", "sdk_ready", "rewarded_load"], "logged in order: refresh, answer, status, SDK, ready, load")
 
 	# Where the law asks (EEA, regulated US state): the form first.
 	mark = Backend.qa_lines.size()
 	var eea := _probe()
+	var form_bridge := FormBridge.new()
+	root.add_child(form_bridge)
+	eea.bridge = form_bridge
+	form_bridge.ump_form_closed.connect(eea._on_form_closed)
 	var closed := [0]
 	eea.consent_form_closed.connect(func(): closed[0] += 1)
 	eea.start_rewarded_only("unit")
 	eea.status = REQUIRED
 	eea.form_available = true
 	eea.requests[0][1].call()
-	check(eea.form.shown == 1 and not eea.started and eea.reward_loads == 0, "the consent form shows before any ad")
+	check(form_bridge.shown == 1 and not eea.started and eea.reward_loads == 0, "the consent form shows before any ad")
 	eea.status = OBTAINED
 	eea.options = 2
-	eea.form.dismissed.call(null)
+	form_bridge.ump_form_closed.emit("")
 	check(closed[0] == 1 and eea.started and eea.reward_loads == 1, "answered: the form-closed signal once, then ads")
 	check(_steps(mark) == ["refresh", "refresh_ok", "form_shown", "form_dismissed", "status", "sdk_init", "sdk_ready", "rewarded_load"], "logged in order with the form")
 	check(eea.privacy_options_required(), "privacy options are then required (settings shows the row)")
@@ -154,15 +148,15 @@ func _run() -> void:
 	full_ok.start()
 	full_ok.status = NOT_REQUIRED
 	full_ok.requests[0][1].call()
-	check(full_ok.started and full_ok.interstitial_loads == 1, "and with one they start as before")
+	check(full_ok.started and full_ok.reward_loads == 1, "and with one they start as before (rewarded only)")
 
 	# QA: the debug region, this device as a UMP test device.
 	for region in [["eea", 1], ["other", 4], ["us_state", 3]]:
 		_qa({"geography": region[0]})
 		var q := _probe()
 		q.start_rewarded_only("unit")
-		var debug = q.requests[0][0].consent_debug_settings
-		check(debug != null and int(debug.debug_geography) == region[1] and debug.test_device_hashed_ids.size() == 1, "QA region %s is UMP's %d, on this device" % region)
+		var request: Dictionary = q.requests[0][0]
+		check(int(request.geography) == region[1] and String(request.device).length() == 32, "QA region %s is UMP's %d, on this device" % region)
 	# The gate is the SDK's canRequestAds(), and only after this start's request.
 	var early := _probe()
 	early.native = 1
@@ -175,7 +169,7 @@ func _run() -> void:
 	denied.start_rewarded_only("unit")
 	denied.status = OBTAINED
 	denied.requests[0][1].call()
-	check(not denied.started and denied.reward_loads == 0 and denied.native_reads > 0, "the SDK saying no wins over the bridge's status")
+	check(not denied.started and denied.reward_loads == 0 and denied.native_reads > 0, "UMP saying no wins over the consent status")
 	var full_native := _probe(false)
 	full_native.native = 0
 	full_native.status = NOT_REQUIRED
@@ -183,34 +177,22 @@ func _run() -> void:
 	full_native.requests[0][1].call()
 	check(not full_native.started, "test builds read the SDK too")
 	var bare := Backend.new()
-	check(bare._native_can_request_ads() == false, "off Android, with no SDK to ask, ads stay off")
+	check(bare.can_request_ads() == false, "off Android, with no bridge to ask, ads stay off")
 	bare.free()
-	# On the Redmi (Godot 4.7.2) the SDK's boolean arrives as an int; 37 compared
-	# it with true, which is an error, so the gate read null and kept ads off.
-	for case in [[1, true], [0, false], [true, true], [false, false], [null, false], ["1", false]]:
-		var np := NativeProbe.new()
-		np.info = FakeInformation.new()
-		np.info.answer = case[0]
-		var got = np.can_request_ads()
-		check(typeof(got) == TYPE_BOOL and got == case[1], "the SDK answering %s (%s) reads as %s" % [case[0], type_string(typeof(case[0])), case[1]])
-		np.free()
-	var none := NativeProbe.new()
-	check(none.can_request_ads() == false, "no ConsentInformation: ads stay off")
-	none.free()
-	var lines_before := Backend.qa_lines.size()
-	Backend._native_noted = false
-	var noted := NativeProbe.new()
-	noted.info = FakeInformation.new()
-	noted.info.answer = 1
-	noted.can_request_ads()
-	noted.can_request_ads()
-	check(Backend.qa_lines.slice(lines_before).filter(func(l: String): return l.contains("native canRequestAds returns int")).size() == 1, "QA logs the native answer's type once")
-	noted.free()
+	# CandyAds reports UMP's statuses as JSON; anything unreadable keeps ads off.
+	for case in [['{"can_request":true}', true], ['{"can_request":false}', false], ['{}', false], ['not json', false], ['{"error":"NullPointerException"}', false]]:
+		var sb := Backend.new()
+		var answer := StatusBridge.new()
+		answer.answer = case[0]
+		sb.bridge = answer
+		check(sb.can_request_ads() == case[1], "UMP status %s reads as %s" % case)
+		sb.free()
+		answer.free()
 	# Every logged step now names true or false, never null.
 	var logged := _probe()
 	logged.native = 1
 	logged.start_rewarded_only("unit")
-	check(Backend.qa_lines.back().ends_with("canRequestAds=true"), "the log reads canRequestAds=true")
+	check(Backend.qa_lines.back().contains("canRequestAds=true"), "the log reads canRequestAds=true")
 
 	# QA: a simulated failure or offline start lets this start's real request
 	# finish first, then takes the failure path.
@@ -257,7 +239,7 @@ func _run() -> void:
 	mark = Backend.qa_lines.size()
 	var store := _probe()
 	store.start_rewarded_only("unit")
-	check(Backend.qa_settings().is_empty() and store.requests.size() == 1 and store.requests[0][0].consent_debug_settings == null and store.resets == 0, "outside QA builds the QA file does nothing")
+	check(Backend.qa_settings().is_empty() and store.requests.size() == 1 and int(store.requests[0][0].geography) == 0 and store.resets == 0, "outside QA builds the QA file does nothing")
 	check(Backend.qa_lines.size() == mark, "and nothing is logged")
 	Backend.qa = true
 	_qa({})
@@ -286,7 +268,7 @@ func _run() -> void:
 	await process_frame
 	check(app.popups.open.is_empty(), "only once")
 	app.queue_free()
-	for n in [p, eea, fresh, known, full, full_ok, r, r2, store]:
+	for n in [p, eea, fresh, known, full, full_ok, r, r2, store, form_bridge]:
 		n.queue_free()
 	await process_frame
 	print(JSON.stringify({"checks": checks, "failures": failures.size(), "errors": failures}))

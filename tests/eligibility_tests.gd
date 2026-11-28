@@ -42,10 +42,20 @@ func _run() -> void:
 	check(Eligibility.ads_mode("16_17", "us", open) == "none", "a region without a row: none")
 	check(Eligibility.ads_mode("16_17", "", open) == "none", "an unknown region: none")
 	check(Eligibility.ads_mode("13_15", "gb", {}) == "none", "no rules: none")
-	# This build opens no teen row (restricted ads come with the certified SDK).
+	# The shipped rules (1.0.0): the UK opens both bands; Denmark's 13-15
+	# crosses its consent age of 15 and stays closed; every open row carries
+	# CHILD, G and its sources.
 	var shipped := Eligibility.load_rules()
-	var opened: Array = shipped.get("rows", []).filter(func(r): return bool(r.get("13_15", false)) or bool(r.get("16_17", false)))
-	check(opened.is_empty(), "this build opens no teen row (%s)" % [opened])
+	check(Eligibility.ads_mode("13_15", "gb", shipped) == "teen" and Eligibility.ads_mode("16_17", "gb", shipped) == "teen", "UK: both bands get restricted ads")
+	check(Eligibility.teen_config("13_15", "gb", shipped) == {"treatment": "child", "max_rating": "G", "under_age": false}, "UK: CHILD treatment, G cap, UMP not told under the consent age (13 there)")
+	check(Eligibility.ads_mode("13_15", "dk", shipped) == "none", "Denmark 13-15: no request (consent age 15)")
+	var dk: Array = shipped.get("rows", []).filter(func(r): return "dk" in r.get("countries", []))
+	check(not dk.is_empty() and Eligibility.ads_mode("16_17", "dk", shipped) == ("teen" if bool(dk[0].get("16_17", false)) else "none"), "Denmark 16-17: as its row says")
+	for country in ["us", "de", "fr", "in", "kr", "br", "jp", "cn"]:
+		check(Eligibility.ads_mode("13_15", country, shipped) == "none" and Eligibility.ads_mode("16_17", country, shipped) == "none", "%s: no row, no teen ads" % country)
+	for row in shipped.get("rows", []):
+		if bool(row.get("13_15", false)) or bool(row.get("16_17", false)):
+			check(row.get("treatment") == "child" and row.get("max_rating") == "G" and not row.get("basis", []).is_empty(), "open row %s: CHILD, G and its sources" % row.get("id"))
 	for band in ["under_13", "13_15", "16_17", "unknown", ""]:
 		check(not Eligibility.analytics_ok(band, "granted"), "statistics: none for %s" % band)
 	check(Eligibility.analytics_ok("18_plus", "granted") and not Eligibility.analytics_ok("18_plus", "declined") and not Eligibility.analytics_ok("18_plus", ""), "statistics: 18 or older who turned them on")

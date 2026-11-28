@@ -1,17 +1,15 @@
 extends SceneTree
-## AdMob start-up while "Preview purchases" is open (AdMobBackend.paused): a
+## Ads start-up while "Preview purchases" is open (gma_backend.paused): a
 ## consent answer from the UMP request sent at launch, the SDK's own start
 ## and its "initialised" callback all wait for the preview to close, then the
-## usual consent flow carries on, once, in order. Rewarded-only placements
-## still load no interstitial.
+## usual consent flow carries on, once, in order.
 
-const Backend = preload("res://scripts/services/admob_backend.gd")
+const Backend = preload("res://scripts/services/gma_backend.gd")
 
 class Probe extends Backend:
 	var consent_ok := true
 	var refreshes := 0
 	var reward_loads := 0
-	var interstitial_loads := 0
 
 	func _rewarded_only_can_request() -> bool:
 		return _rewarded_consent_updated and consent_ok
@@ -22,9 +20,6 @@ class Probe extends Backend:
 
 	func _load_rewarded() -> void:
 		reward_loads += 1
-
-	func _load_interstitial() -> void:
-		interstitial_loads += 1
 
 var checks := 0
 var failures: Array[String] = []
@@ -37,8 +32,9 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	Backend._sdk_ready = false
+	Backend._waiting_for_sdk.clear()
 	var ads := Probe.new()
-	ads._rewarded_only = true
 	root.add_child(ads)
 
 	# The preview opens while the launch-time consent request is on its way.
@@ -58,11 +54,10 @@ func _run() -> void:
 	Backend._on_sdk_initialized(null)
 	check(not ads.started and ads.reward_loads == 0, "an SDK ready callback in the preview loads nothing")
 	ads.paused = false
-	check(ads.started and ads.reward_loads == 1 and ads.interstitial_loads == 0, "after it one rewarded ad loads, no interstitial")
+	check(ads.started and ads.reward_loads == 1, "after it one rewarded ad loads")
 
 	# Without consent the flow stops where it always did.
 	var other := Probe.new()
-	other._rewarded_only = true
 	other.consent_ok = false
 	root.add_child(other)
 	other.paused = true
