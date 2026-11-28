@@ -1,0 +1,30 @@
+﻿== sweet-triple status summary
+   528 addons
+   10 tests
+   9 scripts
+   1 docs
+   1 sweet-triple
+   1 data
+   1 project.godot
+   1 android_bridge
+  unpushed:
+   4ade12b Release 0.9.9 (QA build 42): play statistics as their own choice, deletion ID
+   df6e618 Release 0.9.8 (Play candidate 41): play statistics, back key on the age question
+   498765e Docs: declaration basis for 0.9.7 (40)
+   3a3a5c4 Release 0.9.7 (Play candidate 40): store build, age gate, number font
+   7dab637 Release 0.4.1: fix retry life recovery, map scrolling and economy
+   dac0560 Set game release version to 0.4.0
+   bd0adfe Overlap original shop strips to eliminate subpixel seams
+   a0498ee Fit WeChat screens to native header geometry and cap retry gifts
+   c37e636 Connect native WeChat rewarded and interstitial ad callbacks
+   217fdad Enlarge the centered win multiplier badge with its original artwork
+   2ea765c Center win multiplier text within its original badge
+   78ccd18 Add original-style WeChat game community settings entry
+   9976eb4 Restore original cream button behind furniture prices
+   4f7ba81 Polish startup notice and furniture options for 0.3.9
+   a3f4812 Bump game version to 0.3.8 for WeChat test upload
+   02049a1 Disable engine splash and align desktop WeChat preview entry
+   01e6fef Move house plant into rear corner and remove floor basket
+   124fa4d Align house heading and refine shop purchase typography
+   cf25de0 Center house wallet and use white shop button labels
+   772a54d Fix game header alignment and shop text contrast
