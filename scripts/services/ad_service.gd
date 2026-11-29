@@ -133,7 +133,10 @@ func _start_backend() -> void:
 		backend.start_rewarded_test()
 	elif store:
 		# A QA build of the store package plays Google's test ads only.
-		var unit := QA_REWARDED if OS.has_feature("qa") else String(store_config().get("rewarded", ""))
+		# Adults use the unit whose AdMob mediation group also asks Unity Ads
+		# (bidding); covered teens use a unit served by AdMob alone, because the
+		# Unity adapter does not yet carry the age-restricted (CHILD) treatment.
+		var unit := QA_REWARDED if OS.has_feature("qa") and not qa_production_units() else store_unit(mode)
 		if unit == "":
 			backend.queue_free()
 			backend = null
@@ -154,7 +157,28 @@ static func store_config() -> Dictionary:
 	var unit := String(cfg.get("rewarded", "")).strip_edges()
 	if not DailyCoinAds._valid_rewarded_config(app_id, unit, false):
 		return {}
-	return {"app_id": app_id, "rewarded": unit}
+	var out := {"app_id": app_id, "rewarded": unit}
+	var teen := String(cfg.get("rewarded_teen", "")).strip_edges()
+	if teen != unit and DailyCoinAds._valid_rewarded_config(app_id, teen, false):
+		out["rewarded_teen"] = teen
+	return out
+
+## QA mediation check only: a QA build made with the production App ID (and
+## the production package) may load the production units when
+## user://qa_ump.json says "units": "production", on registered test devices,
+## to see Unity Ads bid through the AdMob mediation group.
+static func qa_production_units() -> bool:
+	return OS.has_feature("qa") and OS.has_feature("qa_mediation") \
+		and String(load("res://scripts/services/gma_backend.gd").qa_settings().get("units", "")) == "production"
+
+## The production rewarded unit for this ads mode: "teen" gets the AdMob-only
+## unit (never the mediated one; none at all if it is missing), else the adult
+## unit.
+static func store_unit(ads_mode: String) -> String:
+	var cfg := store_config()
+	if ads_mode == "teen":
+		return String(cfg.get("rewarded_teen", ""))
+	return String(cfg.get("rewarded", ""))
 
 ## Whether settings should show "Privacy options" (consent may be changed).
 func privacy_options_required() -> bool:

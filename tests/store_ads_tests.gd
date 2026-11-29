@@ -11,6 +11,7 @@ const DailyCoinAds = preload("res://scripts/services/daily_coin_ads.gd")
 
 const APP_ID := "ca-app-pub-9619339310682073~9949029160"
 const REWARDED := "ca-app-pub-9619339310682073/6117595368"
+const REWARDED_TEEN := "ca-app-pub-9619339310682073/9802339876"
 const TEST_PUBLISHER := "ca-app-pub-3940256099942544"
 
 ## Records how AdService starts its backend and whether it asks for interstitials.
@@ -58,6 +59,9 @@ func _config_checks() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AdService.STORE_CONFIG))
 	_check(raw.get("package", "") == "com.candyhouse.game" and raw.get("platform", "") == "android", "production ids are for the Android global package only")
 	_check(not raw.has("interstitial"), "the store config names no interstitial unit")
+	_check(cfg.get("rewarded_teen", "") == REWARDED_TEEN, "store config carries the AdMob-only teen unit")
+	_check(AdService.store_unit("adult") == REWARDED and AdService.store_unit("none") == REWARDED, "adults use the mediated unit (Unity Ads bidding)")
+	_check(AdService.store_unit("teen") == REWARDED_TEEN and AdService.store_unit("teen") != REWARDED, "covered teens never use the mediated unit")
 	var test_cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/ads.json"))
 	_check(String(test_cfg.get("app_id", "")).begins_with(TEST_PUBLISHER), "test builds keep Google's test App ID")
 	_check(not String(test_cfg.get("rewarded", "")).contains("9619339310682073"), "test builds never name the production unit")

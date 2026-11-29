@@ -14,6 +14,7 @@ import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.gms.ads.RequestConfiguration;
+import com.google.android.gms.ads.ResponseInfo;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 import com.google.android.ump.ConsentDebugSettings;
@@ -21,6 +22,7 @@ import com.google.android.ump.ConsentForm;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
+import com.unity3d.ads.metadata.MetaData;
 
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -210,6 +212,7 @@ public class CandyAds extends GodotPlugin {
 		RequestConfiguration rc = configuration(treatment, maxRating);
 		MobileAds.setRequestConfiguration(rc);
 		final Context context = activity.getApplicationContext();
+		final String unityUs = unityUsPrivacy(context);
 		new Thread(() -> {
 			try {
 				MobileAds.initialize(context, status -> emitSignal("ads_ready", describe(MobileAds.getRequestConfiguration())));
@@ -217,7 +220,44 @@ public class CandyAds extends GodotPlugin {
 				emitSignal("ads_ready", "error " + e.getClass().getSimpleName());
 			}
 		}).start();
-		return "set " + describe(rc);
+		return "set " + describe(rc) + " unity_us=" + unityUs;
+	}
+
+	/**
+	 * US state privacy for Unity Ads, which bids for adult requests through
+	 * AdMob mediation: Google's UMP keeps the US choice in the IAB GPP strings,
+	 * and the Unity adapter does not read them. When a US section (GPP SID 7
+	 * and up) applies on this device, Unity is told not to use personal
+	 * information (privacy.consent=false), so it serves contextual ads only.
+	 * Elsewhere nothing is set (GDPR consent reaches Unity through the TCF
+	 * strings, which the adapter forwards itself).
+	 */
+	private static String unityUsPrivacy(Context context) {
+		try {
+			SharedPreferences prefs = context.getSharedPreferences(context.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+			Object sid = prefs.getAll().get("IABGPP_GppSID");
+			boolean us = false;
+			if (sid != null) {
+				for (String part : String.valueOf(sid).split("[_,\\s]+")) {
+					try {
+						if (Integer.parseInt(part.trim()) >= 7) {
+							us = true;
+						}
+					} catch (NumberFormatException ignored) {
+						// not a section id
+					}
+				}
+			}
+			if (!us) {
+				return "not_set";
+			}
+			MetaData meta = new MetaData(context);
+			meta.set("privacy.consent", false);
+			meta.commit();
+			return "no_personal";
+		} catch (Throwable e) {
+			return "error_" + e.getClass().getSimpleName();
+		}
 	}
 
 	/** The configuration every ad request inherits now, read back. */
@@ -236,7 +276,7 @@ public class CandyAds extends GodotPlugin {
 			@Override
 			public void onAdLoaded(@NonNull RewardedAd ad) {
 				rewarded = ad;
-				emitSignal("rewarded_loaded", describe(MobileAds.getRequestConfiguration()));
+				emitSignal("rewarded_loaded", describe(MobileAds.getRequestConfiguration()) + " adapter=" + adapterOf(ad.getResponseInfo()));
 			}
 
 			@Override
@@ -244,6 +284,16 @@ public class CandyAds extends GodotPlugin {
 				emitSignal("rewarded_failed", String.valueOf(error.getCode()));
 			}
 		}), "rewarded_failed");
+	}
+
+	/** Which ad source filled the request (AdMob or a mediated network such as Unity Ads). */
+	private static String adapterOf(ResponseInfo info) {
+		try {
+			String name = info == null ? null : info.getMediationAdapterClassName();
+			return name == null || name.isEmpty() ? "unknown" : name;
+		} catch (Throwable e) {
+			return "unknown";
+		}
 	}
 
 	@UsedByGodot
