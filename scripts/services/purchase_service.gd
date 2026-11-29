@@ -31,7 +31,6 @@ var _buy_generation := 0
 var _restore_done := Callable()
 var _query_due := false
 var _held: Array[Callable] = []
-var _adopt_failed := false
 ## "Preview purchases" is open: no checkout, restore or store query until it
 ## closes. Play results that land meanwhile wait as well, so nothing reaches the
 ## real wallet or receipts, or opens a popup, during the preview; when it closes
@@ -188,7 +187,6 @@ func _on_purchases_query(response: Dictionary) -> void:
 	var restored: Array[String] = []
 	var ok := int(response.get("response_code", -1)) == RESP_OK
 	if ok:
-		_adopt_failed = false
 		for purchase in response.get("purchases", []):
 			var id := _handle(purchase, true)
 			if id.is_empty():
@@ -197,10 +195,9 @@ func _on_purchases_query(response: Dictionary) -> void:
 					ok = false
 			elif _profile.iap(id).get("once", false) and id not in restored:
 				restored.append(id)
-		# Play's full list of open orders has been seen once: an order from
-		# before receipts can no longer turn up (unless one could not be saved).
-		if not _adopt_failed:
-			_profile.close_legacy_window()
+		# Play's full list of open orders has been seen once: any order from
+		# before receipts is in it (and held); later orders deliver normally.
+		_profile.close_legacy_window()
 	_finish_restore(restored, ok)
 
 func _handle(purchase: Dictionary, from_query := false) -> String:
@@ -227,15 +224,19 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 		return ""
 	var once := bool(product.get("once", false))
 	var acknowledged := bool(purchase.get("is_acknowledged", false))
-	var committed: Profile.PurchaseCommit
+	# An open order from a build before receipts that may or may not have been
+	# granted (its grant could be one with no record): never granted, never
+	# settled, so it can neither pay twice nor be swallowed; Play refunds an
+	# order that is not consumed.
+	if _profile.data.legacy_held.has(key):
+		if id == _pending_id:
+			_finish(Result.ERROR)
+		return ""
 	if from_query and not once and not _profile.data.purchase_receipts.has(key) \
-			and _bought_before_record(purchase) and _profile.legacy_adoptable(id, _old_tokens()):
-		# Still open from a build that granted it but lost its token: recorded
-		# as delivered (no second grant), then consumed.
-		committed = _profile.adopt_legacy(id, key)
-		_adopt_failed = _adopt_failed or committed == Profile.PurchaseCommit.FAILED
-	else:
-		committed = _profile.commit_purchase(id, key, once and acknowledged)
+			and _maybe_before_record(purchase) and _profile.legacy_ambiguous(id, _old_tokens()):
+		_profile.hold_legacy(id, key)
+		return ""
+	var committed := _profile.commit_purchase(id, key, once and acknowledged)
 	if committed == Profile.PurchaseCommit.FAILED:
 		if id == _pending_id:
 			_finish(Result.SAVE_FAILED)
@@ -284,15 +285,21 @@ func _verified(purchase: Dictionary, id: String, receipt: String) -> bool:
 		return false
 	return Crypto.new().verify(HashingContext.HASH_SHA1, raw.sha1_buffer(), signature, _verification_key)
 
-## Play's purchase time (signed, in its order JSON) is before this save
-## started its order record.
-func _bought_before_record(purchase: Dictionary) -> bool:
+## Play's purchase time in epoch milliseconds: the signed order JSON's
+## purchaseTime, else the billing plugin's purchase_time; -1 when neither is
+## a plausible millisecond time (missing, text, negative, seconds, ...).
+static func purchase_time_ms(purchase: Dictionary) -> int:
 	var raw := String(purchase.get("original_json", ""))
-	if raw.is_empty():
-		return false
-	var signed = JSON.parse_string(raw)
-	var at := int(signed.get("purchaseTime", 0)) if signed is Dictionary else 0
-	return at > 0 and at < int(_profile.data.orders_since) * 1000
+	var signed = JSON.parse_string(raw) if not raw.is_empty() else null
+	for value in [signed.get("purchaseTime") if signed is Dictionary else null, purchase.get("purchase_time")]:
+		if (value is int or value is float) and float(value) >= 1.0e12 and float(value) < 1.0e14:
+			return int(value)
+	return -1
+
+## Bought before this save started its order record, or at an unknown time.
+func _maybe_before_record(purchase: Dictionary) -> bool:
+	var at := purchase_time_ms(purchase)
+	return at < 0 or at < int(_profile.data.orders_since) * 1000
 
 ## Old builds' saved tokens that no receipt has taken over.
 func _old_tokens() -> int:

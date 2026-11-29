@@ -1,14 +1,17 @@
 extends SceneTree
-## Paid orders survive save recovery and old saves never pay twice (1.0.7):
+## Paid orders survive save recovery and old saves never pay twice (1.0.8):
 ## - every delivered order is in its own record beside the save, written
 ##   before the save that grants it and before Play is told to consume;
 ## - an unreadable save restored from an older backup, or replaced by new
 ##   progress, gets each recorded order it lacks back exactly once (coins,
-##   boosters, flags), including orders Play has already consumed;
-## - a save from a build before receipts (grant saved, token lost, order still
-##   open) is not paid again: the open order from before the record is taken
-##   as delivered only while grants without any record exist, and only during
-##   Play's first full list; normal new orders are always delivered;
+##   boosters, flags), including orders Play has already consumed, and
+##   receipts in a 1.0.6 save join the record at the first start;
+## - an order granted back from the record is settled only once the save on
+##   disk holds it (never while it is only in memory and the record);
+## - an open order from a build before receipts that cannot be told apart
+##   from a grant with no record (old purchase time, or none at all) is
+##   neither granted nor settled, across restarts; every other order,
+##   including all new ones, is delivered once;
 ## - the record cannot be written: no grant, no consume.
 ## Offline fixtures and fake Play only. Run with -- --qa-root=<dir>.
 
@@ -96,6 +99,9 @@ func _store(profile: Profile, legacy_tokens: Array = []) -> Array:
 		store._legacy[String(t).sha256_text()] = true
 	return [store, fake]
 
+func _settled(pair: Array) -> int:
+	return pair[1].consumed.size() + pair[1].acknowledged.size()
+
 func _drop(pair: Array) -> void:
 	pair[0].queue_free()
 
@@ -104,6 +110,8 @@ func _run() -> void:
 	_new_progress_checks()
 	_unwritable_record_checks()
 	_legacy_checks()
+	_unsaved_settlement_checks()
+	_upgrade_receipt_checks()
 	await process_frame
 	print("purchase_ledger_tests: %d checks, %d failures" % [checks, failures.size()])
 	for f in failures:
@@ -202,42 +210,77 @@ func _unwritable_record_checks() -> void:
 
 ## Saves from builds before receipts (grants counted in purchases, tokens in
 ## user://iap_tokens.json, no receipts, no order record).
-func _legacy_save(path: String, coins: int, bought: int) -> void:
+func _legacy_save(path: String, coins: int, bought: int, receipts := {}) -> void:
 	var p := Profile.new(economy, "user://unused.json")
 	var d := p._fresh(NOW - 86400)
-	d.erase("purchase_receipts")
-	d.erase("orders_since")
-	d.erase("legacy_slack")
+	for k in ["orders_since", "legacy_slack", "legacy_held"]:
+		d.erase(k)
+	if receipts.is_empty():
+		d.erase("purchase_receipts")
+	else:
+		d.purchase_receipts = receipts
 	d.coins = coins
 	d.tutorial_done = true
 	if bought > 0:
 		d.purchases = {"coins_600": bought}
 	_write(path, JSON.stringify(d))
 
+## An order whose signed JSON carries `time` as purchaseTime (absent when
+## `has_time` is false).
+func timed(token: String, time: Variant, has_time := true) -> Dictionary:
+	var o := order("coins_600", token)
+	var signed := {"productIds": ["coins_600"], "purchaseToken": token}
+	if has_time:
+		signed.purchaseTime = time
+	o.original_json = JSON.stringify(signed)
+	return o
+
 func _legacy_checks() -> void:
-	# Grant saved, token lost, consume never finished: the open order is not paid again.
-	var path := _dir("legacy_lost").path_join("profile.json")
+	# A: granted by an old build, token lost. B: a different order from back
+	# then, never granted. Neither can be told apart: both held, never consumed.
+	var path := _dir("legacy_ab").path_join("profile.json")
 	_legacy_save(path, 1600, 1)
 	var p := _profile(path)
 	check(p.data.orders_since == NOW and p.data.legacy_slack == {"coins_600": 1}, "legacy: the grant without a receipt is noted at upgrade (%s)" % [p.data.legacy_slack])
 	var pair := _store(p)
-	var old := order("coins_600", "token-legacy-open", NOW - 3600)
-	pair[0]._on_purchases_query({"response_code": 0, "purchases": [old]})
-	check(p.data.coins == 1600 and pair[1].consumed.size() == 1, "legacy: the open order from back then is consumed without a second 600 (%d)" % p.data.coins)
-	check(Profile.read_save(path).purchase_receipts.has("token-legacy-open".sha256_text()) and pair[1].at_consume[0][0] != null and pair[1].at_consume[0][0].purchase_receipts.has("token-legacy-open".sha256_text()), "legacy: its receipt is saved before the consume")
-	check(p.data.legacy_slack.is_empty(), "legacy: nothing left to take over after Play's first list")
-	pair[0]._on_purchases_query({"response_code": 0, "purchases": [old]})
-	check(p.data.coins == 1600, "legacy: the same order again changes nothing")
-	pair[0]._on_purchase_updated({"response_code": 0, "purchases": [order("coins_600", "token-legacy-new", NOW + 60)]})
-	check(p.data.coins == 2200, "legacy: a new order after the upgrade pays its 600 (%d)" % p.data.coins)
+	var a := order("coins_600", "token-A", NOW - 7200)
+	var b := order("coins_600", "token-B", NOW - 3600)
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": [a, b]})
+	check(p.data.coins == 1600 and pair[1].consumed.is_empty(), "legacy A and B: neither paid nor consumed (%d, %d consumed)" % [p.data.coins, pair[1].consumed.size()])
+	check(not p.data.purchase_receipts.has("token-B".sha256_text()), "legacy B: never recorded as delivered")
+	check(Profile.read_save(path).legacy_held.has("token-A".sha256_text()) and Profile.read_save(path).legacy_held.has("token-B".sha256_text()), "legacy A and B: held in the save on disk")
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": [a, b]})
+	check(p.data.coins == 1600 and pair[1].consumed.is_empty(), "legacy: still held after the window closed")
+	pair[0]._on_purchase_updated({"response_code": 0, "purchases": [order("coins_600", "token-new", NOW + 60)]})
+	check(p.data.coins == 2200 and pair[1].consumed.size() == 1, "legacy: a new order pays 600 and is consumed (%d)" % p.data.coins)
 	_drop(pair)
-	# The adopted order survives a rollback without being paid then either.
-	_write(path, "nope")
-	var back := _profile(path)
-	check(back.load_state == "restored" and back.data.purchase_receipts.has("token-legacy-open".sha256_text()), "legacy: after a rollback the adopted order is still known")
-	check(back.data.coins == int(Profile.read_save(path + ".bak").coins) + (600 if not Profile.read_save(path + ".bak").purchase_receipts.has("token-legacy-new".sha256_text()) else 0), "legacy: the rollback adds back only the new order, never the adopted one (%d)" % back.data.coins)
+	p = _profile(path)
+	pair = _store(p)
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": [a, b]})
+	check(p.data.coins == 2200 and pair[1].consumed.is_empty(), "legacy: held across a restart")
+	_drop(pair)
 
-	# Old token kept (the normal old flow): never paid again, never taken over.
+	# Unknown or implausible purchase times while a grant has no record: held.
+	var cases := {"missing": [null, false], "zero": [0, true], "blank": ["", true], "text": ["abc", true], "negative": [-5, true],
+		"null": [null, true], "object": [{"t": 1}, true], "seconds": [NOW - 3600, true], "zone text": ["2027-01-15T08:00:00+14:00", true]}
+	for name in cases:
+		path = _dir("legacy_time").path_join("profile.json")
+		_legacy_save(path, 1600, 1)
+		p = _profile(path)
+		pair = _store(p)
+		pair[0]._on_purchases_query({"response_code": 0, "purchases": [timed("token-t", cases[name][0], cases[name][1])]})
+		check(p.data.coins == 1600 and pair[1].consumed.is_empty(), "legacy, purchase time %s: held, not paid again (%d)" % [name, p.data.coins])
+		_drop(pair)
+	# A valid time after the record started: a new order, paid.
+	path = _dir("legacy_time").path_join("profile.json")
+	_legacy_save(path, 1600, 1)
+	p = _profile(path)
+	pair = _store(p)
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": [timed("token-at", NOW * 1000)]})
+	check(p.data.coins == 2200, "legacy: an order at the record's start is new and pays (%d)" % p.data.coins)
+	_drop(pair)
+
+	# Old token kept (the normal old flow): never paid again.
 	path = _dir("legacy_token").path_join("profile.json")
 	_legacy_save(path, 1600, 1)
 	p = _profile(path)
@@ -246,32 +289,91 @@ func _legacy_checks() -> void:
 	check(p.data.coins == 1600 and pair[1].consumed.is_empty(), "legacy token kept: the order is not paid again")
 	_drop(pair)
 
-	# A normal old player (bought once, token kept, that order long consumed)
-	# buys again: the new order pays even if its time reads as old.
-	path = _dir("legacy_normal").path_join("profile.json")
-	_legacy_save(path, 1600, 1)
-	p = _profile(path)
-	pair = _store(p, ["token-consumed-long-ago"])
-	pair[0]._on_purchases_query({"response_code": 0, "purchases": [order("coins_600", "token-new-early-clock", NOW - 10)]})
-	check(p.data.coins == 2200 and pair[1].consumed.size() == 1, "normal old player: a new order pays 600 (every old grant has its token) (%d)" % p.data.coins)
-	_drop(pair)
+	# Every old grant has its token: any order, whatever its time, pays once.
+	for name in ["old time", "no time"]:
+		path = _dir("legacy_normal").path_join("profile.json")
+		_legacy_save(path, 1600, 1)
+		p = _profile(path)
+		pair = _store(p, ["token-consumed-long-ago"])
+		var o := order("coins_600", "token-normal", NOW - 10) if name == "old time" else timed("token-normal", null, false)
+		pair[0]._on_purchases_query({"response_code": 0, "purchases": [o]})
+		pair[0]._on_purchases_query({"response_code": 0, "purchases": [o]})
+		check(p.data.coins == 2200 and pair[1].consumed.size() == 1, "normal old player, %s: pays 600 once, settled once after the save (%d)" % [name, p.data.coins])
+		_drop(pair)
 
-	# After Play's first list nothing is taken over any more.
-	path = _dir("legacy_window").path_join("profile.json")
-	_legacy_save(path, 1600, 1)
-	p = _profile(path)
-	pair = _store(p)
-	pair[0]._on_purchases_query({"response_code": 0, "purchases": []})
-	pair[0]._on_purchases_query({"response_code": 0, "purchases": [order("coins_600", "token-late", NOW - 3600)]})
-	check(p.data.coins == 2200, "after Play's first list an order is always delivered (%d)" % p.data.coins)
-	_drop(pair)
-
-	# Orders with no purchase time, and a never-bought old save: normal delivery.
+	# An old save that never bought anything: plain delivery.
 	path = _dir("legacy_none").path_join("profile.json")
 	_legacy_save(path, 300, 0)
 	p = _profile(path)
 	check(p.data.legacy_slack.is_empty(), "an old save with no purchases notes nothing")
 	pair = _store(p)
-	pair[0]._on_purchases_query({"response_code": 0, "purchases": [order("coins_600", "token-plain")]})
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": [timed("token-plain", null, false)]})
 	check(p.data.coins == 900, "a plain order pays 600 (%d)" % p.data.coins)
+	_drop(pair)
+
+## Restart while the save still cannot be written: what the record brings
+## back is not settled until a save holds it.
+func _unsaved_settlement_checks() -> void:
+	for product in ["coins_600", "no_ads"]:
+		var dir := _dir("unsaved_" + product)
+		var path := dir.path_join("profile.json")
+		var p := _profile(path)
+		p.data.tutorial_done = true
+		p.save()
+		var start: int = p.data.coins
+		var pair := _store(p)
+		DirAccess.make_dir_recursive_absolute(path + ".tmp")   # the save cannot be replaced
+		var o := order(product, "token-unsaved-" + product, NOW - 20)
+		pair[0]._on_purchase_updated({"response_code": 0, "purchases": [o]})
+		check(_settled(pair) == 0 and Profile.read_save(path + ".orders").orders.has(("token-unsaved-" + product).sha256_text()), "%s: save blocked, the record holds it, nothing settled" % product)
+		_drop(pair)
+		p = _profile(path)   # restart, save still blocked
+		var got: bool = (p.data.coins == start + 600) if product == "coins_600" else bool(p.data.no_ads)
+		check(got and int(Profile.read_save(path).coins) == start and not Profile.read_save(path).no_ads, "%s: restart brings it back in memory, the save on disk still lacks it" % product)
+		pair = _store(p)
+		pair[0]._on_purchases_query({"response_code": 0, "purchases": [o]})
+		check(_settled(pair) == 0, "%s: Play's redelivery is not settled while only memory and the record hold it" % product)
+		DirAccess.remove_absolute(path + ".tmp")
+		pair[0]._on_purchases_query({"response_code": 0, "purchases": [o]})
+		var disk = Profile.read_save(path)
+		var on_disk: bool = (int(disk.coins) == start + 600) if product == "coins_600" else bool(disk.no_ads)
+		check(_settled(pair) == 1 and on_disk and disk.purchase_receipts.has(("token-unsaved-" + product).sha256_text()), "%s: once the save holds it, settled once" % product)
+		check(pair[1].at_consume.is_empty() or int(pair[1].at_consume[0][0].coins) == start + 600, "%s: at the consume the save on disk already has the coins" % product)
+		_drop(pair)
+		p = _profile(path)
+		got = (p.data.coins == start + 600) if product == "coins_600" else bool(p.data.no_ads)
+		check(got and (product != "no_ads" or p.data.coins == start), "%s: another restart delivers it no second time" % product)
+
+## A 1.0.6 save: its receipts (orders already consumed) join the record at the
+## first start, so a later rollback to a backup from before keeps them.
+func _upgrade_receipt_checks() -> void:
+	var path := _dir("upgrade_106").path_join("profile.json")
+	var p := Profile.new(economy, "user://unused.json")
+	var before := p._fresh(NOW - 86400)
+	before.erase("orders_since"); before.erase("legacy_slack"); before.erase("legacy_held")
+	before.tutorial_done = true
+	before.coins = 1000
+	var after := before.duplicate(true)
+	after.coins = 1600
+	after.purchases = {"coins_600": 1}
+	after.purchase_receipts = {"token-106".sha256_text(): "coins_600"}
+	_write(path + ".bak", JSON.stringify(before))
+	_write(path, JSON.stringify(after))
+	p = _profile(path)
+	check(p.load_state == "ok" and p.data.legacy_slack.is_empty(), "1.0.6 save: loads, every grant has its receipt")
+	var record = Profile.read_save(path + ".orders")
+	check(record != null and record.orders.has("token-106".sha256_text()), "1.0.6 save: its consumed order joins the record at the first start")
+	_write(path, "{\"coins\": 16")
+	p = _profile(path)
+	check(p.load_state == "restored" and p.data.coins == 1600 and p.data.purchase_receipts.has("token-106".sha256_text()), "1.0.6 save then unreadable: the backup from before the purchase gets its 600 back (%d)" % p.data.coins)
+	p = _profile(path)
+	check(p.data.coins == 1600, "and keeps exactly that after a restart (%d)" % p.data.coins)
+	# No local evidence at all and Play no longer lists the consumed order: nothing to restore.
+	path = _dir("no_evidence").path_join("profile.json")
+	_write(path + ".bak", JSON.stringify(before))
+	_write(path, "{")
+	p = _profile(path)
+	var pair := _store(p)
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": []})
+	check(p.data.coins == 1000, "no record, no receipt, nothing from Play: no guessed compensation (%d)" % p.data.coins)
 	_drop(pair)
