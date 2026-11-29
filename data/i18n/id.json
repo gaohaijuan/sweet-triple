@@ -342,5 +342,7 @@
   "存档无法读取": "Data simpanan tidak terbaca",
   "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "File simpanan rusak dan tidak ada cadangan yang bisa dipakai. File asli tetap disimpan dan tidak akan dihapus.\nKetuk di bawah untuk mulai lagi dari Level 1.",
   "开始新进度": "Mulai dari awal",
-  "存档已损坏，已从最近的备份恢复": "Simpanan rusak dan telah dipulihkan dari cadangan terakhir"
+  "存档已损坏，已从最近的备份恢复": "Simpanan rusak dan telah dipulihkan dari cadangan terakhir",
+  "购买待核对": "Pembelian sedang ditinjau",
+  "有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。": "Pesanan dari versi awal tidak bisa dipastikan sudah dikirim, jadi belum dikirim dan belum dikonfirmasi ke Google Play.\nGoogle Play akan mengembalikan dana secara otomatis dalam beberapa hari. Jika ada pertanyaan, hubungi kami."
 }

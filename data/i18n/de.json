@@ -342,5 +342,7 @@
   "存档无法读取": "Spielstand nicht lesbar",
   "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Dein Spielstand ist beschädigt und es gibt keine brauchbare Sicherung. Die Originaldatei wurde aufbewahrt und wird nicht gelöscht.\nTippe unten, um ab Level 1 neu zu beginnen.",
   "开始新进度": "Neu beginnen",
-  "存档已损坏，已从最近的备份恢复": "Dein Spielstand war beschädigt und wurde aus der letzten Sicherung wiederhergestellt"
+  "存档已损坏，已从最近的备份恢复": "Dein Spielstand war beschädigt und wurde aus der letzten Sicherung wiederhergestellt",
+  "购买待核对": "Kauf wird geprüft",
+  "有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。": "Eine Bestellung aus einer frühen Version kann nicht als geliefert bestätigt werden. Sie wurde daher weder geliefert noch bei Google Play bestätigt.\nGoogle Play erstattet sie innerhalb weniger Tage automatisch. Bei Fragen kontaktiere uns bitte."
 }

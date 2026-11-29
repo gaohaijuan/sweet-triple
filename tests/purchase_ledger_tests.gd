@@ -1,5 +1,5 @@
 extends SceneTree
-## Paid orders survive save recovery and old saves never pay twice (1.0.8):
+## Paid orders survive save recovery and old saves never pay twice (1.0.9):
 ## - every delivered order is in its own record beside the save, written
 ##   before the save that grants it and before Play is told to consume;
 ## - an unreadable save restored from an older backup, or replaced by new
@@ -112,6 +112,9 @@ func _run() -> void:
 	_legacy_checks()
 	_unsaved_settlement_checks()
 	_upgrade_receipt_checks()
+	_adopted_107_checks()
+	_update_first_checks()
+	await _restore_screen_checks()
 	await process_frame
 	print("purchase_ledger_tests: %d checks, %d failures" % [checks, failures.size()])
 	for f in failures:
@@ -377,3 +380,77 @@ func _upgrade_receipt_checks() -> void:
 	pair[0]._on_purchases_query({"response_code": 0, "purchases": []})
 	check(p.data.coins == 1000, "no record, no receipt, nothing from Play: no guessed compensation (%d)" % p.data.coins)
 	_drop(pair)
+
+## An order record written by 1.0.7 with "adopted" (taken as delivered by an
+## old build): a rollback to a backup that still has the original grant does
+## not pay it again; a normal order in the same record still comes back.
+func _adopted_107_checks() -> void:
+	var path := _dir("adopted_107").path_join("profile.json")
+	var p := Profile.new(economy, "user://unused.json")
+	var bak := p._fresh(NOW - 86400)
+	bak.tutorial_done = true
+	bak.coins = 800
+	bak.purchases = {"coins_600": 1}
+	_write(path + ".bak", JSON.stringify(bak))
+	_write(path + ".orders", JSON.stringify({"orders": {
+		"token-adopted".sha256_text(): {"id": "coins_600", "restore": false, "adopted": true},
+		"token-later".sha256_text(): {"id": "coins_600", "restore": false}}}))
+	_write(path, "{")
+	p = _profile(path)
+	check(p.load_state == "restored" and p.data.coins == 1400, "1.0.7 adopted entry: not paid again, the later normal order comes back (%d, want 800 + 600)" % p.data.coins)
+	check(p.data.purchase_receipts.has("token-adopted".sha256_text()), "1.0.7 adopted entry: its receipt is known again")
+	check(_profile(path).data.coins == 1400, "1.0.7 adopted entry: the same after a restart")
+
+## An ambiguous old order may come back through a purchase update (no
+## checkout running) before Play's first list: held there too.
+func _update_first_checks() -> void:
+	var path := _dir("update_first").path_join("profile.json")
+	_legacy_save(path, 1600, 1)
+	var p := _profile(path)
+	var pair := _store(p)
+	var old := order("coins_600", "token-update-first", NOW - 3600)
+	pair[0]._on_purchase_updated({"response_code": 0, "purchases": [old]})
+	check(p.data.coins == 1600 and pair[1].consumed.is_empty(), "update before the first list: the ambiguous order is held (%d)" % p.data.coins)
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": [old]})
+	check(p.data.coins == 1600 and pair[1].consumed.is_empty() and p.held_orders() == 1, "then the first list: still held, once")
+	pair[0]._pending_id = "coins_600"
+	pair[0]._buy_done = func(_r): pass
+	pair[0]._on_purchase_updated({"response_code": 0, "purchases": [order("coins_600", "token-checkout", NOW + 30)]})
+	check(p.data.coins == 2200 and pair[1].consumed.size() == 1, "a checkout's own new order still pays at once (%d)" % p.data.coins)
+	_drop(pair)
+
+## "Restore purchases" in settings: held orders get their own screen with the
+## support route; none and failure keep their messages.
+func _restore_screen_checks() -> void:
+	var path := _dir("restore_screen").path_join("profile.json")
+	var app = load("res://scenes/app.tscn").instantiate()
+	app.debug_args = {"profile": path, "lang": "zh", "page": "home", "fresh": "1"}
+	root.add_child(app)
+	await create_timer(0.8).timeout
+	var fake := FakeClient.new()
+	app.iap.add_child(fake)
+	app.iap._client = fake
+	app.iap._profile = app.profile
+	app.popups.close_all()
+	app.popups.restore_purchases()
+	app.iap._on_purchases_query({"response_code": 0, "purchases": []})
+	await process_frame
+	check(not app.popups.is_open(), "restore with nothing held and nothing to restore: just the message")
+	app.profile.data.legacy_held = {"token-held".sha256_text(): "coins_600"}
+	app.popups.restore_purchases()
+	app.iap._on_purchases_query({"response_code": 0, "purchases": []})
+	await process_frame
+	var texts: Array = []
+	if app.popups.is_open():
+		var stack: Array = [app.popups.open.back()]
+		while not stack.is_empty():
+			var n = stack.pop_back()
+			stack.append_array(n.get_children())
+			if n is Label:
+				texts.append(String(n.text))
+	check(app.popups.is_open() and texts.has("购买待核对") and texts.has("联系我们"), "restore with a held order: the review screen with the contact route (%s)" % [texts.slice(0, 6)])
+	app.popups.close_all()
+	app.iap.restore(func(_l, _o): pass)
+	app.iap._on_purchases_query({"response_code": 6})
+	app.queue_free()
+	await create_timer(0.2).timeout

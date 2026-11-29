@@ -342,5 +342,7 @@
   "存档无法读取": "Sauvegarde illisible",
   "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Ta sauvegarde est endommagée et aucune copie de secours n'est utilisable. Le fichier d'origine est conservé et ne sera pas supprimé.\nTouche le bouton ci-dessous pour repartir du niveau 1.",
   "开始新进度": "Recommencer à zéro",
-  "存档已损坏，已从最近的备份恢复": "Ta sauvegarde était endommagée : elle a été restaurée depuis la dernière copie"
+  "存档已损坏，已从最近的备份恢复": "Ta sauvegarde était endommagée : elle a été restaurée depuis la dernière copie",
+  "购买待核对": "Achat en vérification",
+  "有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。": "Une commande d'une version précédente ne peut pas être confirmée comme livrée : elle n'a donc été ni livrée ni confirmée auprès de Google Play.\nGoogle Play la remboursera automatiquement sous quelques jours. Pour toute question, contacte-nous."
 }

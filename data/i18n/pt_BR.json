@@ -342,5 +342,7 @@
   "存档无法读取": "Não foi possível ler o progresso",
   "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Seu arquivo de progresso está danificado e não há backup utilizável. O arquivo original foi guardado e não será apagado.\nToque abaixo para começar de novo no nível 1.",
   "开始新进度": "Começar de novo",
-  "存档已损坏，已从最近的备份恢复": "Seu progresso estava danificado e foi restaurado do último backup"
+  "存档已损坏，已从最近的备份恢复": "Seu progresso estava danificado e foi restaurado do último backup",
+  "购买待核对": "Compra em análise",
+  "有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。": "Não foi possível confirmar se um pedido de uma versão anterior foi entregue, então ele não foi entregue nem confirmado com o Google Play.\nO Google Play fará o reembolso automaticamente em alguns dias. Em caso de dúvidas, fale conosco."
 }

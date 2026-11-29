@@ -232,9 +232,12 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 		if id == _pending_id:
 			_finish(Result.ERROR)
 		return ""
-	if from_query and not once and not _profile.data.purchase_receipts.has(key) \
+	# Any path: Play's purchase updates may also bring such an order back.
+	if not once and not _profile.data.purchase_receipts.has(key) \
 			and _maybe_before_record(purchase) and _profile.legacy_ambiguous(id, _old_tokens()):
 		_profile.hold_legacy(id, key)
+		if id == _pending_id:
+			_finish(Result.ERROR)
 		return ""
 	var committed := _profile.commit_purchase(id, key, once and acknowledged)
 	if committed == Profile.PurchaseCommit.FAILED:

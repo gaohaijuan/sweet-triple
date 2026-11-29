@@ -25,7 +25,9 @@ var _hold_saves := false
 var _main_good := false   # the file at `path` is a good save (backed up before it is replaced)
 ## Every paid order delivered on this device, in its own file beside the save
 ## (orders_path(), with a backup), written before the save that grants it:
-## receipt key -> {"id": product, "restore": flag only, "folded": taken over
+## receipt key -> {"id": product, "restore": flag only, "adopted": taken as
+## delivered by a pre-receipt build (written by 1.0.7 only; never granted
+## again), "folded": taken over
 ## from a save's receipts (1.0.6 and earlier) without knowing how it was
 ## granted}. A save that comes back without one of them (an older backup after
 ## an unreadable save, new progress after one with no backup, a save that
@@ -632,7 +634,7 @@ func _read_orders() -> Dictionary:
 			for key in parsed.orders:
 				var e = parsed.orders[key]
 				if e is Dictionary and String(e.get("id", "")) != "":
-					out[String(key)] = {"id": String(e.id), "restore": bool(e.get("restore", false)), "folded": bool(e.get("folded", false))}
+					out[String(key)] = {"id": String(e.id), "restore": bool(e.get("restore", false)), "folded": bool(e.get("folded", false)), "adopted": bool(e.get("adopted", false))}
 	return out
 
 ## Writes the order record (with every receipt the save holds folded in),
@@ -672,7 +674,9 @@ func _reconcile_orders() -> Array:
 		if p.is_empty():
 			continue
 		var once: bool = p.get("once", false)
-		if bool(e.get("restore", false)) or (once and bool(e.get("folded", false))):
+		if bool(e.get("adopted", false)):
+			pass   # 1.0.7 took it as delivered by an old build: its grant is already in every save
+		elif bool(e.get("restore", false)) or (once and bool(e.get("folded", false))):
 			restore_purchase(id)
 		elif not (once and data.purchases.has(id)):
 			grant_paid(id)
@@ -701,6 +705,10 @@ func _start_order_record(now: int) -> void:
 ## the old builds' saved tokens that have none (`old_tokens`), so at least
 ## one grant has no record at all. Such an order cannot be told apart from a
 ## never-delivered one, so it is neither granted nor settled (hold_legacy).
+## Open orders held as ambiguous (shown by "Restore purchases").
+func held_orders() -> int:
+	return (data.legacy_held as Dictionary).size()
+
 func legacy_ambiguous(id: String, old_tokens: int) -> bool:
 	var slack: Dictionary = data.legacy_slack
 	var total := 0

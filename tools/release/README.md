@@ -17,3 +17,4 @@ The version name is `config/version` in project.godot and the code is `version/c
 `1.0.6/` builds 1.0.6 (49): `build106.ps1` desktop preview; `cand106b.ps1`, `qa106b.ps1`, `qa106m.ps1` the Play candidate and QA builds (version from `version.ps1`).
 `1.0.7/` builds 1.0.7 (50): same set (`build107.ps1`, `cand107b.ps1`, `qa107b.ps1`, `qa107m.ps1`).
 `1.0.8/` builds 1.0.8 (51): same set (`build108.ps1`, `cand108b.ps1`, `qa108b.ps1`, `qa108m.ps1`).
+`1.0.9/` builds 1.0.9 (52): same set (`build109.ps1`, `cand109b.ps1`, `qa109b.ps1`, `qa109m.ps1`).

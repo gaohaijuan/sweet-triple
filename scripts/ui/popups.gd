@@ -466,8 +466,24 @@ func restore_purchases() -> void:
 	app.iap.restore(func(list, ok):
 		if not ok:
 			app.toast("暂无法恢复购买")
+		elif app.profile.held_orders() > 0:
+			purchases_on_hold(not list.is_empty())
 		else:
 			app.toast("已恢复购买" if not list.is_empty() else "没有需要恢复的购买"))
+
+## Orders from an early build that may or may not have been delivered are
+## held (neither granted nor confirmed with Google Play, which then refunds
+## them): the player is told so and given the support address.
+func purchases_on_hold(restored_some := false) -> void:
+	var info := _make("购买待核对", true)
+	if restored_some:
+		info.body.add_child(Kit.text_block("已恢复购买", 40))
+	info.body.add_child(Kit.text_block("有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。", 38))
+	_button(info, "联系我们", "green", func():
+		close(info)
+		contact(), Vector2(650, 130))
+	_button(info, "知道了", "cream", func(): close(info), Vector2(650, 130))
+	Kit.finish_popup(info)
 
 func _version_label() -> Label:
 	var v := Kit.label(tr("版本 %s") % ProjectSettings.get_setting("application/config/version", "1.0.0"), 38, Kit.BROWN)
