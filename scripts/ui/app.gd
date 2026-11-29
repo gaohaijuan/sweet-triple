@@ -102,8 +102,11 @@ func _ready() -> void:
 		preview_dir = save_path.get_base_dir().path_join("preview")
 	drop_preview_save()
 	profile = Profile.new(economy, save_path)
-	if debug_args.has("fresh") and FileAccess.file_exists(save_path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	if debug_args.has("fresh"):
+		# A clean start: the save, its backups and its order record.
+		for file in [save_path, save_path + ".bak", save_path + ".tmp", save_path + ".orders", save_path + ".orders.bak"]:
+			if FileAccess.file_exists(file):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	profile.load_or_create(now())
 	if debug_args.has("coins"):
 		profile.data.coins = int(debug_args.coins)

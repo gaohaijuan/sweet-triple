@@ -23,6 +23,14 @@ var load_state := "new"
 var damaged_copy := ""
 var _hold_saves := false
 var _main_good := false   # the file at `path` is a good save (backed up before it is replaced)
+## Every paid order delivered on this device, in its own file beside the save
+## (orders_path(), with a backup), written before the save that grants it:
+## receipt key -> {"id": product, "restore": flag only, "adopted": delivered
+## by a build from before receipts}. A save that comes back without one of
+## them (an older backup after an unreadable save, new progress after one with
+## no backup, a save that failed after the record was written) gets it granted
+## again at load, exactly once; nothing is ever guessed from balances.
+var orders := {}
 var iap_off := false      # build without in-app purchases (app sets it; not saved)
 
 func _init(economy_def: Dictionary, save_path := SAVE_PATH) -> void:
@@ -54,6 +62,10 @@ func _fresh(now: int) -> Dictionary:
 		"house": {"placed": {}, "owned": [], "rewarded": []},
 		"offers": {}, "offers_seen": [],
 		"age_band": "",
+		# When this save first ran with the order record (unix seconds), and the
+		# grants per consumable that, at that moment, no receipt accounted for
+		# (builds from before receipts; PurchaseService.adopt rule).
+		"orders_since": 0, "legacy_slack": {},
 	}
 
 # ---------------------------------------------------------------- persistence
@@ -86,6 +98,11 @@ func load_or_create(now: int) -> void:
 	if data.first_day == "":
 		data.first_day = day_key(now)
 	_normalize()
+	if int(data.orders_since) <= 0:
+		_start_order_record(now)
+	orders = _read_orders()
+	if load_state in ["ok", "restored"]:
+		_reconcile_orders()
 
 ## The save at `file` as a dictionary, or null when it is missing, empty,
 ## cut short or not a save.
@@ -123,6 +140,8 @@ func _keep_damaged(now: int) -> String:
 func start_over() -> void:
 	_hold_saves = false
 	load_state = "started_over"
+	# What was paid for comes back into the new progress.
+	_reconcile_orders()
 
 ## Whether save() writes (false while an unreadable save waits for the player).
 func saves_held() -> bool:
@@ -190,6 +209,13 @@ func _normalize() -> void:
 		data.settings.lang = ""
 		data.settings.lang_chosen = false
 	data.privacy_version = int(data.get("privacy_version", 0))
+	data.orders_since = int(data.get("orders_since", 0))
+	var slack: Variant = data.get("legacy_slack", {})
+	data.legacy_slack = {}
+	if slack is Dictionary:
+		for k in slack:
+			if int(slack[k]) > 0:
+				data.legacy_slack[String(k)] = int(slack[k])
 	# 0.9.8's single "agree" (terms and statistics together) is no choice
 	# for statistics: only an answer given on its own counts.
 	data.erase("analytics")
@@ -532,7 +558,7 @@ func interstitial_due(level_id: int, now: int) -> bool:
 
 # ---------------------------------------------------------------- purchases
 
-enum PurchaseCommit { FAILED, ALREADY_COMMITTED, GRANTED, RESTORED }
+enum PurchaseCommit { FAILED, ALREADY_COMMITTED, GRANTED, RESTORED, ADOPTED }
 
 ## Record delivery and its identity together. Keep the old snapshot in memory
 ## if it cannot be replaced on disk, so a later callback can safely retry.
@@ -555,10 +581,130 @@ func commit_purchase(id: String, receipt: String, restore_only: bool) -> Purchas
 		data = previous
 		return PurchaseCommit.FAILED
 	data.purchase_receipts[receipt] = id
+	# The order record first: if the save then fails, the order is still
+	# known (granted once at the next load, or on Play's next delivery).
+	var had := orders.has(receipt)
+	orders[receipt] = {"id": id, "restore": status == PurchaseCommit.RESTORED}
+	if not _write_orders():
+		if not had:
+			orders.erase(receipt)
+		data = previous
+		return PurchaseCommit.FAILED
 	if not save():
 		data = previous
 		return PurchaseCommit.FAILED
 	return status
+
+func orders_path() -> String:
+	return path + ".orders"
+
+## The order record on disk: both copies together (entries are only ever added).
+func _read_orders() -> Dictionary:
+	var out := {}
+	for file in [orders_path() + ".bak", orders_path()]:
+		var parsed = read_save(file)
+		if parsed != null and parsed.get("orders") is Dictionary:
+			for key in parsed.orders:
+				var e = parsed.orders[key]
+				if e is Dictionary and String(e.get("id", "")) != "":
+					out[String(key)] = {"id": String(e.id), "restore": bool(e.get("restore", false)), "adopted": bool(e.get("adopted", false))}
+	return out
+
+## Writes the order record (with every receipt the save holds folded in),
+## keeping the previous file as its backup.
+func _write_orders() -> bool:
+	for key in data.purchase_receipts:
+		if not orders.has(key):
+			orders[key] = {"id": String(data.purchase_receipts[key]), "restore": false}
+	var file := orders_path()
+	var payload := JSON.stringify({"orders": orders})
+	var f := FileAccess.open(file + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(payload)
+	f.flush()
+	var written := f.get_error() == OK and f.get_length() == payload.to_utf8_buffer().size()
+	f.close()
+	if not written:
+		return false
+	if read_save(file) != null and DirAccess.copy_absolute(file, file + ".bak.tmp") == OK:
+		DirAccess.rename_absolute(file + ".bak.tmp", file + ".bak")
+	return DirAccess.rename_absolute(file + ".tmp", file) == OK
+
+## Orders in the record that this save does not hold come back, once each:
+## a full grant (coins, boosters, flags), the flag alone for a one-time pack
+## restored from an earlier install, nothing more for one delivered before
+## receipts (its grant is in every save since). Returns the product ids.
+func _reconcile_orders() -> Array:
+	var regained := []
+	for key in orders:
+		if data.purchase_receipts.has(key):
+			continue
+		var e: Dictionary = orders[key]
+		var id := String(e.id)
+		var p := iap(id)
+		if p.is_empty():
+			continue
+		if bool(e.get("restore", false)):
+			restore_purchase(id)
+		elif not bool(e.get("adopted", false)) and not (p.get("once", false) and data.purchases.has(id)):
+			grant_paid(id)
+			regained.append(id)
+		data.purchase_receipts[key] = id
+	return regained
+
+## The first start with the order record: grants per consumable product that
+## no receipt accounts for are noted (they come from builds before receipts).
+func _start_order_record(now: int) -> void:
+	data.orders_since = now
+	var slack := {}
+	var receipted: Array = data.purchase_receipts.values()
+	for p in economy.iap:
+		if p.get("once", false):
+			continue
+		var n := int(data.purchases.get(p.id, 0)) - receipted.count(p.id)
+		if n > 0:
+			slack[String(p.id)] = n
+	data.legacy_slack = slack
+
+## Whether an order still open from before the order record (Play's purchase
+## time earlier than orders_since) may be one a build without receipts already
+## delivered: this product's grants outnumber its receipts, and all grants
+## without a receipt outnumber the old builds' saved tokens that have none
+## (`old_tokens`), so at least one grant has no record at all.
+func legacy_adoptable(id: String, old_tokens: int) -> bool:
+	var slack: Dictionary = data.legacy_slack
+	var total := 0
+	for k in slack:
+		total += int(slack[k])
+	return int(slack.get(id, 0)) > 0 and total - old_tokens > 0
+
+## Records such an order as delivered without a second grant; Play may then
+## consume it. FAILED (nothing changed) when it cannot be made durable.
+func adopt_legacy(id: String, receipt: String) -> PurchaseCommit:
+	if receipt.is_empty() or iap(id).is_empty() or data.purchase_receipts.has(receipt):
+		return PurchaseCommit.FAILED
+	var previous := data
+	data = data.duplicate(true)
+	data.legacy_slack[id] = int(data.legacy_slack.get(id, 0)) - 1
+	if int(data.legacy_slack[id]) <= 0:
+		data.legacy_slack.erase(id)
+	data.purchase_receipts[receipt] = id
+	var had := orders.has(receipt)
+	orders[receipt] = {"id": id, "restore": false, "adopted": true}
+	if not _write_orders() or not save():
+		if not had:
+			orders.erase(receipt)
+		data = previous
+		return PurchaseCommit.FAILED
+	return PurchaseCommit.ADOPTED
+
+## After Play's first full list of open orders: any order from before receipts
+## has been seen, so no later one is ever taken as delivered.
+func close_legacy_window() -> void:
+	if not (data.legacy_slack as Dictionary).is_empty():
+		data.legacy_slack = {}
+		save()
 
 func iap(id: String) -> Dictionary:
 	for p in economy.iap:

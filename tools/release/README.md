@@ -15,3 +15,4 @@ Keys are never in these scripts: the GameAnalytics keys are read from C:\work\se
 The version name is `config/version` in project.godot and the code is `version/code` of the root "Google Play" preset in export_presets.cfg; every root preset that builds com.candyhouse.game carries the same name and code, so a direct export from the editor can never ship an old code. A version bump changes project.godot and those presets together. Build scripts never type a version: they dot-source `version.ps1` (which stops on any mismatch) and, after the export, confirm the bundle's own manifest offline with `Test-BundleVersion`. `tests/release_version_tests.gd` checks the same rules headless.
 
 `1.0.6/` builds 1.0.6 (49): `build106.ps1` desktop preview; `cand106b.ps1`, `qa106b.ps1`, `qa106m.ps1` the Play candidate and QA builds (version from `version.ps1`).
+`1.0.7/` builds 1.0.7 (50): same set (`build107.ps1`, `cand107b.ps1`, `qa107b.ps1`, `qa107m.ps1`).

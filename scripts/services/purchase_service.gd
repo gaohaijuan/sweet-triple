@@ -31,6 +31,7 @@ var _buy_generation := 0
 var _restore_done := Callable()
 var _query_due := false
 var _held: Array[Callable] = []
+var _adopt_failed := false
 ## "Preview purchases" is open: no checkout, restore or store query until it
 ## closes. Play results that land meanwhile wait as well, so nothing reaches the
 ## real wallet or receipts, or opens a popup, during the preview; when it closes
@@ -187,17 +188,22 @@ func _on_purchases_query(response: Dictionary) -> void:
 	var restored: Array[String] = []
 	var ok := int(response.get("response_code", -1)) == RESP_OK
 	if ok:
+		_adopt_failed = false
 		for purchase in response.get("purchases", []):
-			var id := _handle(purchase)
+			var id := _handle(purchase, true)
 			if id.is_empty():
 				var ids := Array(purchase.get("product_ids", []))
 				if ids.size() == 1 and int(purchase.get("purchase_state", 0)) == PURCHASED and _profile.iap(String(ids[0])).get("once", false):
 					ok = false
 			elif _profile.iap(id).get("once", false) and id not in restored:
 				restored.append(id)
+		# Play's full list of open orders has been seen once: an order from
+		# before receipts can no longer turn up (unless one could not be saved).
+		if not _adopt_failed:
+			_profile.close_legacy_window()
 	_finish_restore(restored, ok)
 
-func _handle(purchase: Dictionary) -> String:
+func _handle(purchase: Dictionary, from_query := false) -> String:
 	var ids := Array(purchase.get("product_ids", []))
 	if ids.size() != 1:
 		return ""
@@ -221,7 +227,15 @@ func _handle(purchase: Dictionary) -> String:
 		return ""
 	var once := bool(product.get("once", false))
 	var acknowledged := bool(purchase.get("is_acknowledged", false))
-	var committed := _profile.commit_purchase(id, key, once and acknowledged)
+	var committed: Profile.PurchaseCommit
+	if from_query and not once and not _profile.data.purchase_receipts.has(key) \
+			and _bought_before_record(purchase) and _profile.legacy_adoptable(id, _old_tokens()):
+		# Still open from a build that granted it but lost its token: recorded
+		# as delivered (no second grant), then consumed.
+		committed = _profile.adopt_legacy(id, key)
+		_adopt_failed = _adopt_failed or committed == Profile.PurchaseCommit.FAILED
+	else:
+		committed = _profile.commit_purchase(id, key, once and acknowledged)
 	if committed == Profile.PurchaseCommit.FAILED:
 		if id == _pending_id:
 			_finish(Result.SAVE_FAILED)
@@ -269,6 +283,24 @@ func _verified(purchase: Dictionary, id: String, receipt: String) -> bool:
 	if signature.is_empty():
 		return false
 	return Crypto.new().verify(HashingContext.HASH_SHA1, raw.sha1_buffer(), signature, _verification_key)
+
+## Play's purchase time (signed, in its order JSON) is before this save
+## started its order record.
+func _bought_before_record(purchase: Dictionary) -> bool:
+	var raw := String(purchase.get("original_json", ""))
+	if raw.is_empty():
+		return false
+	var signed = JSON.parse_string(raw)
+	var at := int(signed.get("purchaseTime", 0)) if signed is Dictionary else 0
+	return at > 0 and at < int(_profile.data.orders_since) * 1000
+
+## Old builds' saved tokens that no receipt has taken over.
+func _old_tokens() -> int:
+	var n := 0
+	for key in _legacy:
+		if not _profile.data.purchase_receipts.has(key):
+			n += 1
+	return n
 
 func _read_legacy() -> void:
 	if not FileAccess.file_exists(LEGACY_PATH):
