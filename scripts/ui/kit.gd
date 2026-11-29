@@ -257,13 +257,27 @@ static func pill(text: String, style := "pink", sz := Vector2(700, 160)) -> Text
 	b.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	_press_feedback(b)
 	b.add_child(pill_face(style, sz))
-	var l := label(text, int(sz.y * 0.42), BROWN if style == "cream" else CREAM, CREAM if style == "cream" else OUTLINE, 6 if style == "cream" else 12)
-	# Keep clear of the rounded ends.
-	shrink_to_fit(l, sz.x - sz.y * 0.55, sz.y - 10.0)
-	l.size = sz - Vector2(40, 10)
-	l.position = Vector2(20, 0)
-	b.add_child(l)
+	# Words on the pill's flat front (its rim, top gloss and bottom lip left
+	# out), clear of the rounded ends, centred on their letters.
+	# One line: a pill's words keep their translation key (no split).
+	caption(b, text, pill_text_face(style, sz), int(sz.y * 0.42), BROWN if style == "cream" else CREAM, CREAM if style == "cream" else OUTLINE, 6 if style == "cream" else 12, HORIZONTAL_ALIGNMENT_CENTER, false)
 	return b
+
+## The flat front of a pill of size `sz` (button coordinates): the art's
+## measured face (layout.json popup.pill.<style>.face, texture px), scaled
+## like pill_face, then kept clear of the rounded ends.
+static func pill_text_face(style: String, sz: Vector2) -> Rect2:
+	var pm: Dictionary = _layout().get("popup", {}).get("pill", {}).get(style, {})
+	var y0 := sz.y * 0.06
+	var y1 := sz.y * 0.9
+	if pm.has("face") and pm.has("visible"):
+		var vis: Array = pm.visible
+		var f: Array = pm.face
+		var k: float = sz.y / float(vis[3])
+		y0 = (float(f[1]) - float(vis[1])) * k
+		y1 = (float(f[3]) - float(vis[1])) * k
+	var cap := (y1 - y0) * 0.5
+	return Rect2(cap, y0, maxf(1.0, sz.x - cap * 2.0), y1 - y0)
 
 ## The full painted pill face, shared by controls with custom hit areas.
 static func pill_face(style: String, sz: Vector2) -> Control:
@@ -296,21 +310,25 @@ static func pill_face(style: String, sz: Vector2) -> Control:
 		return p
 
 ## Puts an icon at the left end of a pill and keeps the text to its right.
+## The icon and the words then sit together as one group centred on the
+## pill's face, a small fixed gap apart (an icon pinned to the end drifts
+## away from short words).
 static func pill_icon(b: TextureButton, icon: String) -> void:
-	var sz := b.size
-	var h := sz.y * 0.72
-	var pic := picture(icon, Vector2(h, h), "▶", Color("#FFF6D5"))
-	pic.position = Vector2(sz.y * 0.42, (sz.y - h) / 2 - sz.y * 0.04)
-	b.add_child(pic)
+	var old: Label = null
 	for c in b.get_children():
-		if c is Label:
-			var l: Label = c
-			var x := pic.position.x + h + 8
-			var w := sz.x - x - sz.y * 0.4
-			l.add_theme_font_size_override("font_size", int(sz.y * 0.4))
-			shrink_to_fit(l, w)
-			l.position.x = x
-			l.size.x = w
+		if c is Label and c.has_meta("face"):
+			old = c
+	if old == null:
+		return
+	var face: Rect2 = old.get_meta("face")
+	var fill := old.get_theme_color("font_color")
+	var stroke := old.get_theme_color("font_outline_color")
+	var stroke_size := old.get_theme_constant("outline_size")
+	var text := old.text
+	b.remove_child(old)
+	old.free()
+	var pic := picture(icon, Vector2.ONE * face.size.y * 0.86, "▶", Color("#FFF6D5"))
+	var l := icon_caption(b, null, face.size.y * 0.86, text, face, int(b.size.y * 0.4), fill, stroke, stroke_size, pic)
 
 ## Round icon button; `glyph` is a placeholder caption when the art is missing.
 static func round_button(icon: String, sz: float, glyph := "", ring := PINK) -> TextureButton:
@@ -392,6 +410,9 @@ static func set_number(l: Label, text: String) -> void:
 	elif l.has_theme_font_override("font") and l.get_theme_font("font") == number_font():
 		# Words again: back to the language's own font.
 		l.remove_theme_font_override("font")
+	# A caption keeps its letters centred on its face whatever it now says.
+	if l.has_meta("face"):
+		place_caption(l, l.get_meta("face"))
 
 static func set_fit(l: Label, text: String, base: int) -> void:
 	set_number(l, text)
@@ -457,7 +478,7 @@ static func ink_raise(font: Font, size: int) -> float:
 ## Text on `face`, the flat front of a button or frame (without its rim,
 ## bottom lip or gloss): shrunk to fit and centred on its letters, so every
 ## caption sits in the visual middle in every language.
-static func caption(parent: Control, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+static func caption(parent: Control, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, align := HORIZONTAL_ALIGNMENT_CENTER, two_lines := true) -> Label:
 	var l := label(text, size, fill, stroke, stroke_size)
 	l.horizontal_alignment = align
 	parent.add_child(l)
@@ -468,9 +489,33 @@ static func caption(parent: Control, text: String, face: Rect2, size: int, fill:
 		fs -= 1
 	l.add_theme_font_size_override("font_size", fs)
 	shrink_to_fit(l, face.size.x, face.size.y)
-	_two_lines_if_tiny(l, face, size)
+	if two_lines:
+		_two_lines_if_tiny(l, face, size)
 	place_caption(l, face)
+	_fit_ink(l, face)
 	return l
+
+## The advance width can be narrower than the letters' ink (outlines,
+## overhanging glyphs): shrink until the ink fits the face too.
+static func _fit_ink(l: Label, face: Rect2) -> void:
+	var guard := 0
+	while guard < 30 and l.get_theme_font_size("font_size") > 8 and l.autowrap_mode == TextServer.AUTOWRAP_OFF and ink_rect(l).size.x > face.size.x:
+		guard += 1
+		l.add_theme_font_size_override("font_size", l.get_theme_font_size("font_size") - 1)
+		place_caption(l, face)
+
+## The flat face of a picture drawn keep-aspect-centred into `size` (as
+## art_button / art do), from layout.json "faces" (texture px: x0, y0, x1, y1,
+## measured on the art); the whole box when the art has no entry.
+static func art_face(name: String, size: Vector2) -> Rect2:
+	var t := tex(name)
+	var f: Array = _layout().get("faces", {}).get(name, [])
+	if t == null or f.size() != 4:
+		return Rect2(Vector2.ZERO, size)
+	var ts := Vector2(t.get_width(), t.get_height())
+	var k := minf(size.x / ts.x, size.y / ts.y)
+	var at := (size - ts * k) / 2.0
+	return Rect2(at + Vector2(f[0], f[1]) * k, Vector2(float(f[2]) - float(f[0]), float(f[3]) - float(f[1])) * k)
 
 ## A long caption that had to shrink a lot (German, Russian) reads better
 ## as two lines at a bigger size, when the face is tall enough for two.
@@ -502,34 +547,152 @@ static func place_caption(l: Label, face: Rect2) -> void:
 	var fs := l.get_theme_font_size("font_size")
 	var font := l.get_theme_font("font")
 	var lines := TranslationServer.translate(l.text).count("\n") + 1
-	var h := maxf(face.size.y, font.get_height(fs) * lines + 4.0)
+	# One line keeps the face's height (its ink is centred below, whatever the
+	# script's line height); several lines get the room they need.
+	if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		lines = _wrapped_lines(l, face.size.x)
+	var h := face.size.y if lines == 1 else maxf(face.size.y, font.get_height(fs) * lines + 4.0)
 	l.size = Vector2(face.size.x, h)
-	l.position = Vector2(face.position.x, face.get_center().y - h / 2.0 - ink_raise(font, fs))
-	# The UI audit centres the letters on this face.
+	l.position = Vector2(face.position.x, face.get_center().y - h / 2.0)
+	# Centre the letters' own ink (measured glyph by glyph, fallback fonts
+	# included), so Chinese, Thai or Arabic sit as centred as Latin capitals;
+	# across the face only when the words are centred there.
+	var ink := ink_rect(l)
+	if ink.size != Vector2.ZERO:
+		var c := ink.get_center()
+		l.position.y += face.get_center().y - (l.position.y + c.y)
+		if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+			l.position.x += face.get_center().x - (l.position.x + c.x)
+	# tests/button_text_tests.gd centres the letters on this face.
 	l.set_meta("face", face)
+	# Out of the tree the label may not have its final font yet (theme
+	# fonts resolve once it is added): centre it again when it enters.
+	if not l.is_inside_tree() and not l.has_meta("recentre"):
+		l.set_meta("recentre", true)
+		l.tree_entered.connect(func():
+			l.remove_meta("recentre")
+			if is_instance_valid(l) and l.has_meta("face") and not l.has_meta("group"):
+				place_caption(l, l.get_meta("face"))
+				_fit_ink(l, l.get_meta("face"))
+				if l.has_meta("icon"):
+					_place_icon_group(l), CONNECT_ONE_SHOT)
+
+## How many lines an autowrapped label breaks into at `width`.
+static func _wrapped_lines(l: Label, width: float) -> int:
+	var n := 0
+	for line in String(TranslationServer.translate(l.text)).split("\n"):
+		var para := TextParagraph.new()
+		para.add_string(line, l.get_theme_font("font"), l.get_theme_font_size("font_size"))
+		para.width = width
+		para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		n += maxi(1, para.get_line_count())
+	return maxi(1, n)
+
+## The letters' ink of a label in its own coordinates, measured from its
+## shaped glyphs (fallback fonts included), for Label's centred/leading/
+## trailing alignment and vertical centring. Rect2() when nothing is drawn.
+static func ink_rect(l: Label) -> Rect2:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var spacing := float(l.get_theme_constant("line_spacing"))
+	var lines := String(TranslationServer.translate(l.text)).split("\n")
+	var shaped: Array = []
+	var total := 0.0
+	if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		# Wrapped like the label itself: one shaped line per wrapped line.
+		var wrapped: Array[String] = []
+		for line in lines:
+			var para := TextParagraph.new()
+			para.add_string(line, font, fs)
+			para.width = l.size.x
+			para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+			var ts0 := TextServerManager.get_primary_interface()
+			for i in para.get_line_count():
+				var r := ts0.shaped_text_get_range(para.get_line_rid(i))
+				wrapped.append(line.substr(r.x, r.y - r.x).strip_edges())
+		lines = PackedStringArray(wrapped)
+	for line in lines:
+		var tl := TextLine.new()
+		if Lang.is_rtl():
+			tl.direction = TextServer.DIRECTION_AUTO
+		tl.add_string(line, font, fs)
+		shaped.append(tl)
+		total += tl.get_size().y
+	total += spacing * maxf(0.0, lines.size() - 1)
+	var y := (l.size.y - total) / 2.0
+	if l.vertical_alignment == VERTICAL_ALIGNMENT_TOP:
+		y = 0.0
+	elif l.vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM:
+		y = l.size.y - total
+	var ts := TextServerManager.get_primary_interface()
+	var out := Rect2()
+	var have := false
+	for tl in shaped:
+		var w: float = tl.get_size().x
+		var x := (l.size.x - w) / 2.0
+		if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT:
+			x = 0.0
+		elif l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+			x = l.size.x - w
+		var baseline: float = y + tl.get_line_ascent()
+		var pen := 0.0
+		for g in ts.shaped_text_get_glyphs(tl.get_rid()):
+			var frid: RID = g.get("font_rid", RID())
+			var idx: int = int(g.get("index", 0))
+			var gsize: int = int(g.get("font_size", fs))
+			var off: Vector2 = g.get("offset", Vector2.ZERO)
+			for r in maxi(1, int(g.get("repeat", 1))):
+				if frid.is_valid() and idx != 0:
+					var at := Vector2i(gsize, 0)
+					ts.font_render_glyph(frid, at, idx)
+					var go: Vector2 = ts.font_get_glyph_offset(frid, at, idx)
+					var gs: Vector2 = ts.font_get_glyph_size(frid, at, idx)
+					if gs.x > 0.5 and gs.y > 0.5:
+						var box := Rect2(Vector2(x + pen + off.x + go.x, baseline + off.y + go.y), gs)
+						out = box if not have else out.merge(box)
+						have = true
+				pen += float(g.get("advance", 0.0))
+		y += tl.get_size().y + spacing
+	return out if have else Rect2()
 
 ## An icon and its words as one group centred on `face`, a small fixed gap
 ## apart: an icon pinned to the end of a wide button drifts away from its
 ## words. Returns the label; the icon is its sibling.
-static func icon_caption(parent: Control, icon: Texture2D, icon_size: float, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0) -> Label:
+static func icon_caption(parent: Control, icon: Texture2D, icon_size: float, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, picture_node: Control = null) -> Label:
 	var gap := icon_size * 0.14
 	var room := Rect2(face.position, Vector2(face.size.x - icon_size - gap, face.size.y))
 	var l := caption(parent, text, room, size, fill, stroke, stroke_size)
-	var fs := l.get_theme_font_size("font_size")
-	var words := l.get_theme_font("font").get_string_size(TranslationServer.translate(text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + stroke_size
-	var x := face.get_center().x - (icon_size + gap + words) / 2.0
-	var pic := TextureRect.new()
-	pic.texture = icon
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var pic: Control = picture_node
+	if pic == null:
+		var tr_pic := TextureRect.new()
+		tr_pic.texture = icon
+		tr_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic = tr_pic
 	pic.size = Vector2(icon_size, icon_size)
-	pic.position = Vector2(x + words + gap if Lang.is_rtl() else x, face.get_center().y - icon_size / 2.0)
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(pic)
-	l.size.x = words
-	l.position.x = x if Lang.is_rtl() else x + icon_size + gap
 	l.set_meta("face", face)
+	l.set_meta("icon", pic)
+	l.set_meta("icon_gap", gap)
+	_place_icon_group(l)
 	return l
+
+## Centres an icon_caption's icon and words together on its face: the words'
+## ink width (not their advance) and the icon make the group.
+static func _place_icon_group(l: Label) -> void:
+	var face: Rect2 = l.get_meta("face")
+	var pic: Control = l.get_meta("icon")
+	if not is_instance_valid(pic):
+		return
+	var gap: float = l.get_meta("icon_gap", pic.size.x * 0.14)
+	var icon_size := pic.size.x
+	var ink := ink_rect(l)
+	var words := ink.size.x
+	var x := face.get_center().x - (icon_size + gap + words) / 2.0
+	var words_x := x if Lang.is_rtl() else x + icon_size + gap
+	l.position.x += words_x - (l.position.x + ink.position.x)
+	pic.position = Vector2(x + words + gap if Lang.is_rtl() else x, face.get_center().y - icon_size / 2.0)
 
 ## Title words for a popup_ribbon drawn into `rect` (the art keeps its
 ## proportions, centred): inside the ribbon's flat band, clear of the gloss

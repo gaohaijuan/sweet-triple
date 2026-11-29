@@ -257,6 +257,15 @@ func _wallet_line(face: Rect2, coins: int) -> void:
 	var coin := face.size.y * 0.78
 	var gap := coin * 0.22
 	var total := w1 + gap + coin + gap + w2
+	# Long languages (German, Portuguese): the words shrink so the group fits
+	# the face; the balance keeps the size it has in every language.
+	if total > face.size.x:
+		var room := face.size.x - (gap + coin + gap + w2)
+		var k := maxf(0.4, room / maxf(1.0, w1))
+		words.add_theme_font_size_override("font_size", maxi(8, int(words.get_theme_font_size("font_size") * k)))
+		Kit.place_caption(words, face)
+		w1 = font.get_string_size(tr("我的金币"), HORIZONTAL_ALIGNMENT_LEFT, -1, words.get_theme_font_size("font_size")).x
+		total = w1 + gap + coin + gap + w2
 	var x := face.get_center().x - total / 2.0
 	var pic := _picture(_wallet, "BalanceCoin", "coin", Rect2(x + w1 + gap, face.get_center().y - coin / 2.0, coin, coin))
 	var first := words if not Lang.is_rtl() else amount
@@ -265,9 +274,13 @@ func _wallet_line(face: Rect2, coins: int) -> void:
 	first.position.x = x
 	last.size.x = w2 if last == amount else w1
 	last.position.x = pic.position.x + coin + gap
-	# Grouped by hand: the audit judges the whole group on the wallet.
-	words.remove_meta("face")
+	# One group on the wallet face: the audit (tests/button_text_tests.gd)
+	# centres words + coin + amount together.
+	words.set_meta("face", face)
+	words.set_meta("group", [pic, amount])
+	words.remove_meta("recentre")
 	amount.remove_meta("face")
+	amount.set_meta("in_group", true)
 
 func _buy_booster(kind: String) -> void:
 	if not app.profile.buy_booster(kind):
@@ -590,8 +603,8 @@ func _line(card: Control, text: String, rect: Rect2, size: int, color: Color, wr
 	var l := Kit.caption(card, text, box, size, color, Color.TRANSPARENT, 0, align)
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.size = box.size
-		l.position = box.position
+		# Centre the wrapped lines' ink on the box again.
+		Kit.place_caption(l, box)
 	l.set_meta("box", box)
 	l.set_meta("base", size)
 	return l

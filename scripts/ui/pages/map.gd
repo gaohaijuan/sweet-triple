@@ -191,14 +191,14 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 		# Open or shut, the chest's number sits on the same small plate on
 		# the path under it (the open chest's art no longer carries one).
 		Kit.nine(content, "tag_plate", Rect2(p.x - 62, p.y + 70, 124, 56), [42, 14, 43, 14], Color("#FFF4DE"), 56.0 / 79.0)
-		Kit.text_at(content, num, Rect2(p.x - 62, p.y + 72, 124, 50), 40, Kit.BROWN)
+		Kit.caption(content, num, Rect2(p.x - 58, p.y + 72, 116, 48), 40, Kit.BROWN)
 	elif state != "locked":
 		var outline := Color("#B2133A") if state == "current" else Color("#047363")
-		# Raised 0.06 (sweet-update-30: the digits' ink sat ~10% low on the disc
-		# face); 54 for two digits so they clear the face's rim (producer 2026-11-12),
-		# which left them 7-8 px high: lowered 0.04 (sweet-update-33)
-		var ty := 0.18 if state == "current" else 0.20
-		Kit.text_at(b, num, Rect2(sz.x * 0.2, sz.y * ty, sz.x * 0.6, sz.y * 0.48), 62 if num.length() < 2 else 54, Color.WHITE, outline, 9)
+		# Centred on the disc's flat top face (measured on the art, layout.json
+		# "faces"), kept clear of its rim; no hand-tuned offsets any more.
+		var face := Kit.art_face(art, sz)
+		face = face.grow_individual(-face.size.x * 0.18, -face.size.y * 0.12, -face.size.x * 0.18, -face.size.y * 0.12)
+		Kit.caption(b, num, face, 62 if num.length() < 2 else 54, Color.WHITE, outline, 9)
 	# No cupcake flag on the current node (producer 2026-11-12): its pink
 	# disc and the glow already mark it.
 	if state == "done" and not chest:
@@ -284,7 +284,7 @@ func _bottom_bar() -> void:
 	Kit.art(bottom, "star", Rect2(176, mid - 52, 110, 104), "★", Color("#FFC233"))
 	var pr: Vector2i = app.profile.chest_progress()
 	var ready := pr.x >= pr.y
-	Kit.text_at(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(300, mid - 56, 480, 100), 80, Kit.BROWN)
+	Kit.caption(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(300, mid - 56, 480, 100), 80, Kit.BROWN)
 	var chest := Kit.art_button(bottom, "chest_closed", Rect2(790, mid - 55, 148, 110), "箱")
 	chest.pressed.connect(func(): app.popups.star_chest())
 	if ready:

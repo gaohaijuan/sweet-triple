@@ -74,7 +74,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	chest.pressed.connect(func(): app.popups.star_chest())
 	Kit.nine(mid, "chest_progress_bg", Rect2(835, 906, 180, 48), [29, 10, 30, 10])
 	chest_fill = Kit.nine(mid, "chest_progress_fill", Rect2(835, 906, 180, 48), [29, 10, 30, 10], Color("#7CC84A"))
-	chest_label = Kit.text_at(mid, "", Rect2(852, 908, 146, 44), 34, Kit.BROWN, Kit.CREAM, 5)
+	chest_label = Kit.caption(mid, "0/0", Rect2(852, 908, 146, 44), 34, Kit.BROWN, Kit.CREAM, 5)
 	Kit.nine(mid, "tag_plate", Rect2(830, 985, 190, 67), [42, 14, 43, 14])
 	Kit.text_at(mid, "宝箱", Rect2(846, 994, 158, 48), 38, Kit.BROWN)
 	var now: int = app.now()
@@ -113,16 +113,16 @@ func setup(owner_app, _args: Dictionary) -> void:
 		# the same brown as the other home plates; the older gift art had its
 		# plate at x 38-218, centre y 180.
 		var name_rect := Rect2(26, 176, 181, 40) if own_art else Rect2(38, 154, 180, 52)
-		Kit.text_at(gift, String(pk.get("name", "礼包")), name_rect, 37 if own_art else 40, Kit.BROWN)
+		Kit.caption(gift, String(pk.get("name", "礼包")), name_rect, 37 if own_art else 40, Kit.BROWN)
 		if pk.has("days"):
 			if Kit.tex("badge_timer"):
 				# The red alarm-clock plate from the offer popup, small, under
 				# the icon; the words sit in its blank (measured on the art).
 				Kit.art(gift, "badge_timer", Rect2(-2, 212, 240, 90))
-				Kit.text_at(gift, app.popups.offer_time_left(shown, true), Rect2(80, 249, 131, 31), 28, Kit.CREAM, Color("#8E1E12"), 6)
+				Kit.caption(gift, app.popups.offer_time_left(shown, true), Rect2(80, 249, 131, 31), 28, Kit.CREAM, Color("#8E1E12"), 6)
 			else:
 				Kit.nine(gift, "tag_plate", Rect2(43, 225, 172, 67), [42, 14, 43, 14])
-				Kit.text_at(gift, app.popups.offer_time_left(shown, true), Rect2(57, 234, 144, 48), 34, Kit.BROWN)
+				Kit.caption(gift, app.popups.offer_time_left(shown, true), Rect2(57, 234, 144, 48), 34, Kit.BROWN)
 		# The age question goes first; the pack's first showing waits for a later visit.
 		if shown == "limited" and app.iap.can_buy(shown) and not app.age_question_due() and app.profile.offer_first_show("limited"):
 			app.save()

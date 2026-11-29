@@ -651,7 +651,7 @@ func level_start(index: int) -> void:
 	box.add_child(start)
 	if cost_life:
 		Kit.art(box, "heart_cost_badge", Rect2(Vector2(678, 1322) - o, Vector2(139, 109)), "", Color("#E5484D"))
-		Kit.text_at(box, "-1", Rect2(Vector2(708, 1340) - o, Vector2(80, 62)), 54, Color.WHITE, Color("#B5262C"), 6)
+		Kit.caption(box, "-1", Rect2(Vector2(708, 1340) - o, Vector2(80, 62)), 54, Color.WHITE, Color("#B5262C"), 6)
 	var start_requested := [false]
 	start.pressed.connect(func():
 		if start_requested[0] or not is_instance_valid(info.root) or info.root.is_queued_for_deletion():
@@ -696,15 +696,15 @@ func _booster_card(parent: Control, rect: Rect2, kind: String, title: String, ic
 	card.add_child(face_off)
 	card.add_child(face_on)
 	Kit.art(card, icon, icon_rect, title, Color("#FDE0EA"))
-	Kit.text_at(card, title, Rect2(60, 312, 300, 72), 60, Kit.BROWN)
+	Kit.caption(card, title, Rect2(60, 312, 300, 72), 60, Kit.BROWN)
 	var have: int = app.profile.booster_count(kind)
 	var price: int = int(app.economy.booster_price[kind])
 	if have > 0:
 		Kit.art(card, "badge", Rect2(292, 380, 109, 80), "", Color("#E5484D"))
-		Kit.text_at(card, str(have), Rect2(292, 386, 109, 64), 52, Color.WHITE, Color("#B5291F"), 6)
+		Kit.caption(card, str(have), Rect2(292, 386, 109, 64), 52, Color.WHITE, Color("#B5291F"), 6)
 	else:
 		Kit.art(card, "price_chip", Rect2(172, 384, 226, 78), "", Color("#FFF4DE"))
-		Kit.text_at(card, str(price), Rect2(250, 392, 130, 58), 46, Kit.BROWN)
+		Kit.caption(card, str(price), Rect2(250, 392, 130, 58), 46, Kit.BROWN)
 	card.toggled.connect(func(on):
 		if on and have <= 0 and not app.profile.can_afford(price):
 			card.set_pressed_no_signal(false)
@@ -1042,7 +1042,7 @@ func preview_purchases() -> void:
 		box.add_child(card)
 		Kit.nine(card, "checkin_cell", Rect2(Vector2.ZERO, card.size), [57, 57, 57, 57], Color("#FFF4DE"))
 		Kit.art(card, _product_art(id), Rect2(65, 16, 140, 94), "", Color("#FFE7A8"))
-		Kit.text_at(card, _product_name(id, products[i]), Rect2(14, 110, 242, 46), 34, Kit.BROWN)
+		Kit.caption(card, _product_name(id, products[i]), Rect2(14, 110, 242, 46), 34, Kit.BROWN)
 		_pill_at(card, "预览领取", "pink", Rect2(22, 158, 226, 60), _preview_claim.bind(id))
 	Kit.text_at(box, "广告奖励入口", Rect2(0, 920, 860, 56), 44, Kit.BROWN)
 	for i in PREVIEW_OFFERS.size():
@@ -1134,7 +1134,7 @@ func pause(costs_life: bool, resume: Callable, restart: Callable, home: Callable
 			act.call())
 		if r[3]:
 			Kit.art(box, "heart_cost_badge", Rect2(rect.end.x - 110, rect.position.y - 22, 120, 103), "", Color("#E5484D"))
-			Kit.text_at(box, "-1", Rect2(rect.end.x - 92, rect.position.y - 4, 84, 56), 48, Color.WHITE, Color("#B5262C"), 6)
+			Kit.caption(box, "-1", Rect2(rect.end.x - 92, rect.position.y - 4, 84, 56), 48, Color.WHITE, Color("#B5262C"), 6)
 	Kit.finish_popup(info, 100.0)
 
 # ---------------------------------------------------------------- results
@@ -1215,9 +1215,9 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 		give_up.call("restart"))
 	if app.profile.level_costs_life(index + 1):
 		Kit.art(box, "heart_cost_badge", Rect2(Vector2(732, y - 20) - o, Vector2(131, 119)), "", Color("#E5484D"))
-		Kit.text_at(box, "-1", Rect2(Vector2(756, y + 2) - o, Vector2(80, 60)), 52, Color.WHITE, Color("#B5262C"), 6)
+		Kit.caption(box, "-1", Rect2(Vector2(756, y + 2) - o, Vector2(80, 60)), 52, Color.WHITE, Color("#B5262C"), 6)
 	var home := Kit.hit_area(box, Rect2(Vector2(372, y + 185) - o, Vector2(320, 80)))
-	Kit.text_at(home, "返回主页", Rect2(0, 0, 320, 80), 50, Kit.BROWN)
+	Kit.caption(home, "返回主页", Rect2(0, 0, 320, 80), 50, Kit.BROWN)
 	home.pressed.connect(func():
 		if leaving[0]:
 			return

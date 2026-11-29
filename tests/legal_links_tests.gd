@@ -59,7 +59,12 @@ func _faces(app) -> Array:
 		if b == null: return []
 		var inv: Transform2D = b.get_global_transform().affine_inverse()
 		for c in b.get_children():
-			out.append((inv * c.get_global_transform().origin).round())
+			# The caption is centred on its letters, which differ per language;
+			# what must not mirror is the painted face and the caption's face.
+			if c is Label:
+				out.append(c.get_meta("face", Rect2()))
+			else:
+				out.append((inv * c.get_global_transform().origin).round())
 	return out
 
 func _find(node: Node, test: Callable) -> Array:

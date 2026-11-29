@@ -449,17 +449,32 @@ func _textured_label(rect: Rect2, tex: Texture2D, style: Dictionary, text_box: A
 	var t := _texture_rect(fitted, tex)
 	var l := Label.new()
 	var k := fitted.size.x / tex.get_width()
+	# The intended box (Control clamps a label's size to its minimum height,
+	# which a taller script's font raises, so the face is kept from here).
+	var box := Rect2(Vector2.ZERO, fitted.size)
 	if text_box.size() == 4:
-		l.position = Vector2(text_box[0], text_box[1]) * k
-		l.size = Vector2(text_box[2], text_box[3]) * k
-	else:
-		l.size = fitted.size
-	l.position += Vector2(style.get("offset_x", 0.0), style.get("offset_y", 0.0))
+		box = Rect2(Vector2(text_box[0], text_box[1]) * k, Vector2(text_box[2], text_box[3]) * k)
+	box.position += Vector2(style.get("offset_x", 0.0), style.get("offset_y", 0.0))
+	l.position = box.position
+	l.size = box.size
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_apply_text_style(l, style)
 	t.add_child(l)
+	# The count sits on the plate's face by its letters (re-centred whenever
+	# it changes, see _set_badge / Kit.set_number); empty words are placed
+	# once they have something to say, so the box keeps the plate's size.
+	l.set_meta("face", box)
+	if l.text != "":
+		Kit.place_caption(l, l.get_meta("face"))
 	return t
+
+## New words on a plate made by _textured_label, kept centred on its face.
+func _set_badge(plate: Control, text: String) -> void:
+	var l: Label = plate.get_child(0)
+	l.text = text
+	if l.has_meta("face"):
+		Kit.place_caption(l, l.get_meta("face"))
 
 func _texture_button(rect: Rect2, base: Texture2D, icon: Texture2D) -> TextureButton:
 	var b := TextureButton.new()
@@ -799,7 +814,7 @@ func _tile_visible_bottom(side: float) -> float:
 func _refresh_box_counts() -> void:
 	for i in box_badges.size():
 		var left := state.board_tiles().filter(func(t): return t.has("stack") and int(t.stack) == i).size()
-		box_badges[i].get_child(0).text = str(left)
+		_set_badge(box_badges[i], str(left))
 		box_badges[i].visible = left > 0
 
 func _tile_side(t: Dictionary) -> float:
@@ -1641,7 +1656,7 @@ func _refresh_hud() -> void:
 		var entry: Dictionary = booster_buttons[key]
 		if key == "magnet":
 			var left := int(state.boosters.get("magnet", 0))
-			entry.badge.get_child(0).text = str(left)
+			_set_badge(entry.badge, str(left))
 			entry.badge.visible = left > 0
 			entry.button.disabled = left <= 0 or state.is_finished()
 			entry.button.modulate.a = 1.0 if left > 0 else 0.55
@@ -1650,12 +1665,12 @@ func _refresh_hud() -> void:
 		entry.button.modulate.a = 1.0 if enabled[key] else 0.55
 		if app:
 			var have: int = app.profile.booster_count(key) + int(gifts.get(key, 0))
-			entry.badge.get_child(0).text = str(have) if have > 0 else "+"
+			_set_badge(entry.badge, str(have) if have > 0 else "+")
 			entry.badge.visible = true
 			entry.button.disabled = not enabled[key] and have > 0
 			entry.button.modulate.a = 1.0 if (enabled[key] or have <= 0) else 0.55
 		else:
-			entry.badge.get_child(0).text = str(state.boosters[key])
+			_set_badge(entry.badge, str(state.boosters[key]))
 			entry.badge.visible = state.boosters[key] > 0
 	if app and is_instance_valid(hud.get("coins")):
 		var cl: Label = hud.coins.get_child(0)
