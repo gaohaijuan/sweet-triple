@@ -313,7 +313,7 @@ func apply_settings() -> void:
 func age_question_due() -> bool:
 	var applies: bool = debug_args.has("age_gate") or (ads.has_method("age_gate_applies") and ads.age_gate_applies())
 	return applies and str(profile.data.age_band) == "" \
-		and bool(profile.data.tutorial_done) and bool(profile.data.privacy_accepted) and not preview_active
+		and bool(profile.data.tutorial_done) and not preview_active
 
 ## Asks the age question when it is due, then runs `then`. 18 or older starts
 ## the consent request and ads; any other answer, "prefer not to say" too,

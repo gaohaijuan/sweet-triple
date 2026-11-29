@@ -1,6 +1,7 @@
 extends SceneTree
 ## Policy links and the support email: data/legal.json drives the settings
-## rows and the first-launch links; empty addresses keep the old note.
+## rows (there is no first-launch terms popup since 1.1.6); empty addresses
+## keep the old note.
 ## Actual App and Popups; the browser/mail opener is recorded, not called.
 
 const Profile = preload("res://scripts/meta/profile.gd")
@@ -49,23 +50,6 @@ func _pill(node: Node, word: String) -> BaseButton:
 		var result := _pill(child, word)
 		if result != null: return result
 	return null
-
-## Where the first-launch buttons paint their face and caption, in each
-## button's own coordinates (free of the popup's opening scale).
-func _faces(app) -> Array:
-	var out := []
-	for word in ["不同意", "同意并继续"]:
-		var b := _pill(app.popup_layer, word)
-		if b == null: return []
-		var inv: Transform2D = b.get_global_transform().affine_inverse()
-		for c in b.get_children():
-			# The caption is centred on its letters, which differ per language;
-			# what must not mirror is the painted face and the caption's face.
-			if c is Label:
-				out.append(c.get_meta("face", Rect2()))
-			else:
-				out.append((inv * c.get_global_transform().origin).round())
-	return out
 
 func _find(node: Node, test: Callable) -> Array:
 	var out := []
@@ -137,23 +121,11 @@ func _run() -> void:
 	check(popups.legal_url("privacy_url") == "https://example.com/privacy", "other languages fall back to the English page")
 	Lang.use("zh")
 
-	# First launch: both policy names become links once their pages exist.
-	opened.clear()
-	popups.privacy(func(): pass)
-	var links := _find(app.popup_layer, func(n): return n is LinkButton)
-	check(links.size() == 2, "first-launch popup links both policies")
-	for l in links: l.pressed.emit()
-	check(opened == ["https://example.com/terms", "https://example.com/zh/privacy"], "first-launch links open terms then privacy")
-	check(not app.profile.data.privacy_accepted, "opening a policy does not accept it")
-	popups.close_all()
-	popups.legal = {"privacy_url": "", "terms_url": "", "contact_email": EMAIL}
-	popups.privacy(func(): pass)
-	check(_find(app.popup_layer, func(n): return n is LinkButton).is_empty(), "no links while the pages are unpublished")
-	popups.close_all()
+	# No first-launch terms popup any more (1.1.6): the policies live in Settings.
+	check(not popups.has_method("privacy"), "no first-launch terms popup to agree to")
 
 	# The pages as shipped: Chinese for Simplified and Traditional Chinese,
-	# English for every other language, from the settings rows and the
-	# first-launch links alike.
+	# English for every other language, from the settings rows.
 	popups.legal = shipped
 	for code in ["zh", "zh_TW", "en", "ja", "ar"]:
 		var page := "zh" if code.begins_with("zh") else "en"
@@ -165,27 +137,7 @@ func _run() -> void:
 		_row_hit(app.popup_layer, "隐私政策").pressed.emit()
 		check(opened == want, "%s: settings open the %s terms and privacy pages" % [code, page])
 		popups.close_all()
-		opened.clear()
-		popups.privacy(func(): pass)
-		for l in _find(app.popup_layer, func(n): return n is LinkButton): l.pressed.emit()
-		check(opened == want, "%s: first-launch links open the %s terms and privacy pages" % [code, page])
-		popups.close_all()
 
-	# Arabic orders the first-launch buttons right to left, but each button
-	# paints its face and caption over its own tap area, as in English.
-	Lang.use("en")
-	popups.privacy(func(): pass)
-	await process_frame
-	var ltr := _faces(app)
-	popups.close_all()
-	Lang.use("ar")
-	popups.privacy(func(): pass)
-	await process_frame
-	check(not ltr.is_empty() and _faces(app) == ltr, "ar: first-launch buttons paint their faces and captions over their own tap areas")
-	var no := _pill(app.popup_layer, "不同意")
-	var yes := _pill(app.popup_layer, "同意并继续")
-	check(no.get_global_rect().position.x > yes.get_global_rect().position.x, "ar: Decline stays on the right of the right-to-left row")
-	popups.close_all()
 	Lang.use("zh")
 
 	app.queue_free()

@@ -218,6 +218,21 @@ func _app() -> void:
 	app.queue_free()
 	await _frames(3)
 
+	# No terms were ever agreed to (none are asked since 1.1.6): the age
+	# question still comes first, before the consent request and any ad.
+	app = await _fixture("age_no_terms", {"privacy_accepted": false, "tutorial_done": true, "unlocked": 3})
+	check(app.age_question_due() and app.ads.starts == 0, "no terms agreed: the age question is due, nothing of the ads SDK has run")
+	app.goto("home")
+	await _frames(3)
+	pop = app.popups.open.back() if not app.popups.open.is_empty() else null
+	check(pop != null and _named(pop, "Age_18_plus") != null, "home asks the age question first")
+	if pop and _named(pop, "Age_18_plus"):
+		_named(pop, "Age_18_plus").pressed.emit()
+		await _frames(2)
+	check(app.profile.data.age_band == "18_plus" and app.ads.starts == 1, "then 18 or older starts consent and ads once")
+	app.queue_free()
+	await _frames(3)
+
 	# "Prefer not to say": play on, no ads, never asked again (Redmi, 39).
 	app = await _fixture("age_skip", {"privacy_accepted": true, "tutorial_done": true, "unlocked": 7, "coins": 300})
 	app.goto("home")

@@ -1,6 +1,6 @@
 extends Control
-## Splash: logo, loading bar (and the health notice in the mainland edition), then privacy consent on
-## first launch, then level 1's tutorial for a new player, else home.
+## Splash: logo, loading bar (and the health notice in the mainland edition),
+## then level 1's tutorial for a new player, else home.
 
 const Kit = preload("res://scripts/ui/kit.gd")
 const Common = preload("res://scripts/ui/pages/_common.gd")
@@ -47,11 +47,12 @@ func _loaded() -> void:
 			app.toast(tr("存档已损坏，已从最近的备份恢复"), true)
 	_after_save_check()
 
+## No first-launch terms popup (1.1.6, producer): the game starts at once.
+## The privacy policy and terms stay one tap away in Settings; ad consent
+## (UMP) and the age question come where ads first could run; statistics are
+## the player's own switch in Settings, off by default.
 func _after_save_check() -> void:
-	if app.profile.data.privacy_accepted:
-		_start()
-	else:
-		app.popups.privacy(_start)
+	_start()
 
 ## Until level 1 is won the game opens straight on it, tutorial hand and all
 ## (no home page, no booster picker); a restart picks it up again.

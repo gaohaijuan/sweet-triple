@@ -84,11 +84,8 @@ func _run() -> void:
 	# A new install: the terms, then level 1's tutorial at once.
 	var path := qa_root.path_join("new-profile.json")
 	var app = await _launch(path)
-	check(app.page_name == "splash" and app.popups.open.size() == 1, "a new player first sees the game's terms")
-	var agree := _button(app.popups.open.back(), "同意并继续")
-	check(agree != null, "with Agree and continue")
-	if agree: agree.pressed.emit()
-	check(app.page_name == "game" and app.popups.open.is_empty(), "agreeing opens a level at once, no booster picker")
+	check(not pages.has("home") and app.popups.open.is_empty(), "a new player sees no terms popup (1.1.6)")
+	check(app.page_name == "game" and app.popups.open.is_empty(), "the game opens a level at once, no booster picker")
 	await _frames(3)
 	var view = app.page.view
 	check(view.level_index == 0 and app.levels[0].get("tutorial", false), "it is level 1, the tutorial")
@@ -99,8 +96,10 @@ func _run() -> void:
 	for k in economy.start_boosters:
 		items_as_new = items_as_new and int(app.profile.data.boosters.get(k, -1)) == int(economy.start_boosters[k])
 	check(app.profile.data.coins == int(economy.start_coins) and items_as_new and app.profile.lives(app.now()) == int(economy.lives.max), "the start costs nothing: coins, items and lives as new")
-	var disk = JSON.parse_string(FileAccess.get_file_as_string(path))
-	check(disk.privacy_accepted and not disk.tutorial_done, "the terms are saved, the tutorial not yet done")
+	# Nothing asked for at first launch, so nothing may be on disk yet.
+	var first_text := FileAccess.get_file_as_string(path)
+	var disk = JSON.parse_string(first_text) if first_text != "" else app.profile.data
+	check(disk is Dictionary and not disk.tutorial_done and String(disk.stats_choice) == "" and String(disk.age_band) == "", "the tutorial not yet done; no statistics choice and no age answer made for the player")
 	await _close(app)
 
 	# Closed before winning: the next start goes straight back into it.
@@ -139,15 +138,17 @@ func _run() -> void:
 	var unagreed := qa_root.path_join("old-terms-profile.json")
 	_old_save(unagreed, {"privacy_accepted": false, "unlocked": 1, "coins": 50})
 	app = await _launch(unagreed)
-	agree = _button(app.popups.open.back(), "同意并继续") if not app.popups.open.is_empty() else null
-	check(agree != null, "an old save that never agreed sees the terms")
-	if agree: agree.pressed.emit()
-	check(app.page_name == "home", "and then home, not the tutorial")
+	check(app.page_name == "home" and not _popup_titled(app, "温馨提示"), "an old save that never agreed goes home, with no terms popup")
 	await _close(app)
 
 	await _health_notice_checks()
 	print(JSON.stringify({"checks": checks, "failures": failures.size(), "errors": failures}))
 	quit(0 if failures.is_empty() else 1)
+
+func _popup_titled(app, title: String) -> bool:
+	for r in app.popups.open:
+		if _labels(r, []).has(title): return true
+	return false
 
 func _labels(node: Node, out: Array) -> Array:
 	if node is Label: out.append(node.text)
@@ -163,8 +164,8 @@ func _health_notice_checks() -> void:
 		var app = load("res://scenes/app.tscn").instantiate()
 		app.debug_args = {"profile": path, "lang": c[1], "edition": c[0]}
 		root.add_child(app)
-		await create_timer(1.8).timeout
-		await _frames()
+		# The splash shows for its loading bar (1.2 s) before the game moves on.
+		await _frames(3)
 		var texts := _labels(app.page, [])
 		var shown := false
 		for t in texts:
@@ -172,6 +173,6 @@ func _health_notice_checks() -> void:
 		var what := "%s edition, %s cold start" % c
 		check(app.page_name == "splash", "%s: the splash is up (%s)" % [what, app.page_name])
 		check(shown == (c[0] == "cn"), "%s: health notice %s (%s)" % [what, "shown" if c[0] == "cn" else "absent", shown])
-		check(app.popups.open.size() == 1, "%s: the first-launch terms still come up" % what)
+		check(app.popups.open.is_empty(), "%s: no first-launch terms popup" % what)
 		app.queue_free()
 		await _frames()

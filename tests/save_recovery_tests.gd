@@ -183,7 +183,8 @@ func _app_checks() -> void:
 		await create_timer(0.5).timeout
 	check(Profile.read_save(path) != null and not app.profile.saves_held(), "after the player chooses, the new progress is saved")
 	check(_damaged(dir).size() == 1 and _text(dir.path_join(_damaged(dir)[0])) == cut, "the unreadable file is still kept beside it")
-	check(app.popups.is_open(), "and the game goes on to the terms popup")
+	await create_timer(0.5).timeout
+	check(app.page_name == "game" and not app.popups.is_open(), "and the game goes on into level 1 (no terms popup since 1.1.6) (%s)" % app.page_name)
 	app.queue_free()
 	await create_timer(0.2).timeout
 

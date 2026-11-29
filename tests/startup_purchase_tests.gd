@@ -74,15 +74,13 @@ func _until(cond: Callable, frames := 600) -> bool:
 	return cond.call()
 
 func _run() -> void:
-	# First launch: the order arrives during the splash, before the welcome.
+	# First launch: the order arrives during the splash (no terms popup since 1.1.6).
 	var app = await _fixture(false)
 	app._purchase_delivered("no_ads", false)
 	check(_count(app.popup_layer, THANKS) == 0, "no thanks over the splash")
-	check(await _until(func(): return _pill(app.popup_layer, "同意并继续") != null), "the welcome still opens")
-	check(_count(app.popup_layer, THANKS) == 0 and app.popups.open.size() == 1, "the welcome is shown alone")
-	_pill(app.popup_layer, "同意并继续").pressed.emit()
+	check(await _until(func(): return app.page_name == "game"), "the splash moves on into the tutorial level")
 	await process_frame
-	check(app.page_name == "game" and _count(app.popup_layer, THANKS) == 1, "thanks appear once after the welcome, over the tutorial level")
+	check(_count(app.popup_layer, THANKS) == 1 and app.popups.open.size() == 1, "thanks appear once, over the tutorial level")
 	app.popups.close_all()
 	app.goto("home")
 	await process_frame

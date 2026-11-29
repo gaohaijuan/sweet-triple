@@ -508,15 +508,9 @@ func claim_checkin(now: int, double := false) -> Dictionary:
 func ads_age_ok() -> bool:
 	return data.age_band == "18_plus"
 
-## The terms agreed to at first launch (version 3, 0.9.9: play statistics
-## became their own optional switch on that popup).
+## The terms version a player agreed to on the first-launch popup (version
+## 3 up to 1.1.5; there is no such popup since 1.1.6). Kept in old saves only.
 const PRIVACY_VERSION := 3
-
-## "Agree and continue" at first launch; `statistics` is the separate switch.
-func agree_privacy(statistics: bool) -> void:
-	data.privacy_accepted = true
-	data.privacy_version = PRIVACY_VERSION
-	data.stats_choice = "granted" if statistics else "declined"
 
 ## Play statistics (Firebase Analytics): only a player who said 18 or older and
 ## turned them on themselves.

@@ -188,64 +188,6 @@ func rewarded_ad_preview(placement: String, done: Callable) -> void:
 	_button(info, "取消", "cream", finish.bind("cancelled"), Vector2(650, 120))
 	Kit.finish_popup(info)
 
-func privacy(on_accept: Callable) -> void:
-	var info := _make("温馨提示")
-	# 46 with the statistics note below it, so the longest translations
-	# (Russian, German, French) still fit one screen; Japanese and Korean
-	# come broken into lines and keep each one whole at this size too.
-	var welcome := Kit.text_block("欢迎来到甜蜜三连!\n请阅读并同意《用户协议》和《隐私政策》后开始游戏。", 46)
-	info.body.add_child(welcome)
-	# Play statistics: their own optional switch, off until the player turns
-	# it on; "Agree and continue" alone agrees to the terms only and the game
-	# plays the same either way (consent before any data is collected).
-	var stats_on := [false]
-	var switch_row := _fixed_row(96)
-	switch_row.name = "StatisticsChoice"
-	Kit.text_at(switch_row, "允许统计游戏数据(可选)", Kit.flow_rect(Rect2(0, 12, 540, 72), 777.0), 40, Kit.BROWN).horizontal_alignment = Kit.leading_alignment()
-	var stats_toggle: Button = _toggle(false)
-	stats_toggle.name = "StatisticsChoiceToggle"
-	stats_toggle.position = Kit.flow_rect(Rect2(Vector2(570, 6), stats_toggle.size), 777.0).position
-	stats_toggle.toggled.connect(func(on):
-		stats_on[0] = on
-		_style_toggle(stats_toggle, on))
-	switch_row.add_child(stats_toggle)
-	info.body.add_child(Kit.centered(switch_row))
-	var stats := Kit.text_block("统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。", 30)
-	stats.custom_minimum_size.x = float(info.width) - 140.0
-	info.body.add_child(stats)
-	var row_buttons: Array = []
-	var no := Kit.pill("不同意", "cream", Vector2(330, 140))
-	no.pressed.connect(func(): app.toast("需要同意后才能开始游戏"))
-	var yes := Kit.pill("同意并继续", "pink", Vector2(400, 140))
-	yes.pressed.connect(func():
-		app.profile.agree_privacy(stats_on[0])
-		app.save()
-		if app.get("analytics"):
-			app.analytics.allow(app.profile.analytics_ok())
-		close(info)
-		on_accept.call())
-	row_buttons = [no, yes]
-	var links: Array = []
-	for title in LEGAL_PAGES:
-		var url := legal_url(LEGAL_PAGES[title])
-		if not url.is_empty():
-			links.append(_link(title, url))
-	if not links.is_empty():
-		var widths: Array = []
-		for l in links:
-			widths.append(l.get_theme_font("font").get_string_size(tr(l.text), HORIZONTAL_ALIGNMENT_LEFT, -1, LINK_FONT).x)
-		# Side by side when both fit the panel, else one per line, each
-		# shrunk to the panel width when needed.
-		if widths.reduce(func(a, w): return a + w + 60.0, 0.0) <= 760.0:
-			info.body.add_child(Kit.row(links, 90, 60.0))
-		else:
-			for i in links.size():
-				if widths[i] > 720.0:
-					links[i].add_theme_font_size_override("font_size", int(LINK_FONT * 720.0 / widths[i]))
-				info.body.add_child(Kit.row([links[i]], 76))
-	info.body.add_child(Kit.row(row_buttons, 150))
-	Kit.finish_popup(info)
-
 ## The save could not be read and there is no good backup (Profile.load_state
 ## "unreadable"): the file is kept as it was (a copy beside it) and nothing is
 ## saved over it until the player chooses new progress here.
@@ -468,11 +410,22 @@ func _statistics_row() -> Control:
 		app.profile.data.stats_choice = "granted" if on else "declined"
 		app.save()
 		app.analytics.allow(app.profile.analytics_ok())
-		if on and not app.profile.analytics_ok():
-			app.toast("数据统计只对 18 岁及以上玩家生效")
-		_style_toggle(toggle, on))
+		_style_toggle(toggle, on)
+		if on:
+			statistics_info())
 	row.add_child(toggle)
 	return row
+
+## What "Play statistics" counts, shown when the player turns it on (the
+## first-launch popup that said so is gone, 1.1.6).
+func statistics_info() -> void:
+	var info := _make("数据统计", true)
+	info.root.name = "StatisticsInfo"
+	info.body.add_child(Kit.text_block("统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。", 38))
+	if not app.profile.analytics_ok():
+		info.body.add_child(Kit.text_block("数据统计只对 18 岁及以上玩家生效", 38, Color("#D81B60")))
+	_button(info, "知道了", "pink", func(): close(info), Vector2(560, 130))
+	Kit.finish_popup(info)
 
 func restore_purchases() -> void:
 	if app.preview_active:
@@ -1535,7 +1488,6 @@ func debug_open(name: String) -> void:
 			await app.get_tree().process_frame
 			await app.get_tree().process_frame
 			(open.back() as Control).get_meta("open_language").call()
-		"privacy": privacy(func(): pass)
 		"lives": lives()
 		"checkin": checkin()
 		"age": age_question(func(_band): pass)

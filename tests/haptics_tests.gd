@@ -157,12 +157,8 @@ func _in_game() -> void:
 	await _frames()
 	await _wait(1.8)
 	await _frames()
-	var agree := _button(app.popups.open.back(), "同意并继续") if not app.popups.open.is_empty() else null
-	check(agree != null, "the terms come first")
-	if agree == null:
-		app.queue_free()
-		return
-	agree.pressed.emit()
+	# No terms popup (1.1.6): a new player is in level 1 at once.
+	check(app.popups.open.is_empty(), "no terms popup first")
 	await _frames(3)
 	check(app.page_name == "game", "level 1 opens")
 	var view = app.page.view

@@ -1,8 +1,7 @@
 extends SceneTree
 ## Play statistics (Firebase Analytics / GA4 since 1.1.5; GameAnalytics up to
-## 1.1.4): their own optional switch on the first-launch popup (off by
-## default, no extra popup) and in settings; "Agree and continue" alone agrees
-## to the terms and the game plays the same. Collection starts only for a
+## 1.1.4): the player's own switch in settings, off by default (there is no
+## first-launch terms popup since 1.1.6); turning it on says what is counted. Collection starts only for a
 ## player who turned them on and said 18 or older (not for teens, "prefer not
 ## to say" or no answer); otherwise it is turned off explicitly at start, and
 ## off again at once when switched off. 0.9.8's single agreement counts for
@@ -18,7 +17,7 @@ const Analytics = preload("res://scripts/services/analytics.gd")
 const Profile = preload("res://scripts/meta/profile.gd")
 const Lang = preload("res://scripts/core/lang.gd")
 const LANGS := ["zh", "zh_TW", "en", "de", "fr", "es_419", "it", "pt_BR", "ru", "tr", "id", "vi", "ja", "ko", "th", "hi", "ar"]
-const TEXTS := ["允许统计游戏数据(可选)", "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。", "数据统计", "统计 ID", "旧统计 ID", "数据统计只对 18 岁及以上玩家生效"]
+const TEXTS := ["统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。", "数据统计", "统计 ID", "旧统计 ID", "数据统计只对 18 岁及以上玩家生效"]
 const AGE_WORDS := ["under_13", "13_15", "16_17", "18_plus", "unknown", "age"]
 
 ## Stands in for CandyAnalytics (the Firebase bridge): records every call, in order.
@@ -111,10 +110,11 @@ func _profile() -> void:
 	var p := Profile.new(economy, path)
 	p.data = p._fresh(0)
 	check(p.data.stats_choice == "" and not p.analytics_ok(), "a new save has chosen nothing")
-	p.agree_privacy(false)
-	check(p.data.privacy_accepted and p.data.stats_choice == "declined" and not p.analytics_ok(), "agree to the terms only: no statistics")
-	p.agree_privacy(true)
-	check(p.data.stats_choice == "granted" and not p.analytics_ok(), "switched on but no age answer yet: none")
+	check(not p.has_method("agree_privacy"), "no terms agreement any more (1.1.6)")
+	p.data.stats_choice = "declined"
+	check(not p.analytics_ok(), "switched off in settings: no statistics")
+	p.data.stats_choice = "granted"
+	check(not p.analytics_ok(), "switched on but no age answer yet: none")
 	for band in ["under_13", "13_15", "16_17", "unknown", ""]:
 		p.data.age_band = band
 		check(not p.analytics_ok(), "switched on, age %s: none" % (band if band != "" else "not answered"))
@@ -219,47 +219,43 @@ func _toggle_named(app, node_name: String) -> Button:
 	return all[0] if not all.is_empty() else null
 
 func _app() -> void:
-	# First launch: the switch sits in the one popup, off; Agree alone plays on.
+	# First launch (1.1.6): no terms popup; statistics start off, nothing is sent.
 	var app = await _fixture("stats_new", {})
 	app.profile.data = app.profile._fresh(app.now())
 	var ga := FakeFirebase.new()
 	app.analytics.use_sdk(ga, "1.1.5", app.profile.analytics_ok())
-	app.popups.privacy(func(): pass)
-	await _frames(2)
-	check(app.popups.open.size() == 1, "one first-launch popup")
-	var pop: Control = app.popups.open.back()
-	var choice := _toggle_named(app, "StatisticsChoiceToggle")
-	check(choice != null and not choice.button_pressed, "the statistics switch is there, off")
-	check(not _find(pop, func(n): return n is Label and n.text == TEXTS[1]).is_empty(), "it says what is counted, for 18 or older, changeable in settings")
-	_pill(pop, "同意并继续").pressed.emit()
-	await _frames(2)
-	check(app.profile.data.privacy_accepted and app.profile.data.stats_choice == "declined" and ga.sent().is_empty(), "Agree with the switch off: terms only, nothing sent")
+	check(app.profile.data.stats_choice == "" and ga.sent().is_empty(), "a new player: no choice made for them, nothing sent")
 	app.profile.data.age_band = "18_plus"
 	app.analytics.allow(app.profile.analytics_ok())
-	check(ga.sent().is_empty(), "an adult who left it off: still nothing")
+	check(ga.sent().is_empty(), "an adult who never turned it on: still nothing")
 	app.queue_free()
 	await _frames(3)
 
-	# Switched on at first launch: nothing until the age answer, then adults only.
+	# Switched on in settings before the age answer: what is counted is shown;
+	# nothing until the age answer, then adults only.
 	for band in ["18_plus", "16_17", "13_15", "under_13", "unknown"]:
 		app = await _fixture("stats_on_" + band, {})
 		app.profile.data = app.profile._fresh(app.now())
 		app.profile.data.tutorial_done = true
 		ga = FakeFirebase.new()
 		app.analytics.use_sdk(ga, "1.1.5", app.profile.analytics_ok())
-		app.popups.privacy(func(): pass)
+		app.popups.settings()
 		await _frames(2)
-		choice = _toggle_named(app, "StatisticsChoiceToggle")
+		var choice := _toggle_named(app, "StatisticsToggle")
+		check(choice != null and not choice.button_pressed, "%s: the settings switch is there, off" % band)
 		if choice:
 			choice.button_pressed = true
-		_pill(app.popups.open.back(), "同意并继续").pressed.emit()
 		await _frames(2)
+		var info: Control = app.popups.open.back() if not app.popups.open.is_empty() else null
+		check(info != null and info.name == "StatisticsInfo" and not _find(info, func(n): return n is Label and n.text == TEXTS[1]).is_empty(), "%s: turning it on says what is counted, for 18 or older" % band)
+		app.popups.close_all()
 		check(app.profile.data.stats_choice == "granted" and ga.sent().is_empty(), "%s: switched on, but nothing before the age answer" % band)
 		app.debug_args["age_gate"] = "1"
 		app.ask_age()
 		await _frames(2)
-		pop = app.popups.open.back() if not app.popups.open.is_empty() else null
+		var pop: Control = app.popups.open.back() if not app.popups.open.is_empty() else null
 		var button: Node = _find(pop, func(n): return n.name == "Age_" + band).front() if pop and not _find(pop, func(n): return n.name == "Age_" + band).is_empty() else null
+		check(button != null, "%s: the age question comes before any statistics" % band)
 		if button:
 			button.pressed.emit()
 			await _frames(2)
@@ -283,6 +279,7 @@ func _app() -> void:
 	if toggle:
 		toggle.button_pressed = false
 		await _frames(1)
+		check(app.popups.open.size() == 1, "switching it off opens nothing more")
 		check(ga.calls.back() == ["stop"] and app.profile.data.stats_choice == "declined", "switching it off stops collection and is kept")
 	app.popups.close_all()
 	var kept_path: String = app.profile.path
@@ -340,20 +337,20 @@ func _app() -> void:
 	check(app.profile.data.stats_id == "" and _find(app.popup_layer, func(n): return n is Label and n.text.contains("ID")).is_empty(), "never sent: no statistics ID anywhere")
 	app.popups.close_all()
 
-	# Every language: the popup with its switch and settings fit the screen.
+	# Every language: what statistics count, and settings with the switch, fit the screen.
 	ga = FakeFirebase.new()
 	app.analytics.use_sdk(ga, "1.1.5", false)
 	for lang in LANGS:
 		app.set_language(lang)
 		app.popups.close_all()
-		app.popups.privacy(func(): pass)
+		app.popups.statistics_info()
 		await _frames(2)
-		pop = app.popups.open.back()
+		var pop: Control = app.popups.open.back()
 		var panel: Control = pop.get_child(1)
 		var r := Rect2(panel.global_position, panel.size)
-		check(r.position.y >= 0 and r.end.y <= 1920, "%s: the first-launch popup fits the screen (%s)" % [lang, r])
+		check(r.position.y >= 0 and r.end.y <= 1920, "%s: the statistics note fits the screen (%s)" % [lang, r])
 		var raw := _find(pop, func(n): return n is Label and n.visible and n.text != "" and Lang.looks_untranslated(TranslationServer.translate(n.text)))
-		check(raw.is_empty(), "%s: the first-launch popup is translated (%s)" % [lang, raw.map(func(l): return TranslationServer.translate(l.text))])
+		check(raw.is_empty(), "%s: the statistics note is translated (%s)" % [lang, raw.map(func(l): return TranslationServer.translate(l.text))])
 		app.popups.close_all()
 		app.popups.settings()
 		await _frames(2)
