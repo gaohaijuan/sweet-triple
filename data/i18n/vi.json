@@ -338,5 +338,9 @@
   "统计 ID": "ID thống kê",
   "允许统计游戏数据(可选)": "Cho phép thống kê trò chơi (tùy chọn)",
   "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Kết quả màn chơi, quảng cáo, mua hàng và thông tin thiết bị, để cải thiện trò chơi; không có tên, liên hệ hay ID quảng cáo. Chỉ áp dụng cho người từ 18 tuổi; có thể đổi bất cứ lúc nào trong Cài đặt.",
-  "数据统计只对 18 岁及以上玩家生效": "Thống kê trò chơi chỉ áp dụng cho người từ 18 tuổi"
+  "数据统计只对 18 岁及以上玩家生效": "Thống kê trò chơi chỉ áp dụng cho người từ 18 tuổi",
+  "存档无法读取": "Không đọc được dữ liệu lưu",
+  "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Tệp lưu bị hỏng và không có bản sao lưu dùng được. Tệp gốc đã được giữ lại và sẽ không bị xóa.\nChạm bên dưới để bắt đầu lại từ màn 1.",
+  "开始新进度": "Bắt đầu mới",
+  "存档已损坏，已从最近的备份恢复": "Dữ liệu lưu bị hỏng và đã được khôi phục từ bản sao lưu gần nhất"
 }

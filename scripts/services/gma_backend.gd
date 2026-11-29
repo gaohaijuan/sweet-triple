@@ -63,7 +63,15 @@ var started := false
 var _rewarded_ready := false
 var _loading_rewarded := false
 var _showing: Callable          # the result handler of the ad on screen
-var _showing_number := -1       # its number from CandyAds (late events of others are ignored)
+var _showing_number := -1       # its number from CandyAds (late events of others are ignored); 0 while asking
+var _early_events: Array[String] = []   # events that came back before rewardedShow() returned the number
+## Some ad sources report the reward a moment after the ad's close: a close
+## without it waits this long before it counts as closed early.
+var reward_grace_seconds := 2.0
+## No word at all from the bridge this long after asking it to show: failed.
+var show_timeout_seconds := 10.0
+## Back in the game after the ad went up, but no close: closed this long after.
+var resume_grace_seconds := 5.0
 var _update_handlers: Array = []
 var _form_handlers: Array = []
 var _held: Array[Callable] = []
@@ -364,34 +372,103 @@ func show_rewarded(done: Callable) -> void:
 		return
 	_show_loaded_rewarded(func(result: String): done.call(result == "earned"))
 
-## "earned" only when the reward was earned and the ad was then closed;
-## "cancelled" when closed before; "failed" when it could not show.
+## Settles exactly once, on every way an ad can end: "earned" when the
+## reward was earned and the ad closed (the reward may come up to
+## reward_grace_seconds after the close); "cancelled" when it closed without
+## one; "failed" when it could not show, the bridge failed, or nothing at all
+## came back within show_timeout_seconds. Back in the game with no close, the
+## ad counts as closed after resume_grace_seconds. Later events are ignored.
 func _show_loaded_rewarded(done: Callable) -> void:
 	_rewarded_ready = false
-	var earned := [false]
-	var settled := [false]
-	_showing = func(event: String):
-		if settled[0]:
+	var st := {"earned": false, "closed": false, "heard": false, "settled": false}
+	var settle := func(result: String):
+		if st.settled:
 			return
-		if event == "earned":
-			earned[0] = true
-			_qa_line("ADS reward_earned")
-			return
-		if event == "shown":
-			_qa_line("ADS shown")
-			return
-		settled[0] = true
+		st.settled = true
 		_showing = Callable()
-		var result := ("earned" if earned[0] else "cancelled") if event == "closed" else "failed"
+		_showing_number = -1
+		_early_events.clear()
 		_qa_line("ADS closed result=%s" % result)
 		_load_rewarded()
 		done.call(result)
-	_showing_number = int(bridge.rewardedShow()) if bridge else -1
+	var closed := func():
+		if st.closed:
+			return
+		st.closed = true
+		if st.earned:
+			settle.call("earned")
+		else:
+			_after(reward_grace_seconds, func(): settle.call("earned" if st.earned else "cancelled"))
+	_showing = func(event: String):
+		if st.settled:
+			return
+		match event:
+			"shown":
+				st.heard = true
+				_qa_line("ADS shown")
+			"earned":
+				st.heard = true
+				st.earned = true
+				_qa_line("ADS reward_earned")
+				if st.closed:
+					settle.call("earned")
+			"closed":
+				st.heard = true
+				closed.call()
+			"resumed":
+				# The game is in front again: the ad is gone even if its close
+				# never comes.
+				if st.heard and not st.closed:
+					_after(resume_grace_seconds, func(): closed.call())
+			"timeout":
+				if not st.heard:
+					settle.call("failed")
+			_:
+				settle.call("failed")
+	if bridge == null:
+		settle.call("failed")
+		return
+	_showing_number = 0
+	_early_events.clear()
+	var number = bridge.rewardedShow()
+	if st.settled:
+		return
+	_showing_number = int(number) if (number is int or number is float) and int(number) > 0 else -1
+	if _showing_number < 0:
+		settle.call("failed")
+		return
+	var early := _early_events.duplicate()
+	_early_events.clear()
+	for event in early:
+		_on_rewarded_event(event)
+	if not st.settled:
+		_after(show_timeout_seconds, func(): if _showing.is_valid(): _showing.call("timeout"))
 
-## "<number> <event> [detail]": only the ad on screen settles.
+## "<number> <event> [detail]": only the ad on screen settles. A failure the
+## bridge could not number (an older bridge without an activity) can only be
+## the ad being asked for now.
 func _on_rewarded_event(event: String) -> void:
-	if _showing.is_valid() and int(event.get_slice(" ", 0)) == _showing_number:
+	if not _showing.is_valid():
+		return
+	var head := event.get_slice(" ", 0)
+	if _showing_number == 0:
+		_early_events.append(event)
+		return
+	if not head.is_valid_int():
+		_showing.call("failed")
+	elif int(head) == _showing_number:
 		_showing.call(event.get_slice(" ", 1))
+
+## `step` after `seconds` of game time (at once when out of the tree).
+func _after(seconds: float, step: Callable) -> void:
+	if is_inside_tree() and seconds > 0.0:
+		get_tree().create_timer(seconds).timeout.connect(step)
+	else:
+		step.call()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and _showing.is_valid() and _showing_number > 0:
+		_showing.call("resumed")
 
 ## Rewarded-only builds never load an interstitial; the player is never kept waiting.
 func show_interstitial(done: Callable) -> void:

@@ -338,5 +338,9 @@
   "统计 ID": "İstatistik kimliği",
   "允许统计游戏数据(可选)": "Oyun istatistiklerine izin ver (isteğe bağlı)",
   "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Oyunu geliştirmek için bölüm, reklam ve satın alma sonuçları ile cihaz bilgileri; ad, iletişim bilgisi veya reklam kimliği yok. Yalnızca 18 yaş ve üstü için; Ayarlar'dan istediğin zaman değiştir.",
-  "数据统计只对 18 岁及以上玩家生效": "Oyun istatistikleri yalnızca 18 yaş ve üstü oyuncular için geçerli"
+  "数据统计只对 18 岁及以上玩家生效": "Oyun istatistikleri yalnızca 18 yaş ve üstü oyuncular için geçerli",
+  "存档无法读取": "Kayıt okunamıyor",
+  "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Kayıt dosyan bozuk ve kullanılabilir bir yedek yok. Orijinal dosya saklandı, silinmeyecek.\nSeviye 1'den yeniden başlamak için aşağıya dokun.",
+  "开始新进度": "Yeniden başla",
+  "存档已损坏，已从最近的备份恢复": "Kaydın bozulmuştu, son yedekten geri yüklendi"
 }

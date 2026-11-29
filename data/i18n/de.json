@@ -338,5 +338,9 @@
   "统计 ID": "Statistik-ID",
   "允许统计游戏数据(可选)": "Spielstatistik erlauben (optional)",
   "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Level-, Werbe- und Kaufergebnisse sowie Geräteangaben, um das Spiel zu verbessern; ohne Namen, Kontaktdaten oder Werbe-ID. Nur für Spieler ab 18; jederzeit in den Einstellungen änderbar.",
-  "数据统计只对 18 岁及以上玩家生效": "Die Spielstatistik gilt nur für Spieler ab 18"
+  "数据统计只对 18 岁及以上玩家生效": "Die Spielstatistik gilt nur für Spieler ab 18",
+  "存档无法读取": "Spielstand nicht lesbar",
+  "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Dein Spielstand ist beschädigt und es gibt keine brauchbare Sicherung. Die Originaldatei wurde aufbewahrt und wird nicht gelöscht.\nTippe unten, um ab Level 1 neu zu beginnen.",
+  "开始新进度": "Neu beginnen",
+  "存档已损坏，已从最近的备份恢复": "Dein Spielstand war beschädigt und wurde aus der letzten Sicherung wiederhergestellt"
 }

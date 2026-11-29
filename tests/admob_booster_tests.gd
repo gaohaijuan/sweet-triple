@@ -95,6 +95,8 @@ func _run() -> void:
 	var backend := GmaBackend.new()
 	var fake := FakeAds.new()
 	backend.bridge = fake
+	# A close without the reward waits this window for a late one (1.0.5).
+	backend.reward_grace_seconds = 0.2
 	root.add_child(fake)
 	backend._rewarded_consent_updated = true
 	root.add_child(app.popup_layer)
@@ -138,6 +140,8 @@ func _exercise_reward_paths(app: PopupApp, popups: Popups, service: Node, backen
 	_check(fake.shows == 1, "a duplicate button press does not start another ad")
 	fake.play("closed", cancelled)
 	await process_frame
+	_check(service.busy and _ad_events.is_empty(), "a close without the reward waits briefly for a late one")
+	await create_timer(0.4).timeout
 	_check(_unchanged(app, initial_left) and _ad_events == [false], "early dismiss gives no item and consumes no quota")
 	_check(not service.busy and not button.disabled, "early dismiss releases playback and allows retry")
 	_check(AudioServer.is_bus_mute(0) == initial_mute, "early dismiss restores the original game audio state")

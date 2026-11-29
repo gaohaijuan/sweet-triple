@@ -36,6 +36,16 @@ func setup(owner_app, _args: Dictionary) -> void:
 	tw.tween_callback(_loaded)
 
 func _loaded() -> void:
+	# An unreadable save is never written over without the player knowing.
+	match app.profile.load_state:
+		"unreadable":
+			app.popups.save_unreadable(_after_save_check)
+			return
+		"restored":
+			app.toast(tr("存档已损坏，已从最近的备份恢复"), true)
+	_after_save_check()
+
+func _after_save_check() -> void:
 	if app.profile.data.privacy_accepted:
 		_start()
 	else:

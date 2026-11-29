@@ -338,5 +338,9 @@
   "统计 ID": "ID statistik",
   "允许统计游戏数据(可选)": "Izinkan statistik permainan (opsional)",
   "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Hasil level, iklan, dan pembelian serta info perangkat, untuk meningkatkan game; tanpa nama, kontak, atau ID iklan. Hanya untuk pemain 18 tahun ke atas; ubah kapan saja di Pengaturan.",
-  "数据统计只对 18 岁及以上玩家生效": "Statistik permainan hanya berlaku untuk pemain 18 tahun ke atas"
+  "数据统计只对 18 岁及以上玩家生效": "Statistik permainan hanya berlaku untuk pemain 18 tahun ke atas",
+  "存档无法读取": "Data simpanan tidak terbaca",
+  "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "File simpanan rusak dan tidak ada cadangan yang bisa dipakai. File asli tetap disimpan dan tidak akan dihapus.\nKetuk di bawah untuk mulai lagi dari Level 1.",
+  "开始新进度": "Mulai dari awal",
+  "存档已损坏，已从最近的备份恢复": "Simpanan rusak dan telah dipulihkan dari cadangan terakhir"
 }

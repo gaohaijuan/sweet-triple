@@ -132,6 +132,8 @@ func _reward_checks() -> void:
 	service.store = true
 	backend.rewarded_unit = REWARDED
 	backend._rewarded_consent_updated = true
+	# Settled at the close here; the late-reward window is checked below.
+	backend.reward_grace_seconds = 0.0
 	var results: Array = []
 	var done := func(earned: bool): results.append(earned)
 
@@ -159,6 +161,44 @@ func _reward_checks() -> void:
 	fake.play("closed")
 	await process_frame
 	_check(results == [false, false, false, true], "a completed view gives exactly one reward")
+
+	# The reward reported just after the close (some ad sources) still pays, once.
+	backend.reward_grace_seconds = 0.3
+	results.clear()
+	backend._rewarded_ready = true
+	service.show_rewarded("booster", done)
+	fake.play("shown")
+	fake.play("closed")
+	_check(results.is_empty() and service.busy, "closed before the reward: the service waits for it")
+	await create_timer(0.1).timeout
+	fake.play("earned")
+	fake.play("closed")
+	await create_timer(0.5).timeout
+	_check(results == [true] and not service.busy, "the reward after the close pays once and frees the service (%s)" % [results])
+
+	# A bridge failure with no showing number (no activity) frees the service.
+	results.clear()
+	backend._rewarded_ready = true
+	service.show_rewarded("booster", done)
+	fake.rewarded_event.emit("failed no_activity")
+	await process_frame
+	_check(results == [false] and not service.busy, "an unnumbered failure gives no reward and leaves the service free (%s)" % [results])
+	var shown_before: int = fake.shows
+	backend._rewarded_ready = true
+	service.show_rewarded("booster", done)
+	_check(fake.shows == shown_before + 1 and service.busy, "the next request goes on to the ad")
+	fake.play("earned")
+	fake.play("closed")
+	await process_frame
+	_check(results == [false, true] and not service.busy, "and pays on its own completion")
+
+	# No answer at all from the bridge: no reward after the timeout, service free.
+	backend.show_timeout_seconds = 0.3
+	results.clear()
+	backend._rewarded_ready = true
+	service.show_rewarded("booster", done)
+	await create_timer(0.5).timeout
+	_check(results == [false] and not service.busy, "no answer: no reward after the timeout, service free (%s)" % [results])
 	_check(not backend.has_method("_load_interstitial"), "the store backend has no interstitial at all")
 	service.queue_free()
 	fake.queue_free()

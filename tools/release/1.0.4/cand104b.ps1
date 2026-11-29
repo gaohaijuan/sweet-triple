@@ -1,6 +1,8 @@
 $ProgressPreference="SilentlyContinue"
 $ErrorActionPreference = 'Continue'
-$R='C:\work\sweet-triple'; $V='1.0.4'; $Code=47
+$R='C:\work\sweet-triple'
+# Version name and code from the one source (project.godot + the root Google Play preset); stops on a mismatch
+. "$R\tools\release\version.ps1" -Root $R
 $C="C:\work\sweet-play-candidate-104"; $P="$C\project"; $O="$C\out"
 $E='C:\work\sweet-triple-launch\engine\Godot_v4.7.2-stable_win64_console.exe'
 New-Item -ItemType Directory -Force $P,$O | Out-Null
@@ -76,4 +78,6 @@ $exited = $p.HasExited; if(-not $exited){ Stop-Process -Id $p.Id -Force -EA 0 }
 "export exited=$exited minutes=$([int]((Get-Date) - $t0).TotalMinutes) aab=$(Test-Path $aab)"
 "--- export log errors"; Get-Content "$C\export.log","$C\export_err.log" | ? { $_ -match 'SCRIPT ERROR|ERROR:|FAILED' } | select -First 10
 Get-ChildItem $O | % { "{0} {1} {2}" -f $_.Name,$_.Length,(Get-FileHash $_.FullName).Hash }
+# Offline: the bundle's own manifest carries the package, version and code
+if(-not (Test-BundleVersion $aab $V $Code)){ "STOP: bundle version check failed"; exit 1 }
 "CAND BUILD DONE"

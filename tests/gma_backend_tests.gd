@@ -50,9 +50,14 @@ class FakeBridge extends Node:
 	func rewardedLoad(unit: String) -> void: calls.append(["rewardedLoad"])
 	func rewardedDiscard() -> void: calls.append(["rewardedDiscard"])
 	var shows := 0
+	## Emitted from inside rewardedShow(), before it returns the number (the
+	## bridge failing at once): "%d ..." is filled with that number.
+	var sync_event := ""
 	func rewardedShow() -> int:
 		calls.append(["rewardedShow"])
 		shows += 1
+		if sync_event != "":
+			rewarded_event.emit(sync_event % shows if sync_event.contains("%d") else sync_event)
 		return shows
 	func openAdInspector() -> void: pass
 	func named(n: String) -> Array: return calls.filter(func(c): return c[0] == n)
@@ -77,6 +82,8 @@ func _backend(fake: FakeBridge, config := {}) -> Node:
 	var b = Backend.new()
 	b.bridge = fake
 	b.age_config = config
+	# These checks settle at the close; the late-reward window has its own below.
+	b.reward_grace_seconds = 0.0
 	root.add_child(fake)
 	root.add_child(b)
 	return b
@@ -248,7 +255,117 @@ func _run() -> void:
 	b.queue_free(); fake.queue_free()
 	await _frames()
 
+	await _ending_checks()
+
 	print("gma_backend_tests: %d checks, %d failures" % [checks, failures.size()])
 	for f in failures:
 		print("FAIL ", f)
 	quit(0 if failures.is_empty() else 1)
+
+## Every way a showing can end settles it exactly once, and the next ad can
+## follow: the reward reported after the close (some ad sources do), a close
+## with no reward, a failure the bridge could not number, a failure before the
+## number came back, no answer at all, and the game resumed with no close.
+func _ending_checks() -> void:
+	var fake := FakeBridge.new()
+	var b = _backend(fake)
+	b.reward_grace_seconds = 0.3
+	b.show_timeout_seconds = 0.3
+	b.resume_grace_seconds = 0.3
+	b.start_rewarded_only("unit")
+	await _frames()
+	var got: Array = []
+	var take := func(ok): got.append(ok)
+
+	# Closed first, earned a moment later: one reward.
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	fake.rewarded_event.emit("%d shown" % fake.shows)
+	fake.rewarded_event.emit("%d closed" % fake.shows)
+	check(got.is_empty(), "closed before the reward: not settled at once (it may still come)")
+	await create_timer(0.1).timeout
+	fake.rewarded_event.emit("%d earned" % fake.shows)
+	fake.rewarded_event.emit("%d earned" % fake.shows)
+	fake.rewarded_event.emit("%d closed" % fake.shows)
+	await create_timer(0.5).timeout
+	check(got == [true], "the reward after the close pays, once (%s)" % [got])
+
+	# Closed with no reward: nothing, once the window passes; a later reward is too late.
+	got.clear()
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	fake.rewarded_event.emit("%d shown" % fake.shows)
+	fake.rewarded_event.emit("%d closed" % fake.shows)
+	await create_timer(0.5).timeout
+	fake.rewarded_event.emit("%d earned" % fake.shows)
+	check(got == [false], "closed without the reward: nothing, once (%s)" % [got])
+
+	# An unnumbered failure (no activity, older bridge): failed at once, not stuck.
+	got.clear()
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	fake.rewarded_event.emit("failed no_activity")
+	check(got == [false], "an unnumbered bridge failure ends the showing (%s)" % [got])
+	var shows_before: int = fake.named("rewardedShow").size()
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	check(fake.named("rewardedShow").size() == shows_before + 1, "and the next ad can be shown")
+	fake.rewarded_event.emit("%d earned" % fake.shows)
+	fake.rewarded_event.emit("%d closed" % fake.shows)
+	check(got == [false, true], "which pays on its own events")
+
+	# A numbered failure that comes back before rewardedShow() returns.
+	got.clear()
+	fake.sync_event = "%d show_failed no_activity"
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	check(got == [false], "a failure before the number came back still ends the showing (%s)" % [got])
+	fake.sync_event = "failed no_activity"
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	check(got == [false, false], "and so does an unnumbered one")
+	fake.sync_event = ""
+
+	# No answer at all: failed after the timeout, never a reward.
+	got.clear()
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	await create_timer(0.5).timeout
+	check(got == [false], "no word from the bridge: failed after the timeout (%s)" % [got])
+	fake.rewarded_event.emit("%d earned" % fake.shows)
+	fake.rewarded_event.emit("%d closed" % fake.shows)
+	check(got == [false], "and its late events change nothing")
+
+	# Shown, then back in the game with no close: closed after the grace.
+	for earned in [false, true]:
+		got.clear()
+		fake.rewarded_loaded.emit(fake.config)
+		b.show_rewarded(take)
+		fake.rewarded_event.emit("%d shown" % fake.shows)
+		if earned:
+			fake.rewarded_event.emit("%d earned" % fake.shows)
+		b.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		await create_timer(0.8).timeout
+		check(got == [earned], "back in the game with no close (%s): settled as %s (%s)" % ["earned" if earned else "not earned", earned, got])
+	b.queue_free(); fake.queue_free()
+	await _frames()
+
+	# The real defaults: a reward up to 2 s after the close still counts.
+	fake = FakeBridge.new()
+	b = _backend(fake)
+	var defaults = Backend.new()
+	b.reward_grace_seconds = defaults.reward_grace_seconds
+	defaults.free()
+	check(is_equal_approx(b.reward_grace_seconds, 2.0), "the late-reward window is 2 s")
+	b.start_rewarded_only("unit")
+	await _frames()
+	got.clear()
+	fake.rewarded_loaded.emit(fake.config)
+	b.show_rewarded(take)
+	fake.rewarded_event.emit("%d closed" % fake.shows)
+	await create_timer(1.0).timeout
+	fake.rewarded_event.emit("%d earned" % fake.shows)
+	await _frames()
+	check(got == [true], "a reward 1 s after the close pays (%s)" % [got])
+	b.queue_free(); fake.queue_free()
+	await _frames()

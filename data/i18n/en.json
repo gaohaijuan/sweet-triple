@@ -338,5 +338,9 @@
   "统计 ID": "Statistics ID",
   "允许统计游戏数据(可选)": "Allow play statistics (optional)",
   "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Level, ad and purchase results plus device details, to improve the game; no name, contact details or advertising ID. Only for players 18 or over; change it any time in Settings.",
-  "数据统计只对 18 岁及以上玩家生效": "Play statistics apply only to players 18 or over"
+  "数据统计只对 18 岁及以上玩家生效": "Play statistics apply only to players 18 or over",
+  "存档无法读取": "Save Can't Be Read",
+  "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Your save file is damaged and there is no usable backup. The original file has been kept and will not be deleted.\nTap below to start new progress from Level 1.",
+  "开始新进度": "Start Over",
+  "存档已损坏，已从最近的备份恢复": "Your save was damaged and has been restored from the latest backup"
 }

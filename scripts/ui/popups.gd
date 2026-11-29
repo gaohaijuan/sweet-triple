@@ -239,6 +239,19 @@ func privacy(on_accept: Callable) -> void:
 	info.body.add_child(Kit.row(row_buttons, 150))
 	Kit.finish_popup(info)
 
+## The save could not be read and there is no good backup (Profile.load_state
+## "unreadable"): the file is kept as it was (a copy beside it) and nothing is
+## saved over it until the player chooses new progress here.
+func save_unreadable(on_start: Callable) -> void:
+	var info := _make("存档无法读取")
+	info.body.add_child(Kit.text_block("存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。", 40))
+	_button(info, "开始新进度", "pink", func():
+		app.profile.start_over()
+		app.save()
+		close(info)
+		on_start.call(), Vector2(600, 150))
+	Kit.finish_popup(info)
+
 ## A page address from data/legal.json: one string, or one per language with
 ## "en" as the fallback ({"zh": ..., "en": ...}).
 func legal_url(key: String) -> String:

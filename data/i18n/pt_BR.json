@@ -338,5 +338,9 @@
   "统计 ID": "ID de estatísticas",
   "允许统计游戏数据(可选)": "Permitir estatísticas de jogo (opcional)",
   "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Resultados de fases, anúncios e compras e dados do aparelho, para melhorar o jogo; sem nome, contato ou ID de publicidade. Só para maiores de 18; altere quando quiser nas Configurações.",
-  "数据统计只对 18 岁及以上玩家生效": "As estatísticas de jogo valem só para maiores de 18"
+  "数据统计只对 18 岁及以上玩家生效": "As estatísticas de jogo valem só para maiores de 18",
+  "存档无法读取": "Não foi possível ler o progresso",
+  "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Seu arquivo de progresso está danificado e não há backup utilizável. O arquivo original foi guardado e não será apagado.\nToque abaixo para começar de novo no nível 1.",
+  "开始新进度": "Começar de novo",
+  "存档已损坏，已从最近的备份恢复": "Seu progresso estava danificado e foi restaurado do último backup"
 }

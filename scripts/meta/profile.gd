@@ -13,6 +13,16 @@ var economy: Dictionary
 var data: Dictionary
 var path := SAVE_PATH
 var ads_off := false      # build without ads (app sets it; not saved)
+## How the save was found by the last load_or_create: "new" (no save file
+## yet), "ok", "restored" (the file could not be read, so the newest good
+## backup was loaded) or "unreadable" (it could not be read and there is no
+## good backup: nothing is saved until the player starts new progress in the
+## recovery popup, start_over). An unreadable file is always copied aside
+## first (damaged_copy) and never deleted.
+var load_state := "new"
+var damaged_copy := ""
+var _hold_saves := false
+var _main_good := false   # the file at `path` is a good save (backed up before it is replaced)
 var iap_off := false      # build without in-app purchases (app sets it; not saved)
 
 func _init(economy_def: Dictionary, save_path := SAVE_PATH) -> void:
@@ -50,19 +60,77 @@ func _fresh(now: int) -> Dictionary:
 
 func load_or_create(now: int) -> void:
 	data = _fresh(now)
+	load_state = "new"
+	damaged_copy = ""
+	_hold_saves = false
+	_main_good = false
+	var parsed = null
+	# No file at all is a first start (or the player cleared the game's data):
+	# a new save, never an old backup brought back.
 	if FileAccess.file_exists(path):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if parsed is Dictionary:
-			for k in parsed:
-				data[k] = parsed[k]
-			# A save from before the first-run tutorial never replays it.
-			if not parsed.has("tutorial_done"):
-				data.tutorial_done = true
+		parsed = read_save(path)
+		if parsed != null:
+			load_state = "ok"
+			_main_good = true
+		else:
+			damaged_copy = _keep_damaged(now)
+			parsed = _newest_backup()
+			load_state = "restored" if parsed != null else "unreadable"
+			_hold_saves = parsed == null
+	if parsed is Dictionary:
+		for k in parsed:
+			data[k] = parsed[k]
+		# A save from before the first-run tutorial never replays it.
+		if not parsed.has("tutorial_done"):
+			data.tutorial_done = true
 	if data.first_day == "":
 		data.first_day = day_key(now)
 	_normalize()
 
+## The save at `file` as a dictionary, or null when it is missing, empty,
+## cut short or not a save.
+static func read_save(file: String) -> Variant:
+	if not FileAccess.file_exists(file):
+		return null
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(file)) != OK:
+		return null
+	return json.data if json.data is Dictionary and not json.data.is_empty() else null
+
+## The newest good copy beside an unreadable save: the backup of the last
+## good save, or a complete new save whose final rename was cut off.
+func _newest_backup() -> Variant:
+	var best = null
+	var best_time := -1
+	for file in [path + ".bak", path + ".tmp"]:
+		var parsed = read_save(file)
+		if parsed != null and int(FileAccess.get_modified_time(file)) > best_time:
+			best = parsed
+			best_time = int(FileAccess.get_modified_time(file))
+	return best
+
+## Copies the unreadable save aside (never over an earlier copy); "" if it could not.
+func _keep_damaged(now: int) -> String:
+	var copy := "%s.damaged-%d" % [path, now]
+	var n := 1
+	while FileAccess.file_exists(copy):
+		copy = "%s.damaged-%d-%d" % [path, now, n]
+		n += 1
+	return copy if DirAccess.copy_absolute(path, copy) == OK else ""
+
+## The recovery popup: the player chose new progress over the unreadable
+## save (whose copy stays beside it); saving goes on from here.
+func start_over() -> void:
+	_hold_saves = false
+	load_state = "started_over"
+
+## Whether save() writes (false while an unreadable save waits for the player).
+func saves_held() -> bool:
+	return _hold_saves
+
 func save() -> bool:
+	if _hold_saves:
+		return false
 	var temporary := path + ".tmp"
 	var payload := JSON.stringify(data)
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
@@ -72,7 +140,17 @@ func save() -> bool:
 	file.flush()
 	var written := file.get_error() == OK and file.get_length() == payload.to_utf8_buffer().size()
 	file.close()
-	return written and DirAccess.rename_absolute(temporary, path) == OK
+	if not written:
+		return false
+	# The good save being replaced becomes the backup (written aside first,
+	# so a cut-off copy never replaces the previous backup).
+	if _main_good and FileAccess.file_exists(path):
+		if DirAccess.copy_absolute(path, path + ".bak.tmp") == OK:
+			DirAccess.rename_absolute(path + ".bak.tmp", path + ".bak")
+	if DirAccess.rename_absolute(temporary, path) != OK:
+		return false
+	_main_good = true
+	return true
 
 func _normalize() -> void:
 	if not data.purchase_receipts is Dictionary:

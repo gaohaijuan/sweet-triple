@@ -338,5 +338,9 @@
   "统计 ID": "ID statistiche",
   "允许统计游戏数据(可选)": "Consenti statistiche di gioco (facoltativo)",
   "统计关卡、广告和购买结果及设备信息,用于改进游戏;不含姓名、联系方式和广告 ID。只对 18 岁及以上玩家生效,可随时在设置中更改。": "Risultati di livelli, annunci e acquisti e dati del dispositivo, per migliorare il gioco; niente nome, contatti o ID pubblicità. Solo per chi ha 18 anni o più; modificabile in qualsiasi momento nelle Impostazioni.",
-  "数据统计只对 18 岁及以上玩家生效": "Le statistiche di gioco valgono solo per chi ha 18 anni o più"
+  "数据统计只对 18 岁及以上玩家生效": "Le statistiche di gioco valgono solo per chi ha 18 anni o più",
+  "存档无法读取": "Salvataggio illeggibile",
+  "存档文件已损坏，也没有可用的备份。原文件已另存保留，不会被删除。\n点下方按钮从第 1 关开始新进度。": "Il salvataggio è danneggiato e non c'è un backup utilizzabile. Il file originale è stato conservato e non verrà eliminato.\nTocca sotto per ricominciare dal livello 1.",
+  "开始新进度": "Ricomincia da capo",
+  "存档已损坏，已从最近的备份恢复": "Il salvataggio era danneggiato ed è stato ripristinato dall'ultimo backup"
 }

@@ -73,16 +73,26 @@ public class CandyAds extends GodotPlugin {
 	}
 
 	private boolean onUi(Runnable step, String signal) {
+		return onUi(step, signal, "failed ");
+	}
+
+	/**
+	 * Runs `step` on the UI thread; when it cannot run (no activity) or throws,
+	 * `signal` reports `failPrefix` + the reason, so a rewarded showing's
+	 * failure carries its number ("<number> show_failed ...") like its other
+	 * events and the game never waits for an ad that will not come.
+	 */
+	private boolean onUi(Runnable step, String signal, String failPrefix) {
 		Activity activity = getActivity();
 		if (activity == null) {
-			emitSignal(signal, "failed no_activity");
+			emitSignal(signal, failPrefix + "no_activity");
 			return false;
 		}
 		activity.runOnUiThread(() -> {
 			try {
 				step.run();
 			} catch (Throwable e) {
-				emitSignal(signal, "failed " + e.getClass().getSimpleName());
+				emitSignal(signal, failPrefix + e.getClass().getSimpleName());
 			}
 		});
 		return true;
@@ -310,8 +320,10 @@ public class CandyAds extends GodotPlugin {
 	/**
 	 * Shows the loaded ad and returns this showing's number; rewarded_event
 	 * reports "<number> shown", "<number> earned" (the reward was earned),
-	 * "<number> closed" (dismissed) or "<number> show_failed <code>", so a late
-	 * event from an earlier ad never settles a later one.
+	 * "<number> closed" (dismissed) or "<number> show_failed <code|reason>",
+	 * every one of them numbered (also when there is no activity or the show
+	 * throws), so a late event from an earlier ad never settles a later one.
+	 * Some ad sources report "earned" just after "closed"; the game allows for it.
 	 */
 	@UsedByGodot
 	public int rewardedShow() {
@@ -341,7 +353,7 @@ public class CandyAds extends GodotPlugin {
 				}
 			});
 			ad.show(getActivity(), item -> emitSignal("rewarded_event", tag + "earned"));
-		}, "rewarded_event");
+		}, "rewarded_event", tag + "show_failed ");
 		return number;
 	}
 

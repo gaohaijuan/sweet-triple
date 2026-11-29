@@ -9,3 +9,9 @@ Scripts that produced each Play candidate, kept as a record. `1.0.1/` built 1.0.
 They were run on the Windows build PC and still name the old locations: the repo at C:\work\sweet-triple, the Godot engine under C:\work\sweet-triple-launch\engine, the Android template and bundletool from C:\work\sweet-play-internal-052, the JDK under C:\work\android. Since the 2026-11-28 move, the projects live under E:\Projects and the toolchain belongs in E:\Toolchain; adjust those paths before reuse.
 
 Keys are never in these scripts: the GameAnalytics keys are read from C:\work\secrets (now E:\Vault\work-secrets) into the build copy only, and only their lengths are printed.
+
+## One version source (from 1.0.4's scripts on)
+
+The version name is `config/version` in project.godot and the code is `version/code` of the root "Google Play" preset in export_presets.cfg; every root preset that builds com.candyhouse.game carries the same name and code, so a direct export from the editor can never ship an old code. A version bump changes project.godot and those presets together. Build scripts never type a version: they dot-source `version.ps1` (which stops on any mismatch) and, after the export, confirm the bundle's own manifest offline with `Test-BundleVersion`. `tests/release_version_tests.gd` checks the same rules headless.
+
+`1.0.6/` builds 1.0.6 (49): `build106.ps1` desktop preview; `cand106b.ps1`, `qa106b.ps1`, `qa106m.ps1` the Play candidate and QA builds (version from `version.ps1`).
