@@ -72,7 +72,8 @@ func _ad_button(info: Dictionary, text: String, kind: String, reward: Callable) 
 			if ok:
 				app.profile.note_ad(kind, app.now())
 				reward.call()
-				app.save()))
+				app.save()
+				_reward_granted(kind)))
 	if _ad_icon() != "":
 		Kit.pill_icon(b, _ad_icon())
 	b.visible = app.ads.can_offer_rewarded(kind)
@@ -80,6 +81,11 @@ func _ad_button(info: Dictionary, text: String, kind: String, reward: Callable) 
 		b.disabled = true
 		b.modulate.a = 0.5
 	return b
+
+## A rewarded offer's reward was credited (statistics: reward_granted).
+func _reward_granted(kind: String) -> void:
+	if app.get("analytics"):
+		app.analytics.reward_granted(kind, bool(app.profile.data.no_ads))
 
 ## Pill placed at a mockup rect inside an absolute-layout box.
 func _pill_at(box: Control, text: String, style: String, rect: Rect2, action: Callable, icon := "") -> TextureButton:
@@ -112,6 +118,7 @@ func _ad_pill_at(box: Control, text: String, kind: String, rect: Rect2, reward: 
 				app.profile.note_ad(kind, app.now())
 				reward.call()
 				app.save()
+				_reward_granted(kind)
 			# A reward that closed the popup leaves the pill disabled until the
 			# popup is freed, so a second tap in the same frame (Ad Skip pays at
 			# once) cannot pay or use a try again.
@@ -190,7 +197,7 @@ func privacy(on_accept: Callable) -> void:
 	info.body.add_child(welcome)
 	# Play statistics: their own optional switch, off until the player turns
 	# it on; "Agree and continue" alone agrees to the terms only and the game
-	# plays the same either way (GameAnalytics' developer policy).
+	# plays the same either way (consent before any data is collected).
 	var stats_on := [false]
 	var switch_row := _fixed_row(96)
 	switch_row.name = "StatisticsChoice"
@@ -339,13 +346,21 @@ func contact() -> void:
 	var address := Kit.text_block(email, 52, Color("#D81B60"))
 	address.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	info.body.add_child(address)
-	# The statistics ID (kept once statistics ran here, even after they were
-	# turned off) goes with the mail, for a request to delete the data.
-	var stats_id := String(app.profile.data.get("stats_id", ""))
+	# The statistics IDs (kept once statistics ran here, even after they were
+	# turned off) go with the mail, for a request to delete the data: Firebase's
+	# app instance ID (1.1.5 on) and the earlier GameAnalytics install ID.
+	var ids: Array = []
+	if not String(app.profile.data.get("firebase_id", "")).is_empty():
+		ids.append([tr("统计 ID"), String(app.profile.data.firebase_id)])
+	if not String(app.profile.data.get("stats_id", "")).is_empty():
+		ids.append([tr("旧统计 ID") if not ids.is_empty() else tr("统计 ID"), String(app.profile.data.stats_id)])
 	var mail := "mailto:" + email
-	if not stats_id.is_empty():
-		info.body.add_child(Kit.text_block(tr("统计 ID") + "\n" + stats_id, 34))
-		mail += "?body=" + ("%s: %s" % [tr("统计 ID"), stats_id]).uri_encode()
+	var lines: Array = []
+	for pair in ids:
+		info.body.add_child(Kit.text_block(pair[0] + "\n" + pair[1], 34))
+		lines.append("%s: %s" % pair)
+	if not lines.is_empty():
+		mail += "?body=" + "\n".join(lines).uri_encode()
 	_button(info, "发邮件", "green", func(): open_link.call(mail), Vector2(650, 120))
 	_button(info, "复制邮箱", "cream", func():
 		DisplayServer.clipboard_set(email)
@@ -440,7 +455,7 @@ func settings() -> void:
 	body.add_child(_version_label())
 	Kit.finish_popup(info, 50.0)
 
-## "Play statistics" on or off (GameAnalytics), the player's own choice:
+## "Play statistics" on or off (Firebase Analytics), the player's own choice:
 ## off stops sending at once and is kept; on counts only for 18 or older.
 func _statistics_row() -> Control:
 	var row := _fixed_row(110)
@@ -1502,7 +1517,8 @@ func reward(r: Dictionary, then := Callable(), title := "恭喜获得") -> void:
 			for k in r.get("boosters", {}):
 				app.profile.add_booster(k, int(r.boosters[k]))
 			app.toast("奖励翻倍!")
-			finish.call()))
+			finish.call()
+			_reward_granted("chest_double")))
 	claim.pressed.connect(func():
 		if state.settled or state.pending or claim.disabled:
 			return

@@ -543,7 +543,7 @@ func start_level(index: int) -> void:
 	retry_failure_recorded = false
 	life_loss_recorded = false
 	if _analytics():
-		_analytics().level_start(int(levels[index].id))
+		_analytics().level_start(int(levels[index].id), bool(levels[index].get("tutorial", false)) and app != null and not bool(app.profile.data.get("tutorial_done", true)))
 	if app:
 		# In the full game boosters come from the player's inventory.
 		state.boosters = {"undo": 9999, "move_out": 9999, "shuffle": 9999, "magnet": 1 if start_boosters.get("magnet", false) else 0}
@@ -1893,9 +1893,12 @@ func _show_win() -> void:
 	sound.duck(2.2)
 	if app:
 		var stars := state.stars()
+		var tutorial_before := bool(app.profile.data.get("tutorial_done", true))
 		var coins: int = app.profile.record_win(level_index + 1, stars, app.difficulty(level_index))
 		if _analytics():
 			_analytics().level_complete(int(levels[level_index].id), stars, state.boosters_used, int(app.profile.data.coins))
+			if not tutorial_before and bool(app.profile.data.tutorial_done):
+				_analytics().tutorial_complete()
 		var chapter: Dictionary = app.profile.claim_chapter_chest(level_index + 1)
 		app.save()
 		_confetti()

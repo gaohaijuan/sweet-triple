@@ -344,5 +344,6 @@
   "开始新进度": "Ricomincia da capo",
   "存档已损坏，已从最近的备份恢复": "Il salvataggio era danneggiato ed è stato ripristinato dall'ultimo backup",
   "购买待核对": "Acquisto in verifica",
-  "有早期订单无法确认是否已发放。为避免重复或漏发，这笔订单暂未发放，也未向 Google Play 确认。\n如果你已被扣款但没有收到商品，请联系我们并附上 Google Play 订单号，我们会核实处理。": "Non è possibile confermare se un ordine di una versione precedente sia stato consegnato. Per evitare di consegnarlo due volte o di non consegnarlo, non è stato consegnato né confermato con Google Play.\nSe ti è stato addebitato ma non hai ricevuto l'articolo, contattaci con il numero d'ordine Google Play e verificheremo."
+  "有早期订单无法确认是否已发放。为避免重复或漏发，这笔订单暂未发放，也未向 Google Play 确认。\n如果你已被扣款但没有收到商品，请联系我们并附上 Google Play 订单号，我们会核实处理。": "Non è possibile confermare se un ordine di una versione precedente sia stato consegnato. Per evitare di consegnarlo due volte o di non consegnarlo, non è stato consegnato né confermato con Google Play.\nSe ti è stato addebitato ma non hai ricevuto l'articolo, contattaci con il numero d'ordine Google Play e verificheremo.",
+  "旧统计 ID": "ID statistiche precedente"
 }

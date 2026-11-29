@@ -58,8 +58,9 @@ func _fresh(now: int) -> Dictionary:
 		"privacy_accepted": false,
 		# The terms version agreed to at first launch; play statistics are a
 		# separate choice ("" never asked, "granted", "declined"), and the
-		# GameAnalytics install ID once it ran, kept for a deletion request.
-		"privacy_version": 0, "stats_choice": "", "stats_id": "",
+		# GameAnalytics install ID once it ran (up to 1.1.4), and Firebase's app
+		# instance ID once collection ran (1.1.5), both kept for a deletion request.
+		"privacy_version": 0, "stats_choice": "", "stats_id": "", "firebase_id": "",
 		"ads_today": {"date": "", "counts": {}},
 		"daily_coin_ad": {},
 		"first_day": "",
@@ -243,6 +244,7 @@ func _normalize() -> void:
 	if not data.get("stats_choice") is String or not data.stats_choice in ["", "granted", "declined"]:
 		data.stats_choice = ""
 	data.stats_id = String(data.get("stats_id", "")) if data.get("stats_id") is String else ""
+	data.firebase_id = String(data.get("firebase_id", "")) if data.get("firebase_id") is String else ""
 	var band: Variant = data.get("age_band", "")
 	if not (band is String and band in AGE_BANDS):
 		data.age_band = ""
@@ -516,7 +518,7 @@ func agree_privacy(statistics: bool) -> void:
 	data.privacy_version = PRIVACY_VERSION
 	data.stats_choice = "granted" if statistics else "declined"
 
-## Play statistics (GameAnalytics): only a player who said 18 or older and
+## Play statistics (Firebase Analytics): only a player who said 18 or older and
 ## turned them on themselves.
 func analytics_ok() -> bool:
 	return Eligibility.analytics_ok(String(data.age_band), String(data.stats_choice))

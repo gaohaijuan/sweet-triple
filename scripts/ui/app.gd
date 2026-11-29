@@ -167,9 +167,9 @@ func _ready() -> void:
 		toast(tr("+%d 金币") % daily_coins.amount()))
 	analytics = Analytics.new()
 	add_child(analytics)
-	# A player who sent statistics before (0.9.8 included) keeps that install
-	# ID for a deletion request, even with statistics off now; read from the
-	# SDK's own store without starting it, never made up.
+	# A player who sent statistics through GameAnalytics before (up to 1.1.4)
+	# keeps that install ID for a deletion request; read from that SDK's own
+	# store on the device (the SDK itself is no longer in the game), never made up.
 	if String(profile.data.stats_id).is_empty():
 		var stored := String(stored_stats_id.call())
 		if not stored.is_empty():
@@ -177,15 +177,17 @@ func _ready() -> void:
 			save()
 	_qa_line("ANALYTICS stored_id present=%s sha=%s" % [not String(profile.data.stats_id).is_empty(), _sha(profile.data.stats_id)])
 	analytics.started.connect(func(id: String):
-		_qa_line("ANALYTICS user_id sha=%s same_as_stored=%s" % [_sha(id), String(profile.data.stats_id).is_empty() or id == profile.data.stats_id])
-		if not id.is_empty() and id != profile.data.stats_id:
-			profile.data.stats_id = id
+		_qa_line("ANALYTICS firebase_id present=%s sha=%s same_as_stored=%s" % [not id.is_empty(), _sha(id), String(profile.data.firebase_id).is_empty() or id == profile.data.firebase_id])
+		if not id.is_empty() and id != profile.data.firebase_id:
+			profile.data.firebase_id = id
 			save())
 	analytics.setup(String(ProjectSettings.get_setting("application/config/version", "")), profile.analytics_ok())
 	iap.setup(profile)
 	ads.ad_finished.connect(func(placement: String, earned: bool):
 		analytics.rewarded(placement, earned, bool(profile.data.no_ads)))
-	daily_coins.credited.connect(func(): analytics.rewarded("daily_coins", true, bool(profile.data.no_ads)))
+	daily_coins.credited.connect(func():
+		analytics.rewarded("daily_coins", true, bool(profile.data.no_ads))
+		analytics.reward_granted("daily_coins", bool(profile.data.no_ads)))
 	if debug_args.has("level"):
 		goto("game", {"level": int(debug_args.level) - 1})
 	elif debug_args.has("page"):
