@@ -1,5 +1,5 @@
 extends Control
-## Splash: logo, loading bar and the health notice, then privacy consent on
+## Splash: logo, loading bar (and the health notice in the mainland edition), then privacy consent on
 ## first launch, then level 1's tutorial for a new player, else home.
 
 const Kit = preload("res://scripts/ui/kit.gd")
@@ -19,8 +19,10 @@ func setup(owner_app, _args: Dictionary) -> void:
 	var fill := Kit.nine(self, "loading_bar_fill", Rect2(56, 1615, 968, 54), [38, 10, 38, 10], Color("#F0508A"), 54.0 / 50.0)
 	var full_w := fill.size.x
 	fill.size.x = 76.0
-	# The health notice is a mainland China requirement: Chinese only.
-	if Lang.is_zh():
+	# The health notice (健康游戏忠告) is a mainland China requirement: only the
+	# mainland edition shows it. Google Play and overseas builds never do, in
+	# Chinese either (1.1.4, producer).
+	if app.mainland_edition() and Lang.is_zh():
 		var lines := [
 			"健康游戏忠告",
 			"抵制不良游戏,拒绝盗版游戏。注意自我保护,谨防受骗上当。",

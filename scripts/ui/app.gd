@@ -151,7 +151,7 @@ func _ready() -> void:
 	ads.ads_removed = func(): return bool(profile.data.no_ads)
 	daily_coins = DailyCoinAds.new()
 	add_child(daily_coins)
-	var worldwide := not OS.has_feature("cn") and not build_on("zh_only")
+	var worldwide := not mainland_edition()
 	var host := OS.get_name()
 	var simulation := Callable()
 	if worldwide and host == "Windows" and OS.has_feature("windows_preview"):
@@ -276,6 +276,12 @@ func build_value(name: String, fallback: Variant) -> Variant:
 
 func build_on(name: String, fallback := false) -> bool:
 	return str(build_value(name, fallback)).to_lower() not in ["false", "0", "off", "no"]
+
+## The mainland China edition (中文版, also the source of the WeChat mini-game
+## look): Chinese only, no purchases. Google Play and every overseas build are
+## not, whatever the device language.
+func mainland_edition() -> bool:
+	return OS.has_feature("cn") or build_on("zh_only")
 
 func uses_unified_shop() -> bool:
 	return not OS.has_feature("cn") and shop_version() != "coin"

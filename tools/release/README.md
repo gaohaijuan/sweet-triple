@@ -22,3 +22,4 @@ The version name is `config/version` in project.godot and the code is `version/c
 `1.1.1/` builds 1.1.1 (54): same set (`build111.ps1`, `cand111b.ps1`, `qa111b.ps1`, `qa111m.ps1`).
 `1.1.2/` builds 1.1.2 (55): same set (`build112.ps1`, `cand112b.ps1`, `qa112b.ps1`, `qa112m.ps1`); the 49.99 and 99.99 coin packs retired from the shop.
 `1.1.3/` builds 1.1.3 (56): same set (`build113.ps1`, `cand113b.ps1`, `qa113b.ps1`, `qa113m.ps1`); a checkout ends OK when a resume list delivers its order first, and an old build's order replayed by a purchase update never ends it.
+`1.1.4/` builds 1.1.4 (57): same set (`build114.ps1`, `cand114b.ps1`, `qa114b.ps1`, `qa114m.ps1`); the splash health notice (健康游戏忠告) only in the mainland edition, never on Google Play or overseas builds.

@@ -145,5 +145,33 @@ func _run() -> void:
 	check(app.page_name == "home", "and then home, not the tutorial")
 	await _close(app)
 
+	await _health_notice_checks()
 	print(JSON.stringify({"checks": checks, "failures": failures.size(), "errors": failures}))
 	quit(0 if failures.is_empty() else 1)
+
+func _labels(node: Node, out: Array) -> Array:
+	if node is Label: out.append(node.text)
+	for child in node.get_children(): _labels(child, out)
+	return out
+
+## The health notice (健康游戏忠告) on a cold start: only in the mainland
+## edition. The global (Google Play / overseas) edition never shows it, in
+## Chinese or English; its first-launch terms still come up (1.1.4).
+func _health_notice_checks() -> void:
+	for c in [["global", "zh"], ["global", "en"], ["cn", "zh"]]:
+		var path := qa_root.path_join("notice-%s-%s.json" % c)
+		var app = load("res://scenes/app.tscn").instantiate()
+		app.debug_args = {"profile": path, "lang": c[1], "edition": c[0]}
+		root.add_child(app)
+		await create_timer(1.8).timeout
+		await _frames()
+		var texts := _labels(app.page, [])
+		var shown := false
+		for t in texts:
+			shown = shown or String(t).contains("健康游戏忠告") or String(t).contains("抵制不良游戏") or String(t).contains("适度游戏益脑")
+		var what := "%s edition, %s cold start" % c
+		check(app.page_name == "splash", "%s: the splash is up (%s)" % [what, app.page_name])
+		check(shown == (c[0] == "cn"), "%s: health notice %s (%s)" % [what, "shown" if c[0] == "cn" else "absent", shown])
+		check(app.popups.open.size() == 1, "%s: the first-launch terms still come up" % what)
+		app.queue_free()
+		await _frames()
