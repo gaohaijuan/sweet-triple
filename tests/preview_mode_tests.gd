@@ -603,12 +603,12 @@ func _run() -> void:
 	shop_app.popups.preview_purchases()
 	await _frames(1)
 	check(shop_app.preview_active and not shop_app.profile.data.no_ads and shop_app.profile.data.purchase_receipts.is_empty() and shop_app.profile.data.purchases.is_empty(), "a new preview has none of the player's orders")
-	var skip_at := -1
-	for i in shop_app.economy.iap.size():
-		if String(shop_app.economy.iap[i].id) == "no_ads": skip_at = i
+	var skip_at: int = shop_app.profile.shop_products().map(func(q): return q.id).find("no_ads")
 	var claim_buttons := _buttons(shop_app.popups.preview_info.root, "预览领取", [])
+	check(skip_at >= 0 and skip_at < claim_buttons.size(), "the panel has an Ad Skip claim button")
 	if skip_at >= 0 and skip_at < claim_buttons.size(): claim_buttons[skip_at].pressed.emit()
 	await _frames(1)
+	check(shop_app.profile.data.no_ads, "the preview claims Ad Skip on its own save")
 	player_data = _steady(player.data)
 	leave = _exit_button(shop_app)
 	if leave: leave.pressed.emit()

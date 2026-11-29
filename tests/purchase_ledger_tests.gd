@@ -1,5 +1,5 @@
 extends SceneTree
-## Paid orders survive save recovery and old saves never pay twice (1.1.1):
+## Paid orders survive save recovery and old saves never pay twice (1.1.3):
 ## - every delivered order is in its own record beside the save, written
 ##   before the save that grants it and before Play is told to consume;
 ## - an unreadable save restored from an older backup, or replaced by new
@@ -33,6 +33,11 @@ class FakeClient extends Node:
 		at_consume.append([Profile.read_save(path), Profile.read_save(path + ".orders")])
 	func acknowledge_purchase(receipt: String) -> void: acknowledged.append(receipt)
 	func end_connection() -> void: pass
+	func get_connection_state() -> int: return 2
+	var launches := 0
+	func purchase(_id: String, _option: String, _offer: String) -> Dictionary:
+		launches += 1
+		return {"response_code": 0}
 
 class FixtureStore extends "res://scripts/services/purchase_service.gd":
 	func _verified(purchase: Dictionary, _id: String, _receipt: String) -> bool:
@@ -116,6 +121,7 @@ func _run() -> void:
 	_update_first_checks()
 	_checkout_ownership_checks()
 	_replay_isolation_checks()
+	_checkout_timing_checks()
 	await _restore_screen_checks()
 	await _shop_gate_checks()
 	await process_frame
@@ -527,6 +533,84 @@ func _replay_isolation_checks() -> void:
 	store._on_purchases_query({"response_code": 0, "purchases": [delivered]})
 	check(results2 == [Store.Result.OK], "already owned: Play's list of the open order ends the checkout (%s)" % [results2])
 	Store.offers.clear()
+	_drop(pair)
+
+## Arrival orders around a real checkout (1.1.3):
+## - the player comes back to the game while paying: the resume list brings
+##   the checkout's own order before Play's purchase update; it pays and is
+##   settled once, and the update that follows still ends the checkout OK;
+## - an old build's order (token only) replayed by a purchase update never
+##   ends the checkout; it still ends with its own cancel, save failure or OK.
+func _checkout_timing_checks() -> void:
+	for product in ["coins_600", "no_ads"]:
+		var path := _dir("resume_first_" + product).path_join("profile.json")
+		var p := _profile(path)
+		p.save()
+		var start: int = p.data.coins
+		var pair := _store(p)
+		var store = pair[0]
+		Store.offers[product] = {"formatted_price": "$0.99"}
+		var results: Array = []
+		store.buy(product, func(r): results.append(r))
+		check(pair[1].launches == 1 and store._buy_done.is_valid(), "%s: the checkout starts" % product)
+		store._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		var own := order(product, "token-resume-own-" + product, NOW + 30)
+		store._on_purchases_query({"response_code": 0, "purchases": [own]})
+		var got: bool = (p.data.coins == start + 600) if product == "coins_600" else bool(p.data.no_ads)
+		check(got and _settled(pair) == 1 and results.is_empty(), "%s: the resume list brings the checkout's own order first: paid, settled once, checkout still open (%s)" % [product, results])
+		store._on_purchase_updated({"response_code": 0, "purchases": [own]})
+		got = (p.data.coins == start + 600) if product == "coins_600" else (bool(p.data.no_ads) and p.data.coins == start)
+		check(results == [Store.Result.OK] and got and _settled(pair) == 1, "%s: Play's update for it then ends the checkout OK, nothing paid or settled twice (%s, %d, %d)" % [product, results, p.data.coins, _settled(pair)])
+		store._on_purchase_updated({"response_code": 0, "purchases": [own]})
+		check(results.size() == 1 and _settled(pair) == 1, "%s: a later replay changes nothing" % product)
+		# The next checkout of the same product: that order is now a replay.
+		if product == "coins_600":
+			var next: Array = []
+			store.buy(product, func(r): next.append(r))
+			store._on_purchase_updated({"response_code": 0, "purchases": [own]})
+			check(next.is_empty() and store._buy_done.is_valid(), "the next checkout is not ended by the earlier order")
+			store._on_purchase_updated({"response_code": 1})
+			check(next == [Store.Result.CANCELED] and p.data.coins == start + 600, "and ends with its own cancel (%s)" % [next])
+		Store.offers.clear()
+		_drop(pair)
+
+	for ending in ["cancel", "save_failed", "ok"]:
+		var path := _dir("legacy_update_" + ending).path_join("profile.json")
+		var p := _profile(path)
+		p.save()
+		var start: int = p.data.coins
+		var pair := _store(p, ["token-update-old-build"])
+		var store = pair[0]
+		Store.offers["coins_600"] = {"formatted_price": "$0.99"}
+		var results: Array = []
+		store.buy("coins_600", func(r): results.append(r))
+		store._on_purchase_updated({"response_code": 0, "purchases": [order("coins_600", "token-update-old-build", NOW - 900)]})
+		check(results.is_empty() and store._buy_done.is_valid() and p.data.coins == start, "%s: an old build's order replayed by a purchase update does not end the checkout (%s)" % [ending, results])
+		match ending:
+			"cancel":
+				store._on_purchase_updated({"response_code": 1})
+				check(results == [Store.Result.CANCELED] and p.data.coins == start, "cancel: the checkout ends cancelled (%s)" % [results])
+			"save_failed":
+				DirAccess.make_dir_recursive_absolute(path + ".orders.tmp")
+				store._on_purchase_updated({"response_code": 0, "purchases": [order("coins_600", "token-update-new", NOW + 5)]})
+				check(results == [Store.Result.SAVE_FAILED] and p.data.coins == start and pair[1].consumed.is_empty(), "save failed: the checkout ends with the save failure, nothing consumed (%s)" % [results])
+				DirAccess.remove_absolute(path + ".orders.tmp")
+			"ok":
+				store._on_purchase_updated({"response_code": 0, "purchases": [order("coins_600", "token-update-new", NOW + 5)]})
+				check(results == [Store.Result.OK] and p.data.coins == start + 600 and pair[1].consumed.size() == 1, "ok: its own order pays once and ends it OK (%s, %d)" % [results, p.data.coins])
+		Store.offers.clear()
+		_drop(pair)
+	# Play says the product is owned and its list holds only the old build's order: LEGACY.
+	var path := _dir("legacy_owned").path_join("profile.json")
+	var p := _profile(path)
+	p.save()
+	var pair := _store(p, ["token-owned-old-build"])
+	var results: Array = []
+	pair[0]._pending_id = "coins_600"
+	pair[0]._buy_done = func(r): results.append(r)
+	pair[0]._owned_query = true
+	pair[0]._on_purchases_query({"response_code": 0, "purchases": [order("coins_600", "token-owned-old-build", NOW - 900)]})
+	check(results == [Store.Result.LEGACY], "already owned and only an old build's order listed: the checkout ends LEGACY (%s)" % [results])
 	_drop(pair)
 
 ## A save with old ambiguous orders: the open coin shop shows disabled buy

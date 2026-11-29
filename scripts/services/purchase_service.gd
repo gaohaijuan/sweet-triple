@@ -34,6 +34,11 @@ var _held: Array[Callable] = []
 ## The running checkout was told the product is already owned: Play's next
 ## list of open orders is how it ends (and only then may a listed order end it).
 var _owned_query := false
+## Orders of the running checkout's product first delivered while it runs:
+## a resume or restore list can bring the checkout's own order in before
+## Play's purchase update for it, which then still ends the checkout (OK,
+## settled once) instead of being taken for a replay (1.1.3).
+var _checkout_receipts := {}
 ## "Preview purchases" is open: no checkout, restore or store query until it
 ## closes. Play results that land meanwhile wait as well, so nothing reaches the
 ## real wallet or receipts, or opens a popup, during the preview; when it closes
@@ -235,8 +240,12 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 			_finish(Result.ERROR)
 		return ""
 	var key := receipt.sha256_text()
+	# An old build's order. It is the checkout's answer only when Play said the
+	# product is owned; arriving any other way (a list, or a purchase update
+	# replaying it) it never ends the checkout, which waits for its own order,
+	# cancel or failure (1.1.3).
 	if _legacy.has(key) and not _profile.data.purchase_receipts.has(key):
-		if mine:
+		if mine and _owned_query:
 			_finish(Result.LEGACY)
 		return ""
 	var once := bool(product.get("once", false))
@@ -255,9 +264,13 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 		_profile.hold_legacy(id, key)
 		return ""
 	# An order already delivered (a replay) ends the checkout only when Play
-	# said the product is owned; otherwise the checkout's own order is still to come.
-	mine = mine and (_owned_query or not _profile.data.purchase_receipts.has(key))
+	# said the product is owned, or when it was first delivered during this
+	# checkout (a list beat Play's update for it); otherwise the checkout's
+	# own order is still to come.
+	mine = mine and (_owned_query or not _profile.data.purchase_receipts.has(key) or _checkout_receipts.has(key))
 	var committed := _profile.commit_purchase(id, key, once and acknowledged)
+	if committed == Profile.PurchaseCommit.GRANTED and id == _pending_id and _buy_done.is_valid() and not mine:
+		_checkout_receipts[key] = true
 	if committed == Profile.PurchaseCommit.FAILED:
 		if mine:
 			_finish(Result.SAVE_FAILED)
@@ -279,6 +292,7 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 func _finish(result: Result) -> void:
 	var done := _buy_done
 	_owned_query = false
+	_checkout_receipts.clear()
 	_pending_id = ""
 	_buy_done = Callable()
 	if done.is_valid():
