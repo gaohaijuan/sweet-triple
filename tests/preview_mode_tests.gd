@@ -266,9 +266,10 @@ func _run() -> void:
 
 	# Each product, granted to the preview save exactly as bought.
 	var claims := _buttons(app.popups.preview_info.root, "预览领取", [])
-	check(claims.size() == app.economy.iap.size(), "the panel shows all nine products")
-	for i in mini(claims.size(), app.economy.iap.size()):
-		var product: Dictionary = app.economy.iap[i]
+	var on_sale: Array = app.profile.shop_products()
+	check(claims.size() == on_sale.size() and on_sale.size() == 7, "the panel shows the seven products on sale (%d)" % claims.size())
+	for i in mini(claims.size(), on_sale.size()):
+		var product: Dictionary = on_sale[i]
 		var p: Profile = app.profile
 		var coins: int = p.data.coins
 		var units := _units(p)
@@ -284,9 +285,10 @@ func _run() -> void:
 		await _frames(1)
 	check(app.profile.data.no_ads, "Permanent Ad Skip is on in the preview")
 	var again: int = app.profile.data.coins
-	claims[6].pressed.emit()
+	var starter_at := on_sale.map(func(q): return q.id).find("starter")
+	claims[starter_at].pressed.emit()
 	await _frames(1)
-	check(app.profile.data.coins == again + int(app.economy.iap[6].coins), "a one-time pack can be tried again")
+	check(app.profile.data.coins == again + int(app.profile.iap("starter").coins), "a one-time pack can be tried again")
 	app.popups.close({"root": app.popups.open.back()})
 	await _frames(1)
 

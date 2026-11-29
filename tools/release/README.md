@@ -20,3 +20,4 @@ The version name is `config/version` in project.godot and the code is `version/c
 `1.0.9/` builds 1.0.9 (52): same set (`build109.ps1`, `cand109b.ps1`, `qa109b.ps1`, `qa109m.ps1`).
 `1.1.0/` builds 1.1.0 (53): same set (`build110.ps1`, `cand110b.ps1`, `qa110b.ps1`, `qa110m.ps1`).
 `1.1.1/` builds 1.1.1 (54): same set (`build111.ps1`, `cand111b.ps1`, `qa111b.ps1`, `qa111m.ps1`).
+`1.1.2/` builds 1.1.2 (55): same set (`build112.ps1`, `cand112b.ps1`, `qa112b.ps1`, `qa112m.ps1`); the 49.99 and 99.99 coin packs retired from the shop.

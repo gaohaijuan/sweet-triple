@@ -171,6 +171,7 @@
   },
   {
    "id": "coins_45000",
+   "retired": true,
    "price": 328,
    "usd": 49.99,
    "coins": 45000,
@@ -178,6 +179,7 @@
   },
   {
    "id": "coins_95000",
+   "retired": true,
    "price": 648,
    "usd": 99.99,
    "coins": 95000,

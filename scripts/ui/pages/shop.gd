@@ -328,7 +328,7 @@ func _draw_coins() -> float:
 		y = _ribbon("礼包与权益", y)
 		y = _offers(offers, y + 26.0)
 	y = _ribbon("金币包", y + 18.0) + 20.0
-	var items: Array = app.economy.iap.filter(func(item): return String(item.id).begins_with("coins_"))
+	var items: Array = app.profile.shop_products().filter(func(item): return String(item.id).begins_with("coins_"))
 	var w := (CONTENT_WIDTH - 17.0) / 2.0
 	for index in items.size():
 		var column := index % 2

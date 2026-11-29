@@ -111,6 +111,8 @@ static func play_price(product_id: String) -> String:
 ## (until Play's first full list after the upgrade): every order a checkout
 ## brings back is then the player's new one, never mistaken for an old one.
 func can_buy(product_id: String) -> bool:
+	if _profile != null and _profile.iap(product_id).get("retired", false):
+		return false
 	return not paused and _client != null and _client.is_ready() and not play_price(product_id).is_empty() \
 		and (_profile == null or (_profile.data.legacy_slack as Dictionary).is_empty())
 

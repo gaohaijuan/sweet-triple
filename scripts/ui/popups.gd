@@ -1063,11 +1063,13 @@ func preview_purchases() -> void:
 		Kit.shrink_to_fit(wallet, 860, 72)
 	show_wallet.call()
 	app.wallet_changed.connect(show_wallet)
-	var products: Array = app.economy.iap
+	var products: Array = app.profile.shop_products()
 	for i in products.size():
 		var id := String(products[i].id)
 		var card := Control.new()
-		card.position = Kit.flow_rect(Rect2((i % 3) * 295, 180 + (i / 3) * 245, 270, 230), 860.0).position
+		# A short last row is centred (seven products since 1.1.2).
+		var in_row := mini(3, products.size() - (i / 3) * 3)
+		card.position = Kit.flow_rect(Rect2((3 - in_row) * 147.5 + (i % 3) * 295, 180 + (i / 3) * 245, 270, 230), 860.0).position
 		card.size = Vector2(270, 230)
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(card)

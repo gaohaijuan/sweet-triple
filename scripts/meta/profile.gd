@@ -738,9 +738,16 @@ func iap(id: String) -> Dictionary:
 			return p
 	return {}
 
+## Products on sale. A retired product (the 49.99 and 99.99 coin packs,
+## 1.1.2: more coins than the game has anything to spend on) is never shown
+## or sold again, but its id stays in economy.json so an order of it that
+## turns up from an older build is still granted and consumed.
+func shop_products() -> Array:
+	return economy.iap.filter(func(p): return not p.get("retired", false))
+
 func iap_available(id: String, now: int) -> bool:
 	var p := iap(id)
-	if p.is_empty() or iap_off:
+	if p.is_empty() or iap_off or p.get("retired", false):
 		return false
 	if p.get("once", false) and data.purchases.has(id):
 		return false

@@ -172,6 +172,31 @@ func _run() -> void:
 	store._on_purchases_query({"response_code": 0, "purchases": [order("no_ads", "fixture-noads", 1, true)]})
 	check(reopened.data.no_ads and fake.acknowledged.size() == acks + 1 and reopened.data.coins == coins_before, "after a restart remove-ads stays on without a second grant or acknowledgement")
 
+	# Retired coin packs (49.99, 99.99; 1.1.2): never shown or sold, but an
+	# order of one from an older build is still granted and consumed, once.
+	var keeper := Profile.new(economy, qa.path_join("retired-" + stamp + ".json"))
+	keeper.load_or_create(1800000000)
+	store._profile = keeper
+	store._settling.clear()
+	store._ids = PackedStringArray(["coins_600", "coins_16000", "coins_45000", "coins_95000"])
+	var shown := keeper.shop_products().map(func(q): return q.id)
+	check("coins_16000" in shown and not "coins_45000" in shown and not "coins_95000" in shown and shown.size() == 7, "the shop lists seven products, the two big packs gone (%s)" % [shown])
+	check(not keeper.iap_available("coins_45000", 1800000000) and not keeper.iap_available("coins_95000", 1800000000) and keeper.iap_available("coins_16000", 1800000000), "retired packs are never offered; 19.99 still is")
+	store._on_product_details({"response_code": 0, "product_details": [
+		{"product_id": "coins_95000", "one_time_purchase_offer_details_list": [{"formatted_price": "$99.99", "price_amount_micros": 99990000, "purchase_option_id": "regular"}]},
+		{"product_id": "coins_16000", "one_time_purchase_offer_details_list": [{"formatted_price": "$19.99", "price_amount_micros": 19990000, "purchase_option_id": "regular"}]},
+	]})
+	launched = fake.launches.size()
+	completions.clear()
+	store.buy("coins_95000", done)
+	check(not store.can_buy("coins_95000") and completions.pop_back() == Store.Result.UNAVAILABLE and fake.launches.size() == launched, "a retired pack cannot be bought even if Play still prices it")
+	check(store.can_buy("coins_16000"), "the 19.99 pack can still be bought")
+	var used := fake.consumed.size()
+	var keep_coins: int = keeper.data.coins
+	var late := order("coins_95000", "fixture-retired")
+	store._on_purchases_query({"response_code": 0, "purchases": [late, late]})
+	check(keeper.data.coins == keep_coins + 95000 and fake.consumed.size() == used + 1, "an old order of a retired pack is granted and consumed once")
+
 	var normal := Store.new()
 	root.add_child(normal)
 	normal.setup(profile)
