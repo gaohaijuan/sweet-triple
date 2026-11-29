@@ -22,7 +22,7 @@ config/name_localized={
 "zh_HK": "甜蜜三連",
 "zh_TW": "甜蜜三連"
 }
-config/version="1.0.1"
+config/version="1.0.2"
 run/main_scene="res://scenes/app.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/show_image=false

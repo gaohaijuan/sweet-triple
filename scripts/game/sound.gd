@@ -67,9 +67,58 @@ func start_music() -> void:
 	if music_on and music.stream and not music.playing:
 		music.play()
 
-func vibrate(ms := 30) -> void:
+## Haptics (1.0.2). Every buzz goes through `vibrator`, called as
+## vibrator.call(ms, amplitude); tests swap it for a recorder. Amplitude is
+## 0..1 (phones without amplitude control use their default strength).
+## The Settings switch (vibrate_on) silences all of it, patterns already
+## under way included.
+var vibrator: Callable = func(ms: int, amplitude: float): Input.vibrate_handheld(ms, amplitude)
+var _pattern_id := 0
+var _last_match_ms := -1000
+## A match buzz closer than this to the previous one is skipped, so fast
+## combos and twin landings never blur into one long rattle.
+const MATCH_GAP_MS := 60
+
+## Each kind: pulses of [ms, amplitude, pause after ms].
+const HAPTICS := {
+	"booster": [[30, 0.6, 0]],
+	"nope": [[25, 0.5, 60], [25, 0.5, 0]],
+	"win": [[40, 0.6, 80], [40, 0.6, 80], [90, 0.9, 0]],
+	"lose": [[120, 0.8, 0]],
+}
+
+func vibrate(ms := 30, amplitude := -1.0) -> void:
 	if vibrate_on:
-		Input.vibrate_handheld(ms)
+		vibrator.call(ms, amplitude)
+
+## A three-of-a-kind cleared: light, a little firmer with each combo step
+## (15 ms at combo 1 up to 40 ms from combo 6).
+func haptic_match(combo := 1) -> void:
+	if not vibrate_on:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_match_ms < MATCH_GAP_MS:
+		return
+	_last_match_ms = now
+	var step := clampi(combo, 1, 6) - 1
+	vibrate(15 + step * 5, minf(0.35 + step * 0.1, 0.85))
+
+## booster / nope / win / lose, see HAPTICS.
+func haptic(kind: String) -> void:
+	if not vibrate_on or not HAPTICS.has(kind):
+		return
+	_pattern_id += 1
+	_run_pattern(HAPTICS[kind], 0, _pattern_id)
+
+func _run_pattern(pulses: Array, i: int, id: int) -> void:
+	# A newer pattern or the switch turned off ends this one.
+	if id != _pattern_id or not vibrate_on or i >= pulses.size():
+		return
+	var p: Array = pulses[i]
+	vibrate(int(p[0]), float(p[1]))
+	if i + 1 < pulses.size() and is_inside_tree():
+		var wait := (int(p[0]) + int(p[2])) / 1000.0
+		get_tree().create_timer(wait).timeout.connect(_run_pattern.bind(pulses, i + 1, id))
 
 ## `pitch` lets combos climb; `db` adjusts loudness per use.
 ## Debug screenshot runs (--capture) are silent: they end with --quit-after

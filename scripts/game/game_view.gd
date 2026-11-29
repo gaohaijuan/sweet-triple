@@ -971,6 +971,7 @@ func _tile_at(point: Vector2) -> int:
 
 func _nudge(id: int) -> void:
 	sound.play("nope")
+	sound.haptic("nope")
 	var v: Control = views[id]
 	var tw := create_tween()
 	tw.tween_property(v, "rotation", 0.06, 0.05)
@@ -1115,6 +1116,7 @@ func _combo_feedback(at: Vector2) -> void:
 	last_match_time = now
 	# Each combo step plays the chime a little higher.
 	sound.play("match", pow(2.0, mini(combo - 1, 6) / 12.0 * 2.0))
+	sound.haptic_match(combo)
 	if combo >= 2:
 		var words := ["棒!", "太棒了!", "完美!"]
 		_float_text(Vector2(540, at.y - 200), words[mini(combo - 2, 2)], Color("#F06292"), 72)
@@ -1204,6 +1206,7 @@ func _on_booster(kind: String) -> void:
 					tw.tween_property(v, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if state.boosters_used > used_before:
 		sound.play("booster")
+		sound.haptic("booster")
 		if app:
 			# Gifted uses go first; they never touch the inventory.
 			var gifted := int(gifts.get(kind, 0)) > 0
@@ -1478,6 +1481,7 @@ func _use_magnet(id: int) -> void:
 	if state.is_locked(id) or state.is_frozen(id) or state.is_domed(id) or state.gift_closed(id):
 		# Stay armed: the player picks another dessert.
 		sound.play("nope")
+		sound.haptic("nope")
 		app.toast("带锁或冰封的甜点吸不走" if not (state.is_domed(id) or state.gift_closed(id)) else "罩住或包着的甜点吸不走")
 		return
 	var r := state.magnet(id)
@@ -1486,6 +1490,7 @@ func _use_magnet(id: int) -> void:
 		return
 	_hide_hand()
 	sound.play("booster")
+	sound.haptic("booster")
 	var center := Vector2(540, 1250 + _band("hold_row"))
 	for tid in r.ids:
 		var v: Control = views[tid]
@@ -1511,6 +1516,7 @@ func _use_magnet(id: int) -> void:
 			views.erase(tid)
 		_burst(center, Color("#F48FB1"))
 		sound.play("match")
+		sound.haptic_match(1)
 		_unlock(r.unlocked)
 		_thaw(r.thawed)
 		_lift(r.lifted)
@@ -1867,6 +1873,7 @@ func _show_win() -> void:
 	if autoplay or debug_demo != "":
 		print("RESULT level=%d won" % levels[level_index].id)
 	sound.play("win")
+	sound.haptic("win")
 	sound.duck(2.2)
 	if app:
 		var stars := state.stars()
@@ -1905,6 +1912,7 @@ func _show_lose() -> void:
 	if autoplay or debug_demo != "":
 		print("RESULT level=%d lost reason=%s" % [levels[level_index].id, state.lose_reason()])
 	sound.play("lose")
+	sound.haptic("lose")
 	if app:
 		var reason: String = state.lose_reason()
 		if _analytics():

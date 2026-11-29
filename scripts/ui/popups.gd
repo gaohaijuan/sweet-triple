@@ -357,6 +357,9 @@ func settings() -> void:
 			st[key] = on
 			app.apply_settings()
 			app.save()
+			# Turning vibration on answers with one short buzz.
+			if key == "vibrate" and on:
+				app.sound.vibrate(30, 0.6)
 			_style_toggle(toggle, on))
 		row.add_child(toggle)
 		body.add_child(row)
