@@ -111,6 +111,11 @@ func _audit(lang: String, screen: String, top: Node) -> void:
 					break
 			check(not over, "laid_over", "%s: words laid over a button by coordinates, not its child" % where)
 			continue
+		# Words on a painted button must name the measured face they sit on
+		# (layout.json faces / pill faces / shop slices / art boxes), not a
+		# box guessed or nudged by hand.
+		if host != null and String(l.get_meta("face_src", "")) == "":
+			check(false, "unmeasured", "%s: words on a button sit on a face with no measured source" % where)
 		var face: Rect2 = l.get_meta("face")
 		var parent := l.get_parent() as Control
 		var gface := _global(parent, face) if parent else face
@@ -128,7 +133,7 @@ func _audit(lang: String, screen: String, top: Node) -> void:
 		var d := group.get_center() - gface.get_center()
 		# Leading or trailing words (a card's title beside its picture) are
 		# centred only up and down.
-		var across: bool = l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER or l.has_meta("icon") or l.has_meta("group")
+		var across: bool = (l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER or l.has_meta("icon") or l.has_meta("group")) and not l.has_meta("icon_at_start")
 		if not across:
 			d.x = 0.0
 		check(absf(d.x) <= TOL and absf(d.y) <= TOL, "off_centre", "%s: ink centre off the face by (%.1f, %.1f)" % [where, d.x, d.y])
@@ -157,6 +162,11 @@ func _tour(lang: String) -> void:
 		app.goto(page)
 		await create_timer(0.4).timeout
 		_audit(lang, page, app.page)
+		if page == "shop" and app.page.has_method("open_tab"):
+			for t in ["coins", "boosters"]:
+				app.page.open_tab(t)
+				await create_timer(0.4).timeout
+				_audit(lang, "shop_" + t, app.page)
 	app.goto("game", {"level": 11})
 	await create_timer(0.4).timeout
 	app.popups.close_all()

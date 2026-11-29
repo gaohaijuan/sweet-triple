@@ -9,17 +9,20 @@ const DailyCoinAds = preload("res://scripts/services/daily_coin_ads.gd")
 const ART := "res://assets/ui/shop_gp/%s.png"
 ## Slice metrics from slices.json: texture size, flat front for text, and
 ## nine-slice margins [left, top, right, bottom].
+## Faces: the flat front words sit on (inside rim to the bottom lip, top gloss
+## included), measured down each art's middle column on 2026-11-29 (the old
+## values left the gloss out and sat 4-12 px low).
 const SLICES := {
 	"header": {"size": Vector2(1080, 420), "face": Rect2(277, 207, 526, 100)},
-	"wallet": {"size": Vector2(640, 130), "face": Rect2(112, 27, 416, 81), "nine": [112, 27, 112, 22]},
-	"tab_on": {"size": Vector2(440, 110), "face": Rect2(47, 32, 346, 56), "nine": [58, 32, 58, 22]},
-	"tab_off": {"size": Vector2(440, 110), "face": Rect2(43, 22, 354, 72), "nine": [56, 22, 56, 16]},
+	"wallet": {"size": Vector2(640, 130), "face": Rect2(112, 19, 416, 91), "nine": [112, 27, 112, 22]},
+	"tab_on": {"size": Vector2(440, 110), "face": Rect2(47, 14, 346, 74), "nine": [58, 32, 58, 22]},
+	"tab_off": {"size": Vector2(440, 110), "face": Rect2(43, 14, 354, 81), "nine": [56, 22, 56, 16]},
 	"card": {"size": Vector2(600, 300), "face": Rect2(41, 28, 518, 252), "nine": [52, 52, 52, 52]},
-	"btn_green": {"size": Vector2(440, 120), "face": Rect2(57, 26, 326, 78), "nine": [62, 26, 62, 16]},
-	"btn_pink": {"size": Vector2(440, 120), "face": Rect2(51, 29, 338, 72), "nine": [62, 29, 62, 19]},
-	"btn_cream": {"size": Vector2(440, 120), "face": Rect2(43, 29, 354, 71), "nine": [62, 29, 62, 20]},
+	"btn_green": {"size": Vector2(440, 120), "face": Rect2(57, 5, 326, 100), "nine": [62, 26, 62, 16]},
+	"btn_pink": {"size": Vector2(440, 120), "face": Rect2(51, 6, 338, 95), "nine": [62, 29, 62, 19]},
+	"btn_cream": {"size": Vector2(440, 120), "face": Rect2(43, 12, 354, 92), "nine": [62, 29, 62, 20]},
 	"footer": {"size": Vector2(1080, 260), "face": Rect2(137, 35, 806, 132)},
-	"ribbon_green": {"size": Vector2(700, 130), "face": Rect2(112, 27, 476, 53)},
+	"ribbon_green": {"size": Vector2(700, 130), "face": Rect2(112, 16, 476, 68)},
 	"badge_best": {"size": Vector2(220, 190), "face": Rect2(69, 66, 82, 79)},
 }
 ## Bonus ribbons: art box of the ribbon in the 200 px tag, and its text line.
@@ -229,7 +232,7 @@ func _price_button(row: Control, kind: String, callback: Callable) -> Button:
 	var b := _button(row, "Booster_" + kind, "btn_green", _at(row, Rect2(664, 47, 256, 96)), callback)
 	var price := int(_booster_rows[kind].price)
 	var colors: Array = Kit.FACE_TEXT.green
-	Kit.icon_caption(b.button, _tex("coin"), b.face.size.y * 0.92, str(price), b.face, 50, colors[0], colors[1], 10)
+	Kit.icon_caption(b.button, _tex("coin"), b.face.size.y * 0.92, str(price), b.face, 50, colors[0], colors[1], 10).set_meta("face_src", "shop:btn_green")
 	return b.button
 
 func _refresh_wallet() -> void:
@@ -274,10 +277,18 @@ func _wallet_line(face: Rect2, coins: int) -> void:
 	first.position.x = x
 	last.size.x = w2 if last == amount else w1
 	last.position.x = pic.position.x + coin + gap
+	# Centre the whole row on its letters' ink and the coin (advances differ
+	# from ink, most in Arabic).
+	var wi := Kit.ink_rect(words); var ai := Kit.ink_rect(amount)
+	var row := Rect2(words.position + wi.position, wi.size).merge(Rect2(amount.position + ai.position, ai.size)).merge(Rect2(pic.position, pic.size))
+	var dx := face.get_center().x - row.get_center().x
+	for part: Control in [words, amount, pic]:
+		part.position.x += dx
 	# One group on the wallet face: the audit (tests/button_text_tests.gd)
 	# centres words + coin + amount together.
 	words.set_meta("face", face)
 	words.set_meta("group", [pic, amount])
+	words.set_meta("face_src", "shop:wallet")
 	words.remove_meta("recentre")
 	amount.remove_meta("face")
 	amount.set_meta("in_group", true)
@@ -340,7 +351,7 @@ func _ribbon(title: String, y: float) -> float:
 	_picture(body, "SectionRibbon", "ribbon_green", rect)
 	# The mint band is pale: warm brown letters, as on the approved mockup.
 	# Letters may run onto the band's soft edges above and below its flat middle.
-	var face := _scaled(SLICES.ribbon_green.face, rect.position, k).grow_individual(0, 8, 0, 8)
+	var face := _scaled(SLICES.ribbon_green.face, rect.position, k)
 	Kit.caption(body, title, face, 54, INK).name = "SectionHeading"
 	return y + RIBBON_HEIGHT
 
@@ -368,11 +379,8 @@ func _refresh_daily_coins() -> void:
 	# "(coin) +100 Coins", left-aligned under the title.
 	var face: Rect2 = _daily.reward_face
 	var coin := 54.0
-	var l := Kit.icon_caption(host, _tex("coin"), coin, tr("+%d 金币") % task.amount(), face, 42, INK)
-	var shift := (face.position.x - (l.position.x - coin - coin * 0.14)) if not Lang.is_rtl() else (face.end.x - l.get_rect().end.x - coin - coin * 0.14)
-	for child in host.get_children():
-		(child as Control).position.x += shift
-	l.remove_meta("face")
+	var l := Kit.icon_caption(host, _tex("coin"), coin, tr("+%d 金币") % task.amount(), face, 42, INK, Color.TRANSPARENT, 0, null, true)
+	l.set_meta("face_src", "layout:daily_reward_row")
 	_set_line(_daily.count, tr("今日剩余 %d/%d") % [task.remaining(), task.limit()])
 	var status := task.state()
 	var titles := {
@@ -594,6 +602,7 @@ func _say(info: Dictionary, text: String, size: int, style := "") -> void:
 	var stroke := 10 if colors[1].a > 0.0 else 0
 	var l := Kit.caption(button, text, info.face, size, colors[0], colors[1], stroke)
 	l.name = "Caption"
+	l.set_meta("face_src", "shop:" + String(info.art))
 
 ## One line (or two, wrapped) of card text, leading-aligned unless centred,
 ## centred on its box by its letters.

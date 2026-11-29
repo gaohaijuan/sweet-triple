@@ -47,11 +47,12 @@ func setup(owner_app, _args: Dictionary) -> void:
 		mid.add_child(logo)
 	Kit.nine(mid, "level_plaque", Rect2(302, 792, 473, 150), [185, 55, 185, 55], Color("#FFF4DE"), 150.0 / 228.0)
 	# Centred between the plaque's two wheat sprigs (x 377 and 706), on its face.
-	Kit.caption(mid, tr("第 %d 关") % (app.current_level_index() + 1), Rect2(386, 826, 311, 78), 64, Kit.BROWN)
+	# level_plaque face y 37-192 of 228 (measured), drawn at 150/228.
+	Kit.caption(mid, tr("第 %d 关") % (app.current_level_index() + 1), Rect2(386, 816, 311, 102), 64, Kit.BROWN).set_meta("face_src", "measured:level_plaque")
 	var play := Kit.art_button(low, "button_play", Rect2(90, 1209, 900, 233), "开始游戏")
 	play.pressed.connect(func(): app.popups.level_start(app.current_level_index()))
 	# The pink face between the rim and the bottom lip (art y 10-186, drawn 5 lower).
-	var pt := Kit.caption(play, "开始游戏", Rect2(175, 15, 554, 176), 108, Kit.CREAM, Kit.OUTLINE, 14)
+	var pt := Kit.art_caption(play, "button_play", Rect2(Vector2.ZERO, play.size), "button_play", "开始游戏", 108, Kit.CREAM, Kit.OUTLINE, 14)
 	pt.add_theme_color_override("font_shadow_color", Color(0.45, 0.08, 0.2, 0.55))
 	pt.add_theme_constant_override("shadow_offset_y", 6)
 	var entries := [
@@ -74,7 +75,9 @@ func setup(owner_app, _args: Dictionary) -> void:
 	chest.pressed.connect(func(): app.popups.star_chest())
 	Kit.nine(mid, "chest_progress_bg", Rect2(835, 906, 180, 48), [29, 10, 30, 10])
 	chest_fill = Kit.nine(mid, "chest_progress_fill", Rect2(835, 906, 180, 48), [29, 10, 30, 10], Color("#7CC84A"))
-	chest_label = Kit.caption(mid, "0/0", Rect2(852, 908, 146, 44), 34, Kit.BROWN, Kit.CREAM, 5)
+	# chest_progress_bg face y 8-49 of 54, nine-sliced into 48.
+	chest_label = Kit.caption(mid, "0/0", Rect2(852, 914, 146, 35), 34, Kit.BROWN, Kit.CREAM, 5)
+	chest_label.set_meta("face_src", "measured:chest_progress_bg")
 	Kit.nine(mid, "tag_plate", Rect2(830, 985, 190, 67), [42, 14, 43, 14])
 	Kit.text_at(mid, "宝箱", Rect2(846, 994, 158, 48), 38, Kit.BROWN)
 	var now: int = app.now()
@@ -112,17 +115,17 @@ func setup(owner_app, _args: Dictionary) -> void:
 		# with a blank cream plate (x 26-207, centre y 196) for the name, in
 		# the same brown as the other home plates; the older gift art had its
 		# plate at x 38-218, centre y 180.
-		var name_rect := Rect2(26, 176, 181, 40) if own_art else Rect2(38, 154, 180, 52)
-		Kit.caption(gift, String(pk.get("name", "礼包")), name_rect, 37 if own_art else 40, Kit.BROWN)
+		# On the art's own blank name plate (layout.json faces "<art>:name").
+		Kit.art_caption(gift, art, Rect2(Vector2.ZERO, gift.size), art + ":name", String(pk.get("name", "礼包")), 37 if own_art else 40, Kit.BROWN, Color.TRANSPARENT, 0, Vector2(10, 2))
 		if pk.has("days"):
 			if Kit.tex("badge_timer"):
 				# The red alarm-clock plate from the offer popup, small, under
 				# the icon; the words sit in its blank (measured on the art).
 				Kit.art(gift, "badge_timer", Rect2(-2, 212, 240, 90))
-				Kit.caption(gift, app.popups.offer_time_left(shown, true), Rect2(80, 249, 131, 31), 28, Kit.CREAM, Color("#8E1E12"), 6)
+				Kit.art_caption(gift, "badge_timer", Rect2(-2, 212, 240, 90), "badge_timer:bar", app.popups.offer_time_left(shown, true), 28, Kit.CREAM, Color("#8E1E12"), 6, Vector2(12, 4))
 			else:
 				Kit.nine(gift, "tag_plate", Rect2(43, 225, 172, 67), [42, 14, 43, 14])
-				Kit.caption(gift, app.popups.offer_time_left(shown, true), Rect2(57, 234, 144, 48), 34, Kit.BROWN)
+				Kit.caption(gift, app.popups.offer_time_left(shown, true), Rect2(57, 234, 144, 48), 34, Kit.BROWN).set_meta("face_src", "measured:tag_plate")
 		# The age question goes first; the pack's first showing waits for a later visit.
 		if shown == "limited" and app.iap.can_buy(shown) and not app.age_question_due() and app.profile.offer_first_show("limited"):
 			app.save()

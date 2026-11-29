@@ -51,10 +51,8 @@ func _pill(rect: Rect2, text_rect: Rect2, art: String, glyph: String, color: Col
 	bg.position = at
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
-	var value := Kit.label("", 54, Kit.BROWN)
-	value.position = text_rect.position
-	value.size = text_rect.size
-	add_child(value)
+	var value := Kit.caption(self, "0", text_rect, 54, Kit.BROWN)
+	value.set_meta("face_src", "art:" + art)
 	var hit := Button.new()
 	hit.flat = true
 	hit.focus_mode = Control.FOCUS_NONE

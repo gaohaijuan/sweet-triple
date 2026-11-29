@@ -465,6 +465,7 @@ func _textured_label(rect: Rect2, tex: Texture2D, style: Dictionary, text_box: A
 	# it changes, see _set_badge / Kit.set_number); empty words are placed
 	# once they have something to say, so the box keeps the plate's size.
 	l.set_meta("face", box)
+	l.set_meta("face_src", "art:" + tex.resource_path.get_file())
 	if l.text != "":
 		Kit.place_caption(l, l.get_meta("face"))
 	return t

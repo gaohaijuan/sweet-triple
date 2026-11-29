@@ -191,14 +191,15 @@ func _node(content: Control, i: int, p: Vector2, state: String) -> void:
 		# Open or shut, the chest's number sits on the same small plate on
 		# the path under it (the open chest's art no longer carries one).
 		Kit.nine(content, "tag_plate", Rect2(p.x - 62, p.y + 70, 124, 56), [42, 14, 43, 14], Color("#FFF4DE"), 56.0 / 79.0)
-		Kit.caption(content, num, Rect2(p.x - 58, p.y + 72, 116, 48), 40, Kit.BROWN)
+		# tag_plate face y 11-63 of 79 (measured), drawn at 56/79.
+		Kit.caption(content, num, Rect2(p.x - 58, p.y + 72, 116, 48), 40, Kit.BROWN).set_meta("face_src", "measured:tag_plate")
 	elif state != "locked":
 		var outline := Color("#B2133A") if state == "current" else Color("#047363")
 		# Centred on the disc's flat top face (measured on the art, layout.json
 		# "faces"), kept clear of its rim; no hand-tuned offsets any more.
 		var face := Kit.art_face(art, sz)
 		face = face.grow_individual(-face.size.x * 0.18, -face.size.y * 0.12, -face.size.x * 0.18, -face.size.y * 0.12)
-		Kit.caption(b, num, face, 62 if num.length() < 2 else 54, Color.WHITE, outline, 9)
+		Kit.caption(b, num, face, 62 if num.length() < 2 else 54, Color.WHITE, outline, 9).set_meta("face_src", "faces:" + art)
 	# No cupcake flag on the current node (producer 2026-11-12): its pink
 	# disc and the glow already mark it.
 	if state == "done" and not chest:
@@ -267,7 +268,8 @@ func _header() -> void:
 	var local_pill := Rect2(Vector2.ZERO, pill.size)
 	Kit.art(wallet, "coin_pill", local_pill)
 	var fs := 42
-	var coins := Kit.text_at(wallet, str(app.profile.data.coins), Kit.pill_text_rect("coin_pill", local_pill), fs, Kit.BROWN)
+	var coins := Kit.caption(wallet, str(app.profile.data.coins), Kit.pill_text_rect("coin_pill", local_pill), fs, Kit.BROWN)
+	coins.set_meta("face_src", "art:coin_pill")
 	var hit := Kit.hit_area(wallet, local_pill)
 	hit.pressed.connect(func(): app.open_shop("coins"))
 	app.wallet_changed.connect(func():
@@ -284,7 +286,8 @@ func _bottom_bar() -> void:
 	Kit.art(bottom, "star", Rect2(176, mid - 52, 110, 104), "★", Color("#FFC233"))
 	var pr: Vector2i = app.profile.chest_progress()
 	var ready := pr.x >= pr.y
-	Kit.caption(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(300, mid - 56, 480, 100), 80, Kit.BROWN)
+	var inner := Kit.art_face("map_bottom_bar", r.size, "map_bottom_bar:inner")
+	Kit.caption(bottom, "%d/%d" % [mini(pr.x, pr.y), pr.y], Rect2(300, r.position.y + inner.position.y, 480, inner.size.y), 80, Kit.BROWN).set_meta("face_src", "faces:map_bottom_bar:inner")
 	var chest := Kit.art_button(bottom, "chest_closed", Rect2(790, mid - 55, 148, 110), "箱")
 	chest.pressed.connect(func(): app.popups.star_chest())
 	if ready:

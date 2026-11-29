@@ -651,7 +651,7 @@ func level_start(index: int) -> void:
 	box.add_child(start)
 	if cost_life:
 		Kit.art(box, "heart_cost_badge", Rect2(Vector2(678, 1322) - o, Vector2(139, 109)), "", Color("#E5484D"))
-		Kit.caption(box, "-1", Rect2(Vector2(708, 1340) - o, Vector2(80, 62)), 54, Color.WHITE, Color("#B5262C"), 6)
+		Kit.art_caption(box, "heart_cost_badge", Rect2(Vector2(678, 1322) - o, Vector2(139, 109)), "heart_cost_badge:text", "-1", 54, Color.WHITE, Color("#B5262C"), 6)
 	var start_requested := [false]
 	start.pressed.connect(func():
 		if start_requested[0] or not is_instance_valid(info.root) or info.root.is_queued_for_deletion():
@@ -696,15 +696,16 @@ func _booster_card(parent: Control, rect: Rect2, kind: String, title: String, ic
 	card.add_child(face_off)
 	card.add_child(face_on)
 	Kit.art(card, icon, icon_rect, title, Color("#FDE0EA"))
-	Kit.caption(card, title, Rect2(60, 312, 300, 72), 60, Kit.BROWN)
+	# The name row on the card's flat cream (no plate of its own).
+	Kit.caption(card, title, Rect2(60, 312, 300, 72), 60, Kit.BROWN).set_meta("face_src", "layout:booster_card_name")
 	var have: int = app.profile.booster_count(kind)
 	var price: int = int(app.economy.booster_price[kind])
 	if have > 0:
 		Kit.art(card, "badge", Rect2(292, 380, 109, 80), "", Color("#E5484D"))
-		Kit.caption(card, str(have), Rect2(292, 386, 109, 64), 52, Color.WHITE, Color("#B5291F"), 6)
+		Kit.art_caption(card, "badge", Rect2(292, 380, 109, 80), "badge", str(have), 52, Color.WHITE, Color("#B5291F"), 6)
 	else:
 		Kit.art(card, "price_chip", Rect2(172, 384, 226, 78), "", Color("#FFF4DE"))
-		Kit.caption(card, str(price), Rect2(250, 392, 130, 58), 46, Kit.BROWN)
+		Kit.art_caption(card, "price_chip", Rect2(172, 384, 226, 78), "price_chip:number", str(price), 46, Kit.BROWN, Color.TRANSPARENT, 0, Vector2(6, 2))
 	card.toggled.connect(func(on):
 		if on and have <= 0 and not app.profile.can_afford(price):
 			card.set_pressed_no_signal(false)
@@ -1134,7 +1135,7 @@ func pause(costs_life: bool, resume: Callable, restart: Callable, home: Callable
 			act.call())
 		if r[3]:
 			Kit.art(box, "heart_cost_badge", Rect2(rect.end.x - 110, rect.position.y - 22, 120, 103), "", Color("#E5484D"))
-			Kit.caption(box, "-1", Rect2(rect.end.x - 92, rect.position.y - 4, 84, 56), 48, Color.WHITE, Color("#B5262C"), 6)
+			Kit.art_caption(box, "heart_cost_badge", Rect2(rect.end.x - 110, rect.position.y - 22, 120, 103), "heart_cost_badge:text", "-1", 48, Color.WHITE, Color("#B5262C"), 6)
 	Kit.finish_popup(info, 100.0)
 
 # ---------------------------------------------------------------- results
@@ -1217,7 +1218,8 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 		Kit.art(box, "heart_cost_badge", Rect2(Vector2(732, y - 20) - o, Vector2(131, 119)), "", Color("#E5484D"))
 		Kit.caption(box, "-1", Rect2(Vector2(756, y + 2) - o, Vector2(80, 60)), 52, Color.WHITE, Color("#B5262C"), 6)
 	var home := Kit.hit_area(box, Rect2(Vector2(372, y + 185) - o, Vector2(320, 80)))
-	Kit.caption(home, "返回主页", Rect2(0, 0, 320, 80), 50, Kit.BROWN)
+	# A words-only link (no painted face): its own tap box.
+	Kit.caption(home, "返回主页", Rect2(0, 0, 320, 80), 50, Kit.BROWN).set_meta("face_src", "layout:text_link")
 	home.pressed.connect(func():
 		if leaving[0]:
 			return

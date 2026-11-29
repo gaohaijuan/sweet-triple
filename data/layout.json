@@ -141,7 +141,7 @@
   "w": 165,
   "h": 171
  },
- "coin_text_box": [181, 22, 262, 88],
+ "coin_text_box": [181, 22, 262, 114],
  "hand_size": 190,
  "hand_tip": [
   25,
@@ -328,6 +328,15 @@
  },
  "faces": {
   "node_done": [10, 8, 188, 152],
-  "node_current": [16, 11, 224, 198]
+  "node_current": [16, 11, 224, 198],
+  "button_play": [171, 10, 729, 191],
+  "icon_pack_limited_blank:name": [37, 387, 523, 454],
+  "starter_gift:name": [33, 161, 247, 215],
+  "chest_small:name": [24, 186, 256, 210],
+  "badge_timer:bar": [193, 91, 605, 199],
+  "heart_cost_badge:text": [29, 35, 109, 85],
+  "badge": [11, 7, 99, 97],
+  "price_chip:number": [92, 4, 245, 84],
+  "map_bottom_bar:inner": [45, 22, 955, 148]
  }
 }

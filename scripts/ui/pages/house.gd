@@ -61,7 +61,8 @@ func setup(owner_app, _args: Dictionary) -> void:
 	# Keep the original wallet picture centred below the title.
 	var pill := Rect2((1080 - 330) / 2.0, 182, 330, 94)
 	Kit.art(top, "coin_pill", pill)
-	balance = Kit.text_at(top, "", Kit.pill_text_rect("coin_pill", pill), BALANCE_FONT_SIZE, Kit.BROWN)
+	balance = Kit.caption(top, "0", Kit.pill_text_rect("coin_pill", pill), BALANCE_FONT_SIZE, Kit.BROWN)
+	balance.set_meta("face_src", "art:coin_pill")
 	bar = Kit.band(self, 0.8)
 	tools = Kit.band(self, 0.8)
 	_refresh_bar()

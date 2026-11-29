@@ -260,7 +260,7 @@ static func pill(text: String, style := "pink", sz := Vector2(700, 160)) -> Text
 	# Words on the pill's flat front (its rim, top gloss and bottom lip left
 	# out), clear of the rounded ends, centred on their letters.
 	# One line: a pill's words keep their translation key (no split).
-	caption(b, text, pill_text_face(style, sz), int(sz.y * 0.42), BROWN if style == "cream" else CREAM, CREAM if style == "cream" else OUTLINE, 6 if style == "cream" else 12, HORIZONTAL_ALIGNMENT_CENTER, false)
+	caption(b, text, pill_text_face(style, sz), int(sz.y * 0.42), BROWN if style == "cream" else CREAM, CREAM if style == "cream" else OUTLINE, 6 if style == "cream" else 12, HORIZONTAL_ALIGNMENT_CENTER, false).set_meta("face_src", "pill:" + style)
 	return b
 
 ## The flat front of a pill of size `sz` (button coordinates): the art's
@@ -315,9 +315,11 @@ static func pill_face(style: String, sz: Vector2) -> Control:
 ## away from short words).
 static func pill_icon(b: TextureButton, icon: String) -> void:
 	var old: Label = null
+	var src := ""
 	for c in b.get_children():
 		if c is Label and c.has_meta("face"):
 			old = c
+			src = String(c.get_meta("face_src", ""))
 	if old == null:
 		return
 	var face: Rect2 = old.get_meta("face")
@@ -329,6 +331,8 @@ static func pill_icon(b: TextureButton, icon: String) -> void:
 	old.free()
 	var pic := picture(icon, Vector2.ONE * face.size.y * 0.86, "▶", Color("#FFF6D5"))
 	var l := icon_caption(b, null, face.size.y * 0.86, text, face, int(b.size.y * 0.4), fill, stroke, stroke_size, pic)
+	if src != "":
+		l.set_meta("face_src", src)
 
 ## Round icon button; `glyph` is a placeholder caption when the art is missing.
 static func round_button(icon: String, sz: float, glyph := "", ring := PINK) -> TextureButton:
@@ -379,8 +383,8 @@ static func _press_feedback(b: BaseButton) -> void:
 ## That raise overshoots by about 5 screen px on both pill sizes (home bar
 ## 117 high, producer 2026-11-12; map/shop/house 92 high, sweet-update-31):
 ## measured against the pill's inner cream face, so PILL_DY lowers it back.
-const PILL_DY := 5.0
-const PILL_TEXT := {"coin_pill": Rect2(169, 22, 281, 88), "life_pill": Rect2(189, 22, 260, 88)}
+const PILL_DY := 0.0
+const PILL_TEXT := {"coin_pill": Rect2(169, 22, 281, 114), "life_pill": Rect2(189, 23, 260, 115)}
 
 static func pill_text_rect(art: String, rect: Rect2) -> Rect2:
 	var k := rect.size / Vector2(594, 168)
@@ -417,6 +421,11 @@ static func set_number(l: Label, text: String) -> void:
 static func set_fit(l: Label, text: String, base: int) -> void:
 	set_number(l, text)
 	l.add_theme_font_size_override("font_size", base)
+	if l.has_meta("face"):
+		var face: Rect2 = l.get_meta("face")
+		shrink_to_fit(l, face.size.x, face.size.y)
+		place_caption(l, face)
+		return
 	shrink_to_fit(l, l.size.x, l.size.y)
 
 static func shrink_to_fit(l: Label, max_w := 0.0, max_h := 0.0) -> void:
@@ -504,12 +513,23 @@ static func _fit_ink(l: Label, face: Rect2) -> void:
 		l.add_theme_font_size_override("font_size", l.get_theme_font_size("font_size") - 1)
 		place_caption(l, face)
 
+## Words on a picture drawn keep-aspect-centred into `art_rect` (Kit.art,
+## art_button), centred on the art's measured face (layout.json "faces",
+## `key` names a sub-plate such as "badge_timer:bar"); `inset` keeps them
+## clear of rounded ends.
+static func art_caption(parent: Control, art_name: String, art_rect: Rect2, key: String, text: String, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, inset := Vector2.ZERO) -> Label:
+	var f := art_face(art_name, art_rect.size, key)
+	var face := Rect2(art_rect.position + f.position, f.size).grow_individual(-inset.x, -inset.y, -inset.x, -inset.y)
+	var l := caption(parent, text, face, size, fill, stroke, stroke_size)
+	l.set_meta("face_src", "faces:" + (key if key != "" else art_name))
+	return l
+
 ## The flat face of a picture drawn keep-aspect-centred into `size` (as
 ## art_button / art do), from layout.json "faces" (texture px: x0, y0, x1, y1,
 ## measured on the art); the whole box when the art has no entry.
-static func art_face(name: String, size: Vector2) -> Rect2:
+static func art_face(name: String, size: Vector2, key := "") -> Rect2:
 	var t := tex(name)
-	var f: Array = _layout().get("faces", {}).get(name, [])
+	var f: Array = _layout().get("faces", {}).get(key if key != "" else name, [])
 	if t == null or f.size() != 4:
 		return Rect2(Vector2.ZERO, size)
 	var ts := Vector2(t.get_width(), t.get_height())
@@ -658,7 +678,7 @@ static func ink_rect(l: Label) -> Rect2:
 ## An icon and its words as one group centred on `face`, a small fixed gap
 ## apart: an icon pinned to the end of a wide button drifts away from its
 ## words. Returns the label; the icon is its sibling.
-static func icon_caption(parent: Control, icon: Texture2D, icon_size: float, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, picture_node: Control = null) -> Label:
+static func icon_caption(parent: Control, icon: Texture2D, icon_size: float, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, picture_node: Control = null, at_start := false) -> Label:
 	var gap := icon_size * 0.14
 	var room := Rect2(face.position, Vector2(face.size.x - icon_size - gap, face.size.y))
 	var l := caption(parent, text, room, size, fill, stroke, stroke_size)
@@ -675,6 +695,8 @@ static func icon_caption(parent: Control, icon: Texture2D, icon_size: float, tex
 	l.set_meta("face", face)
 	l.set_meta("icon", pic)
 	l.set_meta("icon_gap", gap)
+	if at_start:
+		l.set_meta("icon_at_start", true)
 	_place_icon_group(l)
 	return l
 
@@ -690,6 +712,9 @@ static func _place_icon_group(l: Label) -> void:
 	var ink := ink_rect(l)
 	var words := ink.size.x
 	var x := face.get_center().x - (icon_size + gap + words) / 2.0
+	if l.has_meta("icon_at_start"):
+		# Leading-aligned group (a row under a leading-aligned title).
+		x = face.end.x - (icon_size + gap + words) if Lang.is_rtl() else face.position.x
 	var words_x := x if Lang.is_rtl() else x + icon_size + gap
 	l.position.x += words_x - (l.position.x + ink.position.x)
 	pic.position = Vector2(x + words + gap if Lang.is_rtl() else x, face.get_center().y - icon_size / 2.0)
