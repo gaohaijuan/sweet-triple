@@ -31,6 +31,9 @@ var _buy_generation := 0
 var _restore_done := Callable()
 var _query_due := false
 var _held: Array[Callable] = []
+## The running checkout was told the product is already owned: Play's next
+## list of open orders is how it ends (and only then may a listed order end it).
+var _owned_query := false
 ## "Preview purchases" is open: no checkout, restore or store query until it
 ## closes. Play results that land meanwhile wait as well, so nothing reaches the
 ## real wallet or receipts, or opens a popup, during the preview; when it closes
@@ -126,6 +129,7 @@ func buy(product_id: String, done: Callable) -> void:
 	var code := int(response.get("response_code", -1))
 	if code == ITEM_ALREADY_OWNED:
 		_settling.clear()
+		_owned_query = true
 		_client.query_purchases(0)
 	elif code != RESP_OK:
 		_finish(Result.CANCELED if code == USER_CANCELED else Result.ERROR)
@@ -200,8 +204,10 @@ func _on_purchases_query(response: Dictionary) -> void:
 			elif _profile.iap(id).get("once", false) and id not in restored:
 				restored.append(id)
 		# Play's full list of open orders has been seen once: any order from
-		# before receipts is in it (and held); later orders deliver normally.
-		_profile.close_legacy_window()
+		# before receipts is in it (and held); later orders deliver normally,
+		# and checkout opens on the screen already showing.
+		if _profile.close_legacy_window():
+			prices_changed.emit()
 	_finish_restore(restored, ok)
 
 func _handle(purchase: Dictionary, from_query := false) -> String:
@@ -212,18 +218,23 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 	var product := _profile.iap(id)
 	if product.is_empty():
 		return ""
+	# Whether this order may end the running checkout: Play's purchase update
+	# for it (or the list asked for when Play said the product is owned). A
+	# restore or startup list replaying an order of the same product never
+	# does, so the checkout keeps waiting for its own OK, cancel or failure.
+	var mine := id == _pending_id and (not from_query or _owned_query)
 	if int(purchase.get("purchase_state", 0)) != PURCHASED:
-		if id == _pending_id:
+		if mine:
 			_finish(Result.PENDING if int(purchase.get("purchase_state", 0)) == PENDING else Result.ERROR)
 		return ""
 	var receipt := String(purchase.get("purchase_token", ""))
 	if receipt.is_empty() or int(purchase.get("quantity", 1)) != 1 or not _verified(purchase, id, receipt):
-		if id == _pending_id:
+		if mine:
 			_finish(Result.ERROR)
 		return ""
 	var key := receipt.sha256_text()
 	if _legacy.has(key) and not _profile.data.purchase_receipts.has(key):
-		if id == _pending_id:
+		if mine:
 			_finish(Result.LEGACY)
 		return ""
 	var once := bool(product.get("once", false))
@@ -241,9 +252,12 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 			and _maybe_before_record(purchase) and _profile.legacy_ambiguous(id, _old_tokens()):
 		_profile.hold_legacy(id, key)
 		return ""
+	# An order already delivered (a replay) ends the checkout only when Play
+	# said the product is owned; otherwise the checkout's own order is still to come.
+	mine = mine and (_owned_query or not _profile.data.purchase_receipts.has(key))
 	var committed := _profile.commit_purchase(id, key, once and acknowledged)
 	if committed == Profile.PurchaseCommit.FAILED:
-		if id == _pending_id:
+		if mine:
 			_finish(Result.SAVE_FAILED)
 		return ""
 	# The wallet and receipt are durable before Google is notified. On resume or
@@ -254,7 +268,7 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 			_client.acknowledge_purchase(receipt)
 		else:
 			_client.consume_purchase(receipt)
-	if id == _pending_id:
+	if mine:
 		_finish(Result.OK)
 	if committed in [Profile.PurchaseCommit.GRANTED, Profile.PurchaseCommit.RESTORED] and on_delivered.is_valid():
 		on_delivered.call(id, committed == Profile.PurchaseCommit.RESTORED)
@@ -262,6 +276,7 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 
 func _finish(result: Result) -> void:
 	var done := _buy_done
+	_owned_query = false
 	_pending_id = ""
 	_buy_done = Callable()
 	if done.is_valid():

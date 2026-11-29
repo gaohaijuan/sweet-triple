@@ -1,5 +1,5 @@
 extends SceneTree
-## Paid orders survive save recovery and old saves never pay twice (1.1.0):
+## Paid orders survive save recovery and old saves never pay twice (1.1.1):
 ## - every delivered order is in its own record beside the save, written
 ##   before the save that grants it and before Play is told to consume;
 ## - an unreadable save restored from an older backup, or replaced by new
@@ -115,7 +115,9 @@ func _run() -> void:
 	_adopted_107_checks()
 	_update_first_checks()
 	_checkout_ownership_checks()
+	_replay_isolation_checks()
 	await _restore_screen_checks()
+	await _shop_gate_checks()
 	await process_frame
 	print("purchase_ledger_tests: %d checks, %d failures" % [checks, failures.size()])
 	for f in failures:
@@ -484,3 +486,91 @@ func _checkout_ownership_checks() -> void:
 	check(results == [Store.Result.OK] and p.data.coins == 2200 and pair[1].consumed.size() == 1, "the checkout's own order (even with no time) pays once and ends it OK (%s, %d)" % [results, p.data.coins])
 	Store.offers.clear()
 	_drop(pair)
+
+## A restore or startup list replaying an order of the same product (already
+## delivered, or an old build's) never ends the running checkout: it still
+## ends with its own OK, cancel or failure.
+func _replay_isolation_checks() -> void:
+	var path := _dir("replay_isolation").path_join("profile.json")
+	var p := _profile(path)
+	p.save()
+	var pair := _store(p, ["token-old-build"])
+	var store = pair[0]
+	var delivered := order("coins_600", "token-delivered", NOW - 600)
+	store._on_purchase_updated({"response_code": 0, "purchases": [delivered]})
+	var start: int = p.data.coins
+	for ending in ["cancel", "fail", "ok"]:
+		var results: Array = []
+		store._pending_id = "coins_600"
+		store._buy_done = func(r): results.append(r)
+		store._on_purchases_query({"response_code": 0, "purchases": [delivered, order("coins_600", "token-old-build", NOW - 900)]})
+		check(results.is_empty() and store._buy_done.is_valid(), "%s: a restore list replaying a delivered and an old-build order does not end the checkout (%s)" % [ending, results])
+		store._on_purchase_updated({"response_code": 0, "purchases": [delivered]})
+		check(results.is_empty(), "%s: nor does a purchase update replaying the delivered order" % ending)
+		match ending:
+			"cancel":
+				store._on_purchase_updated({"response_code": 1})
+				check(results == [Store.Result.CANCELED] and p.data.coins == start, "cancel: the checkout ends cancelled, nothing granted (%s)" % [results])
+			"fail":
+				store._on_purchase_updated({"response_code": 6})
+				check(results == [Store.Result.ERROR] and p.data.coins == start, "fail: the checkout ends with its failure (%s)" % [results])
+			"ok":
+				store._on_purchase_updated({"response_code": 0, "purchases": [order("coins_600", "token-checkout-own", NOW + 5)]})
+				check(results == [Store.Result.OK] and p.data.coins == start + 600, "ok: its own order pays once and ends it OK (%s, %d)" % [results, p.data.coins])
+	# Play says the product is already owned: the list asked for then ends it.
+	var results2: Array = []
+	Store.offers["coins_600"] = {"formatted_price": "$0.99"}
+	pair[1].set_meta("owned", true)
+	store._pending_id = "coins_600"
+	store._buy_done = func(r): results2.append(r)
+	store._owned_query = true
+	store._on_purchases_query({"response_code": 0, "purchases": [delivered]})
+	check(results2 == [Store.Result.OK], "already owned: Play's list of the open order ends the checkout (%s)" % [results2])
+	Store.offers.clear()
+	_drop(pair)
+
+## A save with old ambiguous orders: the open coin shop shows disabled buy
+## buttons until Play's first list, then enables them without re-entering.
+func _shop_gate_checks() -> void:
+	var path := _dir("shop_gate").path_join("profile.json")
+	_legacy_save(path, 1600, 1)
+	var app = load("res://scenes/app.tscn").instantiate()
+	app.debug_args = {"profile": path, "lang": "zh", "page": "shop"}
+	root.add_child(app)
+	await create_timer(0.8).timeout
+	app.popups.close_all()
+	var fake := FakeClient.new()
+	app.iap.add_child(fake)
+	app.iap._client = fake
+	app.iap._profile = app.profile
+	app.iap._ids = PackedStringArray(["coins_600"])
+	app.iap._on_product_details({"response_code": 0, "product_details": [
+		{"product_id": "coins_600", "one_time_purchase_offer_details_list": [{"formatted_price": "$0.99", "price_amount_micros": 990000}]}]})
+	if app.page.has_method("open_tab"):
+		app.page.open_tab("coins")
+	await create_timer(0.3).timeout
+	var button := _paid_button(app.page, "coins_600")
+	check(button != null and button.disabled, "old save, before Play's first list: the open shop's buy button is disabled")
+	app.iap._on_purchases_query({"response_code": 0, "purchases": []})
+	await create_timer(0.3).timeout
+	button = _paid_button(app.page, "coins_600")
+	check(button != null and not button.disabled, "after it: the same open shop's buy button is enabled, no re-entering")
+	Store.offers.clear()
+	app.queue_free()
+	await create_timer(0.2).timeout
+
+func _paid_button(page: Node, id: String) -> BaseButton:
+	if page == null:
+		return null
+	var holder := page.find_child("Paid_" + id, true, false)
+	if holder == null:
+		return null
+	if holder is BaseButton:
+		return holder
+	var stack: Array = [holder]
+	while not stack.is_empty():
+		var n = stack.pop_back()
+		if n is BaseButton:
+			return n
+		stack.append_array(n.get_children())
+	return null

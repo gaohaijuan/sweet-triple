@@ -725,10 +725,12 @@ func hold_legacy(id: String, receipt: String) -> void:
 
 ## After Play's first full list of open orders: any order from before receipts
 ## has been seen (and held), so every later order is delivered normally.
-func close_legacy_window() -> void:
-	if not (data.legacy_slack as Dictionary).is_empty():
-		data.legacy_slack = {}
-		save()
+func close_legacy_window() -> bool:
+	if (data.legacy_slack as Dictionary).is_empty():
+		return false
+	data.legacy_slack = {}
+	save()
+	return true
 
 func iap(id: String) -> Dictionary:
 	for p in economy.iap:
