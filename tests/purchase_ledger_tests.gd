@@ -1,5 +1,5 @@
 extends SceneTree
-## Paid orders survive save recovery and old saves never pay twice (1.0.9):
+## Paid orders survive save recovery and old saves never pay twice (1.1.0):
 ## - every delivered order is in its own record beside the save, written
 ##   before the save that grants it and before Play is told to consume;
 ## - an unreadable save restored from an older backup, or replaced by new
@@ -114,6 +114,7 @@ func _run() -> void:
 	_upgrade_receipt_checks()
 	_adopted_107_checks()
 	_update_first_checks()
+	_checkout_ownership_checks()
 	await _restore_screen_checks()
 	await process_frame
 	print("purchase_ledger_tests: %d checks, %d failures" % [checks, failures.size()])
@@ -449,8 +450,37 @@ func _restore_screen_checks() -> void:
 			if n is Label:
 				texts.append(String(n.text))
 	check(app.popups.is_open() and texts.has("购买待核对") and texts.has("联系我们"), "restore with a held order: the review screen with the contact route (%s)" % [texts.slice(0, 6)])
+	var body := ""
+	for t in texts:
+		if String(t).contains("早期订单"):
+			body = String(t)
+	check(body != "" and not body.contains("退款") and body.contains("订单号"), "the review screen promises no refund and asks for the Play order number")
 	app.popups.close_all()
 	app.iap.restore(func(_l, _o): pass)
 	app.iap._on_purchases_query({"response_code": 6})
 	app.queue_free()
 	await create_timer(0.2).timeout
+
+## A checkout cannot start while old orders may still turn up, so an old
+## order is never taken for the checkout's own, and a held old order of the
+## same product never ends a later checkout early.
+func _checkout_ownership_checks() -> void:
+	var path := _dir("checkout_owner").path_join("profile.json")
+	_legacy_save(path, 1600, 1)
+	var p := _profile(path)
+	var pair := _store(p)
+	var store = pair[0]
+	Store.offers["coins_600"] = {"formatted_price": "$0.99"}
+	check(not store.can_buy("coins_600"), "before Play's first list after the upgrade: no checkout")
+	var old := order("coins_600", "token-owner-old", NOW - 3600)
+	store._on_purchases_query({"response_code": 0, "purchases": [old]})
+	check(store.can_buy("coins_600") and p.held_orders() == 1, "after it: checkout open, the old order held")
+	var results: Array = []
+	store._pending_id = "coins_600"
+	store._buy_done = func(r): results.append(r)
+	store._on_purchase_updated({"response_code": 0, "purchases": [old]})
+	check(results.is_empty() and store._buy_done.is_valid(), "the held old order arriving mid-checkout does not end it")
+	store._on_purchase_updated({"response_code": 0, "purchases": [timed("token-owner-new", null, false)]})
+	check(results == [Store.Result.OK] and p.data.coins == 2200 and pair[1].consumed.size() == 1, "the checkout's own order (even with no time) pays once and ends it OK (%s, %d)" % [results, p.data.coins])
+	Store.offers.clear()
+	_drop(pair)

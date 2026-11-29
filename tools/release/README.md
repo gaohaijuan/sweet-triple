@@ -18,3 +18,4 @@ The version name is `config/version` in project.godot and the code is `version/c
 `1.0.7/` builds 1.0.7 (50): same set (`build107.ps1`, `cand107b.ps1`, `qa107b.ps1`, `qa107m.ps1`).
 `1.0.8/` builds 1.0.8 (51): same set (`build108.ps1`, `cand108b.ps1`, `qa108b.ps1`, `qa108m.ps1`).
 `1.0.9/` builds 1.0.9 (52): same set (`build109.ps1`, `cand109b.ps1`, `qa109b.ps1`, `qa109m.ps1`).
+`1.1.0/` builds 1.1.0 (53): same set (`build110.ps1`, `cand110b.ps1`, `qa110b.ps1`, `qa110m.ps1`).

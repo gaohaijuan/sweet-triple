@@ -344,5 +344,5 @@
   "开始新进度": "Empezar de nuevo",
   "存档已损坏，已从最近的备份恢复": "Tu partida estaba dañada y se restauró desde la última copia de seguridad",
   "购买待核对": "Compra en revisión",
-  "有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。": "No se puede confirmar si un pedido de una versión anterior se entregó, así que no se entregó ni se confirmó con Google Play.\nGoogle Play lo reembolsará automáticamente en unos días. Si tienes dudas, contáctanos."
+  "有早期订单无法确认是否已发放。为避免重复或漏发，这笔订单暂未发放，也未向 Google Play 确认。\n如果你已被扣款但没有收到商品，请联系我们并附上 Google Play 订单号，我们会核实处理。": "No se puede confirmar si un pedido de una versión anterior se entregó. Para no entregarlo dos veces ni dejar de entregarlo, no se entregó ni se confirmó con Google Play.\nSi se te cobró y no recibiste el artículo, contáctanos con tu número de pedido de Google Play y lo revisaremos."
 }

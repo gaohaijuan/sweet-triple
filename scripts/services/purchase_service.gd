@@ -104,8 +104,12 @@ func _exit_tree() -> void:
 static func play_price(product_id: String) -> String:
 	return String(offers.get(product_id, {}).get("formatted_price", ""))
 
+## No checkout while an order from a build before receipts may still turn up
+## (until Play's first full list after the upgrade): every order a checkout
+## brings back is then the player's new one, never mistaken for an old one.
 func can_buy(product_id: String) -> bool:
-	return not paused and _client != null and _client.is_ready() and not play_price(product_id).is_empty()
+	return not paused and _client != null and _client.is_ready() and not play_price(product_id).is_empty() \
+		and (_profile == null or (_profile.data.legacy_slack as Dictionary).is_empty())
 
 func buy(product_id: String, done: Callable) -> void:
 	# One checkout at a time, and a one-time product already owned is never paid twice.
@@ -228,16 +232,14 @@ func _handle(purchase: Dictionary, from_query := false) -> String:
 	# granted (its grant could be one with no record): never granted, never
 	# settled, so it can neither pay twice nor be swallowed; Play refunds an
 	# order that is not consumed.
+	# Never the running checkout's own order (no checkout starts while such
+	# orders can still turn up, see can_buy), so its result is left alone.
 	if _profile.data.legacy_held.has(key):
-		if id == _pending_id:
-			_finish(Result.ERROR)
 		return ""
 	# Any path: Play's purchase updates may also bring such an order back.
 	if not once and not _profile.data.purchase_receipts.has(key) \
 			and _maybe_before_record(purchase) and _profile.legacy_ambiguous(id, _old_tokens()):
 		_profile.hold_legacy(id, key)
-		if id == _pending_id:
-			_finish(Result.ERROR)
 		return ""
 	var committed := _profile.commit_purchase(id, key, once and acknowledged)
 	if committed == Profile.PurchaseCommit.FAILED:

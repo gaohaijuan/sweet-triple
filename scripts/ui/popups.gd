@@ -472,13 +472,14 @@ func restore_purchases() -> void:
 			app.toast("已恢复购买" if not list.is_empty() else "没有需要恢复的购买"))
 
 ## Orders from an early build that may or may not have been delivered are
-## held (neither granted nor confirmed with Google Play, which then refunds
-## them): the player is told so and given the support address.
+## held on this device (neither granted nor confirmed with Google Play; the
+## game cannot see whether Play refunded them): the player is told so and
+## given the support address to have it checked.
 func purchases_on_hold(restored_some := false) -> void:
 	var info := _make("购买待核对", true)
 	if restored_some:
 		info.body.add_child(Kit.text_block("已恢复购买", 40))
-	info.body.add_child(Kit.text_block("有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。", 38))
+	info.body.add_child(Kit.text_block("有早期订单无法确认是否已发放。为避免重复或漏发，这笔订单暂未发放，也未向 Google Play 确认。\n如果你已被扣款但没有收到商品，请联系我们并附上 Google Play 订单号，我们会核实处理。", 38))
 	_button(info, "联系我们", "green", func():
 		close(info)
 		contact(), Vector2(650, 130))

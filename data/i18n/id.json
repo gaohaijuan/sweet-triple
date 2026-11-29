@@ -344,5 +344,5 @@
   "开始新进度": "Mulai dari awal",
   "存档已损坏，已从最近的备份恢复": "Simpanan rusak dan telah dipulihkan dari cadangan terakhir",
   "购买待核对": "Pembelian sedang ditinjau",
-  "有早期订单无法确认是否已发放，因此暂未发放，也未向 Google Play 确认。\nGoogle Play 会在几天内自动退款；如有疑问，请联系我们。": "Pesanan dari versi awal tidak bisa dipastikan sudah dikirim, jadi belum dikirim dan belum dikonfirmasi ke Google Play.\nGoogle Play akan mengembalikan dana secara otomatis dalam beberapa hari. Jika ada pertanyaan, hubungi kami."
+  "有早期订单无法确认是否已发放。为避免重复或漏发，这笔订单暂未发放，也未向 Google Play 确认。\n如果你已被扣款但没有收到商品，请联系我们并附上 Google Play 订单号，我们会核实处理。": "Pesanan dari versi awal tidak bisa dipastikan sudah dikirim. Agar tidak terkirim dua kali atau tidak sama sekali, pesanan ini belum dikirim dan belum dikonfirmasi ke Google Play.\nJika kamu sudah ditagih tapi belum menerima item, hubungi kami dengan nomor pesanan Google Play dan kami akan memeriksanya."
 }
