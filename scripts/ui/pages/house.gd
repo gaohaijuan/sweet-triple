@@ -20,6 +20,7 @@ const DEFAULT_MAIN := "#F06A9E"
 const BALANCE_FONT_SIZE := 48
 const ROOM_ROOF_Y := 198.0
 const ROOM_FOOT_Y := 1275.0
+const MAX_ROOM_ZOOM := 1.15
 const DEFAULT_SHELL := "house_chocolate"
 
 var app
@@ -162,11 +163,21 @@ func _adopt_wall_art() -> void:
 
 ## Keep the original room and every interactive child in the same uniform
 ## transform. The header and the fixed-width category cards remain independent.
+## Where the room art sits on screen. The room's "view" (layout.view: the
+## art rectangle that must stay whole, x0 y0 x1 y1; the first house's roof
+## line to its foot by default) is scaled as large as the screen width and
+## the space between the header and the item bar allow, at most 15% above
+## the art's own size, and centred in that space (2026-12-01: on a tall
+## phone the house sat high with a strip of empty sand under it).
 func _room_rect() -> Rect2:
 	var roof := Kit.header_shift(80.0) + 276.0 + 24.0
 	var foot := 1384.0 + Kit.band_shift(0.8) - 24.0
-	var k := minf(1.0, maxf(0.1, (foot - roof) / (ROOM_FOOT_Y - ROOM_ROOF_Y)))
-	return Rect2(Vector2((1080.0 - 1080.0 * k) / 2.0, roof - ROOM_ROOF_Y * k), Vector2(1080, 1920) * k)
+	var v: Array = room.get("layout", {}).get("view", [0.0, ROOM_ROOF_Y, 1080.0, ROOM_FOOT_Y])
+	var view := Rect2(float(v[0]), float(v[1]), float(v[2]) - float(v[0]), float(v[3]) - float(v[1]))
+	var k := minf(MAX_ROOM_ZOOM, minf(1080.0 / view.size.x, (foot - roof) / view.size.y))
+	k = maxf(0.1, k)
+	var centre := Vector2(540.0, (roof + foot) / 2.0)
+	return Rect2(centre - view.get_center() * k, Vector2(1080, 1920) * k)
 
 ## Extend only the existing artwork's sky, grass and outer edge pixels. A
 ## second full-room cover image would duplicate the roof behind the real room.

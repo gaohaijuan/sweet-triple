@@ -994,7 +994,7 @@
    "unlock_level": 101,
    "art": "seaside/",
    "sky": "#BDE9F7",
-   "default_shell": "house_shell_vanilla",
+   "default_shell": "house_shell_lemon",
    "unlock_gift": {
     "coins": 500,
     "boosters": {
@@ -1295,29 +1295,29 @@
      "id": "house",
      "name": "房屋造型",
      "kind": "shell",
-     "items": [
+     "items": [      {
+       "id": "house_shell_vanilla",
+       "name": "香草奶霜小屋",
+       "price": 160,
+       "main": "#F3E2B4"
+      },
       {
        "id": "house_shell_peach",
        "name": "蜜桃冰沙小屋",
-       "price": 160,
+       "price": 470,
        "main": "#F9A070"
       },
       {
        "id": "house_shell_berry",
        "name": "蓝莓汽水小屋",
-       "price": 470,
-       "main": "#B49AF0"
-      },
-      {
-       "id": "house_shell_lemon",
-       "name": "柠檬青柠小屋",
        "price": 1090,
-       "main": "#E9E85A"
+       "main": "#B49AF0"
       }
      ]
     }
    ],
    "layout": {
+    "view": [40, 198, 1000, 1275],
     "walls": [
      {
       "points": [[ 88, 805 ], [ 90, 700 ], [ 100, 625 ], [ 128, 578 ], [ 160, 548 ], [ 200, 524 ], [ 250, 505 ], [ 300, 489 ], [ 350, 478 ], [ 400, 470 ], [ 450, 463 ], [ 500, 458 ], [ 550, 455 ], [ 600, 457 ], [ 668, 460 ], [ 668, 690 ]],

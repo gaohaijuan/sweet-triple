@@ -236,7 +236,9 @@ func _run() -> void:
 		for s in sea.slots:
 			if s.kind != "shell" and app.page.drawn.get(s.id, []).is_empty(): undrawn.append(s.id)
 		check(undrawn.is_empty(), "every seaside piece is drawn %s" % [undrawn])
-		check(app.page.shell_base.texture.resource_path.ends_with("house_shell_berry_base.png"), "the house style is the chosen one")
+		var chosen: String = String(sea.slots.filter(func(s): return s.kind == "shell")[0].items[1].id)
+		check(app.page.shell_base.texture.resource_path.ends_with(chosen + "_base.png"), "the house style is the chosen one")
+		check(String(sea.default_shell) == "house_shell_lemon", "the seaside house opens in the lemon style (producer's pick, 2026-12-01)")
 		var shaded := 0
 		for n in app.page.drawn.get("wallpaper", []):
 			if n is Polygon2D and n.texture and n.texture.resource_path.ends_with("room_shade.png"): shaded += 1
