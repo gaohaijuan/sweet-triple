@@ -8,7 +8,7 @@ const Profile = preload("res://scripts/meta/profile.gd")
 const Lang = preload("res://scripts/core/lang.gd")
 
 const EMAIL := "tengdagames@gmail.com"
-const BASE := "https://tengda-games-studio.pages.dev/games/candy-house/"
+const BASE := "https://www.tengdagames.com/games/candy-house/"
 
 var checks := 0
 var failures: Array[String] = []
