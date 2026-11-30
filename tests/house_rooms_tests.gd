@@ -195,7 +195,7 @@ func _run() -> void:
 	await _frames()
 	check(app.page_name == "house" and String(app.page.room.id) == "seaside_test", "Go opens the house page on the new house")
 	check(p.data.coins == coins + 500 and p.data.house.seen.has("seaside_test"), "the unlock gift is paid as it opens")
-	check(app.page.scene.position.x > 0.0 or app.page.scene.modulate.a < 1.0, "the new house slides / fades in")
+	check(app.page.scene.modulate.a < 1.0, "the new house fades in")
 	await _wait(1.6)
 	check(not app.popups.open.is_empty(), "then the gift is shown")
 	app.popups.close_all()

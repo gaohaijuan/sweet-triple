@@ -113,9 +113,14 @@ func _room_switcher(top: Control) -> void:
 		top.add_child(b)
 	var n := open_rooms.size()
 	for i in n:
-		var d := ColorRect.new()
+		var d := Panel.new()
 		d.name = "RoomDot%d" % i
-		d.color = Color("#F06A9E") if i == at else Color(1, 1, 1, 0.7)
+		var dot := StyleBoxFlat.new()
+		dot.bg_color = Color("#F06A9E") if i == at else Color(1, 1, 1, 0.85)
+		dot.set_corner_radius_all(11)
+		dot.border_color = Color("#C2477A")
+		dot.set_border_width_all(2)
+		d.add_theme_stylebox_override("panel", dot)
 		d.size = Vector2(22, 22)
 		d.position = Vector2(540 - n * 18 + i * 36 + 2, 284)
 		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -124,11 +129,15 @@ func _room_switcher(top: Control) -> void:
 ## First visit to a newly opened house: the room slides in and sparkles,
 ## then the unlock gift.
 func _intro(gift: Dictionary) -> void:
-	var to := scene.position
-	scene.position = to + Vector2(420, 0)
+	# Fades in with a small zoom about the room's middle (a sideways slide
+	# showed the sky strip beside it on a real phone: the room's extended
+	# background does not move with the scene).
+	var full := scene.scale
+	scene.pivot_offset = Vector2(540, 760)
+	scene.scale = full * 0.9
 	scene.modulate.a = 0.0
 	var t := create_tween().set_parallel(true)
-	t.tween_property(scene, "position", to, 1.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_property(scene, "scale", full, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.tween_property(scene, "modulate:a", 1.0, 0.8)
 	t.chain().tween_callback(func():
 		_sparkles(Vector2(540, 760))
