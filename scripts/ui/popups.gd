@@ -264,8 +264,9 @@ func qa_ump() -> void:
 		close(info)
 		qa_ump())
 	# Google's Ad Inspector: the requests and the age signals they carried.
+	# Only once ads are allowed and the SDK runs: it never starts the SDK.
 	_pill_at(box, "Ad Inspector", "cream", Rect2(560, 430, 300, 84), func():
-		if app.ads.backend and app.ads.backend.has_method("open_ad_inspector"):
+		if app.ads.backend and app.ads.backend.has_method("ad_inspector_available") and app.ads.backend.ad_inspector_available():
 			app.ads.backend.open_ad_inspector()
 		else:
 			app.toast("广告 SDK 还没启动"))
@@ -629,6 +630,11 @@ func level_start(index: int) -> void:
 		return
 	# Layout follows mockup M6_A; positions are mockup pixels minus the body origin.
 	var info := _make(Lang.t("第 %d 关") % level_id, true, 1020.0)
+	# Opened over a finished or lost board (next level after a win, restart):
+	# closing it must not leave the player on that board with no way on but
+	# the pause menu (1.1.9) - it goes to the level map instead.
+	if app.page_name == "game" and info.has("close"):
+		info.close.pressed.connect(func(): app.goto("map"))
 	var body: VBoxContainer = info.body
 	body.position.y = 50
 	var tag: String = app.difficulty(index)

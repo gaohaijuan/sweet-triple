@@ -833,9 +833,11 @@ func toast(text: String, fit := false) -> void:
 		l.position.x = 40
 		l.size = Vector2(1000, 100)
 		Kit.shrink_to_fit(l, l.size.x, l.size.y)
+	# Readable for about two seconds (1.1.9: it was gone in 1.2 s, so a
+	# message such as "nothing to restore" was hardly seen).
 	var tw := l.create_tween()
 	tw.tween_property(l, "position:y", 1380.0, 0.9).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.6)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.5).set_delay(1.6)
 	tw.tween_callback(l.queue_free)
 
 var reported := {}

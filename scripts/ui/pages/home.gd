@@ -76,7 +76,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	Kit.nine(mid, "chest_progress_bg", Rect2(835, 906, 180, 48), [29, 10, 30, 10])
 	chest_fill = Kit.nine(mid, "chest_progress_fill", Rect2(835, 906, 180, 48), [29, 10, 30, 10], Color("#7CC84A"))
 	# chest_progress_bg face y 8-49 of 54, nine-sliced into 48.
-	chest_label = Kit.caption(mid, "0/0", Rect2(852, 914, 146, 35), 34, Kit.BROWN, Kit.CREAM, 5)
+	chest_label = Kit.caption(mid, "0/0", Rect2(852, 914, 146, 35), 34, Kit.BROWN, Kit.CREAM, 8)
 	chest_label.set_meta("face_src", "measured:chest_progress_bg")
 	Kit.nine(mid, "tag_plate", Rect2(830, 985, 190, 67), [42, 14, 43, 14])
 	Kit.text_at(mid, "宝箱", Rect2(846, 994, 158, 48), 38, Kit.BROWN)

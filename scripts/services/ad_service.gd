@@ -199,6 +199,9 @@ func can_offer_rewarded(placement := "") -> bool:
 		return true
 	if backend == null:
 		return preview.is_valid()
+	# Consent answered and ads ruled out: no entry that could only fail.
+	if backend.has_method("ads_blocked") and backend.ads_blocked():
+		return false
 	return backend != null and (not _booster_test or placement == "booster")
 
 ## Reward only the native playback completion. A hidden or stale button

@@ -8,6 +8,7 @@ extends SceneTree
 ## nothing loads without TCF purpose 1 consent. A loaded ad is dropped when
 ## coverage is lost; a reward counts only when earned and then closed.
 
+const AdService = preload("res://scripts/services/ad_service.gd")
 const Backend = preload("res://scripts/services/gma_backend.gd")
 
 ## Records every call; answers like CandyAds.
@@ -59,7 +60,7 @@ class FakeBridge extends Node:
 		if sync_event != "":
 			rewarded_event.emit(sync_event % shows if sync_event.contains("%d") else sync_event)
 		return shows
-	func openAdInspector() -> void: pass
+	func openAdInspector() -> void: calls.append(["openAdInspector"])
 	func named(n: String) -> Array: return calls.filter(func(c): return c[0] == n)
 
 var checks := 0
@@ -104,6 +105,15 @@ func _run() -> void:
 	check(fake.calls[0] == ["umpUpdate", false], "adult: the consent request comes first, not under the consent age (%s)" % [fake.calls])
 	check(fake.named("adsInitialize") == [["adsInitialize", "", ""]], "adult: the SDK starts with no age treatment and no cap")
 	check(fake.named("rewardedLoad").size() == 1, "adult: one ad is loaded ahead")
+	check(not b.ads_blocked(), "adult with consent: ads are not blocked")
+	var adult_ads := AdService.new()
+	adult_ads.backend = b
+	check(adult_ads.can_offer_rewarded("life"), "adult with consent: rewarded entries are offered")
+	adult_ads.free()
+	var qa_before: bool = Backend.qa
+	Backend.qa = true
+	check(b.ad_inspector_available(), "adult with consent, SDK started: the QA Ad Inspector is available")
+	Backend.qa = qa_before
 	fake.rewarded_loaded.emit(fake.config)
 	check(b.has_rewarded(), "adult: the loaded ad is ready")
 	check(_show(b, fake, ["shown", "earned", "closed"]) == "earned", "adult: earned, then closed: the reward")
@@ -141,6 +151,19 @@ func _run() -> void:
 		b.start_rewarded_only("unit")
 		await _frames()
 		check(fake.named("adsInitialize").is_empty() and fake.named("rewardedLoad").is_empty() and not b.has_rewarded(), "teen without purpose 1 consent (%s): no SDK start, no load" % (purpose if purpose != "" else "none stored"))
+		# 1.1.9: the entries hide (no "+1 life" that only fails on tap) and the
+		# QA Ad Inspector neither opens nor starts the SDK.
+		check(b.ads_blocked(), "teen without purpose 1 consent (%s): ads are blocked" % purpose)
+		var ads := AdService.new()
+		ads.backend = b
+		check(not ads.can_offer_rewarded("life"), "teen without purpose 1 consent (%s): no rewarded entry is offered" % purpose)
+		ads.free()
+		var was_qa: bool = Backend.qa
+		Backend.qa = true
+		check(not b.ad_inspector_available(), "teen without purpose 1 consent (%s): no Ad Inspector" % purpose)
+		b.open_ad_inspector()
+		check(fake.named("openAdInspector").is_empty() and fake.named("adsInitialize").is_empty(), "teen without purpose 1 consent (%s): the Ad Inspector button starts nothing" % purpose)
+		Backend.qa = was_qa
 		b.queue_free(); fake.queue_free()
 		await _frames()
 	# canRequestAds false: nothing, adult or teen.
@@ -151,6 +174,7 @@ func _run() -> void:
 		b.start_rewarded_only("unit")
 		await _frames()
 		check(fake.named("adsInitialize").is_empty() and fake.named("rewardedLoad").is_empty(), "consent does not allow ads (%s): nothing starts" % ("teen" if config else "adult"))
+		check(b.ads_blocked(), "consent does not allow ads (%s): ads are blocked" % ("teen" if config else "adult"))
 		b.queue_free(); fake.queue_free()
 		await _frames()
 

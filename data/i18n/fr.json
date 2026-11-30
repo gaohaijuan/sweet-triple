@@ -345,5 +345,6 @@
   "存档已损坏，已从最近的备份恢复": "Ta sauvegarde était endommagée : elle a été restaurée depuis la dernière copie",
   "购买待核对": "Achat en vérification",
   "有早期订单无法确认是否已发放。为避免重复或漏发，这笔订单暂未发放，也未向 Google Play 确认。\n如果你已被扣款但没有收到商品，请联系我们并附上 Google Play 订单号，我们会核实处理。": "Une commande d'une version précédente ne peut pas être confirmée comme livrée. Pour éviter de la livrer deux fois ou pas du tout, elle n'a été ni livrée ni confirmée auprès de Google Play.\nSi tu as été débité sans recevoir l'article, contacte-nous avec ton numéro de commande Google Play et nous vérifierons.",
-  "旧统计 ID": "Ancien ID statistiques"
+  "旧统计 ID": "Ancien ID statistiques",
+  "广告加载中": "Chargement de la pub…"
 }

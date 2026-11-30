@@ -389,6 +389,7 @@ func _refresh_daily_coins() -> void:
 		DailyCoinAds.State.WATCHING: "广告播放中",
 		DailyCoinAds.State.FULL: "今日次数已用完",
 		DailyCoinAds.State.RETRY: "重试领取",
+		DailyCoinAds.State.LOADING: "广告加载中",
 	}
 	var ready := status in [DailyCoinAds.State.READY, DailyCoinAds.State.RETRY]
 	var action: Dictionary = _daily.action

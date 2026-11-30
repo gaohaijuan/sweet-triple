@@ -4,7 +4,7 @@ extends Node
 const Profile = preload("res://scripts/meta/profile.gd")
 const WATCH_TIMEOUT := 180.0
 
-enum State { READY, UNAVAILABLE, WATCHING, FULL, RETRY }
+enum State { READY, UNAVAILABLE, WATCHING, FULL, RETRY, LOADING }
 signal changed
 signal credited
 signal feedback(message: String)
@@ -105,6 +105,8 @@ func state() -> State:
 	if remaining() <= 0:
 		return State.FULL
 	if not _simulate.is_valid() and not ads_removed() and (_profile.ads_off or _backend == null or not _backend.can_show_coin_rewarded()):
+		if not _profile.ads_off and _backend != null and _backend.has_method("coin_rewarded_loading") and _backend.coin_rewarded_loading():
+			return State.LOADING
 		return State.UNAVAILABLE
 	return State.READY
 

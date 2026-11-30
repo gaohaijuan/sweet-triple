@@ -248,6 +248,16 @@ func _on_rewarded_consent_failed(_error) -> void:
 func _rewarded_only_can_request() -> bool:
 	return _rewarded_consent_updated and can_request_ads() and _eligible()
 
+## This start's consent answer is in and it rules ads out (a UK 13-15 player
+## who declined, say): rewarded entries hide instead of failing on tap (1.1.9).
+func ads_blocked() -> bool:
+	return _rewarded_consent_updated and not _rewarded_only_can_request()
+
+## QA builds: the Ad Inspector needs the SDK running; it never starts the
+## SDK itself, so it is offered only once ads were allowed and started (1.1.9).
+func ad_inspector_available() -> bool:
+	return qa and bridge != null and started and _rewarded_only_can_request()
+
 func _refresh_rewarded_consent() -> void:
 	_log("status")
 	if _rewarded_only_can_request():
@@ -348,6 +358,11 @@ func _drop_loaded(why: String) -> void:
 
 func can_show_coin_rewarded() -> bool:
 	return _rewarded_ready and not _coin_showing and _rewarded_only_can_request()
+
+## Ads are allowed here but the next video is still loading (or waiting to
+## retry): the daily-coins button says "loading", not "unavailable" (1.1.9).
+func coin_rewarded_loading() -> bool:
+	return started and not _rewarded_ready and not _coin_showing and _rewarded_only_can_request()
 
 func show_coin_rewarded(done: Callable) -> void:
 	if not can_show_coin_rewarded():
@@ -526,7 +541,7 @@ static func qa_save(settings: Dictionary) -> void:
 
 ## QA builds: Google's Ad Inspector (requests, age signals).
 func open_ad_inspector() -> void:
-	if qa and bridge:
+	if ad_inspector_available():
 		bridge.openAdInspector()
 
 ## One step of the consent and loading order, with the statuses UMP reports
