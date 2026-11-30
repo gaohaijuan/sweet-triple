@@ -815,30 +815,46 @@ func difficulty(index: int) -> String:
 	# Re-tiered 2026-11-09 with the harder curve: ordinary levels sit at 6-7.
 	return "super" if r >= 8.25 else ("hard" if r >= 7.25 else "normal")
 
-## Short message that floats up and fades.
+## A short message that floats up and fades, on a dark rounded plate, so it reads over any page or
+## popup (1.1.9 Redmi check: "No purchases to restore" in white over the
+## Settings list sat between two rows and could hardly be read). Readable
+## for about two seconds.
 func toast(text: String, fit := false) -> void:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 48)
+	l.add_theme_font_size_override("font_size", 46)
 	l.add_theme_color_override("font_color", Color.WHITE)
-	l.add_theme_color_override("font_outline_color", Color("#9C3219"))
-	l.add_theme_constant_override("outline_size", 12)
-	l.size = Vector2(1080, 100)
-	l.position = Vector2(0, 1500)
+	l.add_theme_color_override("font_outline_color", Color(0.35, 0.12, 0.08, 0.6))
+	l.add_theme_constant_override("outline_size", 4)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(l)
+	var plate := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.29, 0.13, 0.09, 0.9)
+	sb.set_corner_radius_all(44)
+	sb.content_margin_left = 48
+	sb.content_margin_right = 48
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 22
+	sb.shadow_color = Color(0, 0, 0, 0.25)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 4)
+	plate.add_theme_stylebox_override("panel", sb)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(l)
+	add_child(plate)
 	if fit:
 		l.clip_text = true
-		l.position.x = 40
-		l.size = Vector2(1000, 100)
-		Kit.shrink_to_fit(l, l.size.x, l.size.y)
-	# Readable for about two seconds (1.1.9: it was gone in 1.2 s, so a
-	# message such as "nothing to restore" was hardly seen).
-	var tw := l.create_tween()
-	tw.tween_property(l, "position:y", 1380.0, 0.9).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.5).set_delay(1.6)
-	tw.tween_callback(l.queue_free)
+		l.custom_minimum_size = Vector2(904, 0)
+		Kit.shrink_to_fit(l, 904.0, 80.0)
+	var w := minf(1000.0, plate.get_combined_minimum_size().x)
+	plate.size = Vector2(w, plate.get_combined_minimum_size().y)
+	plate.position = Vector2((1080.0 - w) / 2.0, 1500)
+	var tw := plate.create_tween()
+	tw.tween_property(plate, "position:y", 1380.0, 0.9).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(plate, "modulate:a", 0.0, 0.5).set_delay(1.6)
+	tw.tween_callback(plate.queue_free)
 
 var reported := {}
 
