@@ -2128,12 +2128,13 @@ func _open_popup(title: String, subtitle: String, buttons: Array, stars := -1, b
 		var st := Label.new()
 		_apply_text_style(st, _text_style("popup_subtitle"))
 		st.text = _balance_lines(tr(subtitle), st, panel_w - 160)
-		# A line too wide wraps at full size (up to three lines) before the
-		# text is shrunk, so every introduction keeps one size (1.1.9).
-		# Thai has no spaces between words: its lines stay as written.
-		if Lang.code != "th":
+		# A line too wide wraps at full size (up to five lines, each written
+		# line on its own) before the text is shrunk, so every introduction keeps one size (1.1.9).
+		# Thai has no spaces and no break-anywhere rule: its lines stay as
+		# written. Chinese and Japanese may break between any characters.
+		if not Lang.code in NO_WRAP_LANGS:
 			var wrap_font: Font = Art.font if Lang.code in Lang.COMPLEX_SCRIPTS else st.get_theme_font("font")
-			st.text = "\n".join(wrap_subtitle(st.text, wrap_font, st.get_theme_font_size("font_size"), panel_w - 160, 5))
+			st.text = "\n".join(wrap_subtitle(st.text, wrap_font, st.get_theme_font_size("font_size"), panel_w - 160, 5, tr(subtitle)))
 		var lines := st.text.count("\n") + 1
 		var lh: float = pl.subtitle_line
 		if Lang.code in Lang.COMPLEX_SCRIPTS:
@@ -2258,7 +2259,20 @@ func _balance_lines(text: String, l: Label, width: float) -> String:
 ## `text` as lines at size `fs` within `width`: kept as given when every
 ## line fits, else re-flowed as one paragraph at word breaks (characters for
 ## text without spaces); kept as given if that needs more than `max_lines`.
-static func wrap_subtitle(text: String, font: Font, fs: int, width: float, max_lines: int) -> PackedStringArray:
+## The popup subtitle as lines that fit `width` at size `fs`: the shown
+## lines (`text`) when they all fit; else each line of the translation
+## (`source`, default `text`) wrapped on its own at word breaks (characters
+## where there are no spaces), so a sentence break the translator wrote stays
+## a line break (1.1.9: "...can't be taken / Match the dessert..."); if that
+## needs more than `max_lines`, the whole translation wrapped as one
+## paragraph; if that does too, the shown lines, left to the shrink.
+## Introductions in these languages keep the translator's lines: Thai has
+## no spaces and may not break between any two characters.
+const NO_WRAP_LANGS := ["th"]
+## Never at the start of a line when breaking between characters.
+const NO_LINE_START := ",.!?;:)，。！？、；：）」』ー～…"
+
+static func wrap_subtitle(text: String, font: Font, fs: int, width: float, max_lines: int, source := "") -> PackedStringArray:
 	var given := text.split("\n")
 	var fits := true
 	for line in given:
@@ -2266,21 +2280,46 @@ static func wrap_subtitle(text: String, font: Font, fs: int, width: float, max_l
 			fits = false
 	if fits:
 		return given
-	var spaced := " " in text
-	var paragraph := " ".join(given) if spaced else "".join(given)
-	var parts: PackedStringArray = paragraph.split(" ", false) if spaced else PackedStringArray(Array(paragraph.split("")))
+	var src := source if source != "" else text
+	var out := PackedStringArray()
+	for sentence in src.split("\n"):
+		out.append_array(_wrap_words(sentence, font, fs, width))
+	if out.size() <= max_lines:
+		return out
+	out = _wrap_words((" " if " " in src else "").join(src.split("\n")), font, fs, width)
+	return out if out.size() <= max_lines else given
+
+## Greedy word wrap at `width`, then the narrowest width that still gives as
+## many lines, so the lines come out even (no lone last word).
+static func _wrap_words(sentence: String, font: Font, fs: int, width: float) -> PackedStringArray:
+	var out := _wrap_greedy(sentence, font, fs, width)
+	if out.size() < 2:
+		return out
+	var lo := width * 0.4
+	var hi := width
+	for i in 12:
+		var mid := (lo + hi) / 2
+		if _wrap_greedy(sentence, font, fs, mid).size() <= out.size():
+			hi = mid
+		else:
+			lo = mid
+	return _wrap_greedy(sentence, font, fs, hi)
+
+static func _wrap_greedy(sentence: String, font: Font, fs: int, width: float) -> PackedStringArray:
+	var spaced := " " in sentence
+	var parts: PackedStringArray = sentence.split(" ", false) if spaced else PackedStringArray(Array(sentence.split("")))
 	var out := PackedStringArray()
 	var cur := ""
 	for w in parts:
 		var trial := w if cur == "" else (cur + (" " if spaced else "") + w)
-		if cur != "" and font.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+		if cur != "" and not (not spaced and NO_LINE_START.contains(w)) and font.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
 			out.append(cur)
 			cur = w
 		else:
 			cur = trial
 	if cur != "":
 		out.append(cur)
-	return out if out.size() <= max_lines else given
+	return out
 
 func _shrink_to_fit(l: Label) -> void:
 	if Lang.code in Lang.COMPLEX_SCRIPTS:

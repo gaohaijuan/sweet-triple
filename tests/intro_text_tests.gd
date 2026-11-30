@@ -49,8 +49,20 @@ func _initialize() -> void:
 		for t in texts:
 			var shown := String(table.get(t[1], t[1])) if lang != "zh" else String(t[1])
 			var lines := _halves(shown)
-			if lang != "th":
-				lines = GameView.wrap_subtitle("\n".join(lines), font, SIZE, WIDTH, 5)
+			if not lang in GameView.NO_WRAP_LANGS:
+				lines = GameView.wrap_subtitle("\n".join(lines), font, SIZE, WIDTH, 5, shown)
+			# A written line break is only crossed where the line before ends
+			# a sentence (1.1.9: English Glass Domes read "taken Match").
+			if not lang in GameView.NO_WRAP_LANGS:
+				var written: Array = Array(shown.split("\n"))
+				for line in lines:
+					var inside: bool = written.any(func(w): return w.contains(line))
+					var joined_ok := true
+					for i in written.size() - 1:
+						var w: String = written[i]
+						if line.contains(w.get_slice(" ", w.get_slice_count(" ") - 1) + " " + String(written[i + 1]).get_slice(" ", 0)) and not (w.ends_with(".") or w.ends_with("!") or w.ends_with("?") or w.ends_with("。") or w.ends_with("！") or w.ends_with("、") or w.ends_with("।")):
+							joined_ok = false
+					check(inside or joined_ok, "%s level %d: \"%s\" runs two sentences together" % [lang, t[0], line])
 			var widest := 0.0
 			for line in lines:
 				widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x)
