@@ -987,6 +987,417 @@
      }
     ]
    }
+  },
+  {
+   "id": "seaside",
+   "name": "海边汽水小屋",
+   "unlock_level": 101,
+   "art": "seaside/",
+   "sky": "#BDE9F7",
+   "default_shell": "house_shell_vanilla",
+   "unlock_gift": {
+    "coins": 500,
+    "boosters": {
+     "undo": 1,
+     "move_out": 1,
+     "shuffle": 1
+    }
+   },
+   "reward": {
+    "coins": 600,
+    "boosters": {
+     "undo": 2,
+     "move_out": 1,
+     "shuffle": 1
+    }
+   },
+   "slots": [
+    {
+     "id": "wallpaper",
+     "name": "墙纸",
+     "kind": "wall",
+     "items": [
+      {
+       "id": "wall_stripe",
+       "name": "海滩小屋条纹墙纸",
+       "price": 240,
+       "main": "#A9E4EA"
+      },
+      {
+       "id": "wall_shell",
+       "name": "小贝壳墙纸",
+       "price": 620,
+       "main": "#9ADCC8"
+      },
+      {
+       "id": "wall_bubble",
+       "name": "汽水气泡墙纸",
+       "price": 1400,
+       "main": "#A6E3E3"
+      }
+     ]
+    },
+    {
+     "id": "floor",
+     "name": "地板",
+     "kind": "floor",
+     "items": [
+      {
+       "id": "floor_check",
+       "name": "薄荷方格地板",
+       "price": 240,
+       "main": "#BDEBD8"
+      },
+      {
+       "id": "floor_plank",
+       "name": "饼干栈道地板",
+       "price": 620,
+       "main": "#F3D9B5"
+      },
+      {
+       "id": "floor_mosaic",
+       "name": "贝壳马赛克地板",
+       "price": 1400,
+       "main": "#A9DEE2"
+      }
+     ]
+    },
+    {
+     "id": "curtain",
+     "name": "窗帘",
+     "kind": "window",
+     "items": [
+      {
+       "id": "curtain_stripe",
+       "name": "条纹遮阳窗帘",
+       "price": 240,
+       "width_L": 280,
+       "anchor_L": [240.0, 192.7],
+       "bend_L": [[ 1, -0.2 ], [ 0, 1 ]],
+       "width_B": 225,
+       "anchor_B": [240.0, 192.7],
+       "bend_B": [[ 1, 0.41 ], [ 0, 1 ]],
+       "main": "#F87D6E"
+      },
+      {
+       "id": "curtain_pearl",
+       "name": "珍珠贝壳珠帘",
+       "price": 620,
+       "width_L": 280,
+       "anchor_L": [240.0, 211.5],
+       "bend_L": [[ 1, -0.2 ], [ 0, 1 ]],
+       "width_B": 225,
+       "anchor_B": [240.0, 211.5],
+       "bend_B": [[ 1, 0.41 ], [ 0, 1 ]],
+       "main": "#F5E6D8"
+      },
+      {
+       "id": "curtain_wave",
+       "name": "柠檬浪花窗帘",
+       "price": 1400,
+       "width_L": 280,
+       "anchor_L": [240.0, 191.3],
+       "bend_L": [[ 1, -0.2 ], [ 0, 1 ]],
+       "width_B": 225,
+       "anchor_B": [240.0, 191.3],
+       "bend_B": [[ 1, 0.41 ], [ 0, 1 ]],
+       "main": "#FBD94A"
+      }
+     ]
+    },
+    {
+     "id": "sofa",
+     "name": "沙发",
+     "kind": "item",
+     "items": [
+      {
+       "id": "sofa_ring",
+       "name": "救生圈沙发",
+       "price": 400,
+       "width": 340,
+       "anchor": [289.0, 510.1],
+       "main": "#F7766A"
+      },
+      {
+       "id": "sofa_shell",
+       "name": "贝壳沙发",
+       "price": 940,
+       "width": 340,
+       "anchor": [289.0, 513.9],
+       "main": "#F88A78"
+      },
+      {
+       "id": "sofa_surf",
+       "name": "冲浪板汽水长椅",
+       "price": 1870,
+       "width": 340,
+       "anchor": [289.0, 516.8],
+       "main": "#F99A7E"
+      }
+     ]
+    },
+    {
+     "id": "table",
+     "name": "茶几",
+     "kind": "item",
+     "items": [
+      {
+       "id": "table_cap",
+       "name": "汽水瓶盖茶几",
+       "price": 290,
+       "width": 210,
+       "anchor": [178.5, 214.7],
+       "main": "#FBD84E"
+      },
+      {
+       "id": "table_castle",
+       "name": "沙堡茶几",
+       "price": 710,
+       "width": 215,
+       "anchor": [182.5, 240.3],
+       "main": "#F8907A"
+      },
+      {
+       "id": "table_float",
+       "name": "汽水冰沙茶几",
+       "price": 1560,
+       "width": 200,
+       "anchor": [170.0, 282.1],
+       "main": "#5BCAD6"
+      }
+     ]
+    },
+    {
+     "id": "chair",
+     "name": "单人椅",
+     "kind": "item",
+     "items": [
+      {
+       "id": "chair_deck",
+       "name": "沙滩折叠椅",
+       "price": 310,
+       "width": 175,
+       "anchor": [148.5, 296.4],
+       "main": "#F7766A"
+      },
+      {
+       "id": "chair_conch",
+       "name": "海螺单人椅",
+       "price": 780,
+       "width": 170,
+       "anchor": [144.5, 328.7],
+       "main": "#F99A86"
+      },
+      {
+       "id": "chair_sundae",
+       "name": "冰沙杯单人椅",
+       "price": 1560,
+       "width": 160,
+       "anchor": [136.0, 352.4],
+       "main": "#FBD94A"
+      }
+     ]
+    },
+    {
+     "id": "lamp",
+     "name": "台灯与边柜",
+     "kind": "item",
+     "items": [
+      {
+       "id": "lamp_shell",
+       "name": "贝壳台灯",
+       "price": 240,
+       "width": 110,
+       "anchor": [93.5, 319.2],
+       "main": "#F9A68C"
+      },
+      {
+       "id": "lamp_lighthouse",
+       "name": "小灯塔落地灯",
+       "price": 620,
+       "width": 70,
+       "anchor": [59.5, 437.0],
+       "main": "#F7766A"
+      },
+      {
+       "id": "lamp_soda",
+       "name": "汽水瓶台灯",
+       "price": 1400,
+       "width": 110,
+       "anchor": [93.5, 374.3],
+       "main": "#5BCAD6"
+      }
+     ]
+    },
+    {
+     "id": "rug",
+     "name": "地毯",
+     "kind": "item",
+     "items": [
+      {
+       "id": "rug_shell",
+       "name": "奶白贝壳地毯",
+       "price": 240,
+       "width": 340,
+       "anchor": [450.0, 381.5],
+       "main": "#F6E7C8"
+      },
+      {
+       "id": "rug_wave",
+       "name": "浪花条纹地毯",
+       "price": 620,
+       "width": 340,
+       "anchor": [450.0, 305.0],
+       "main": "#A9E2E2"
+      },
+      {
+       "id": "rug_bubble",
+       "name": "汽水泡泡地毯",
+       "price": 1400,
+       "width": 340,
+       "anchor": [450.0, 446.5],
+       "main": "#AEE4E4"
+      }
+     ]
+    },
+    {
+     "id": "cabinet",
+     "name": "柜子",
+     "kind": "item",
+     "items": [
+      {
+       "id": "cabinet_cabin",
+       "name": "船舱书柜",
+       "price": 400,
+       "width": 180,
+       "anchor": [153.0, 616.5],
+       "main": "#F6E3C6"
+      },
+      {
+       "id": "cabinet_sorbet",
+       "name": "冰沙展示柜",
+       "price": 940,
+       "width": 190,
+       "anchor": [161.5, 627.9],
+       "main": "#FBD94A"
+      },
+      {
+       "id": "cabinet_vending",
+       "name": "汽水贩卖柜",
+       "price": 1870,
+       "width": 180,
+       "anchor": [153.0, 642.2],
+       "main": "#F7766A"
+      }
+     ]
+    },
+    {
+     "id": "house",
+     "name": "房屋造型",
+     "kind": "shell",
+     "items": [
+      {
+       "id": "house_shell_peach",
+       "name": "蜜桃冰沙小屋",
+       "price": 160,
+       "main": "#F9A070"
+      },
+      {
+       "id": "house_shell_berry",
+       "name": "蓝莓汽水小屋",
+       "price": 470,
+       "main": "#B49AF0"
+      },
+      {
+       "id": "house_shell_lemon",
+       "name": "柠檬青柠小屋",
+       "price": 1090,
+       "main": "#E9E85A"
+      }
+     ]
+    }
+   ],
+   "layout": {
+    "walls": [
+     {
+      "points": [[ 88, 805 ], [ 90, 700 ], [ 100, 625 ], [ 128, 578 ], [ 160, 548 ], [ 200, 524 ], [ 250, 505 ], [ 300, 489 ], [ 350, 478 ], [ 400, 470 ], [ 450, 463 ], [ 500, 458 ], [ 550, 455 ], [ 600, 457 ], [ 668, 460 ], [ 668, 690 ]],
+      "base": [88, 805],
+      "ax": [0.980905, -0.19449],
+      "ay": [0, -1]
+     },
+     {
+      "points": [[ 668, 460 ], [ 700, 460 ], [ 750, 470 ], [ 800, 491 ], [ 850, 514 ], [ 900, 550 ], [ 940, 592 ], [ 968, 632 ], [ 984, 682 ], [ 984, 822 ], [ 668, 690 ]],
+      "base": [668, 690],
+      "ax": [0.922731, 0.385445],
+      "ay": [0, -1]
+     }
+    ],
+    "floor": {
+     "points": [[ 86, 830 ], [ 668, 712 ], [ 988, 850 ], [ 992, 900 ], [ 992, 975 ], [ 720, 975 ], [ 560, 1075 ], [ 380, 1120 ], [ 300, 1100 ], [ 0, 935 ], [ 0, 880 ], [ 40, 860 ]],
+     "base": [668, 712],
+     "ax": [-0.980059, 0.198706],
+     "ay": [0.918252, 0.395996]
+    },
+    "shade": "room_shade",
+    "fixtures": {
+     "window_left": [214, 514],
+     "window_back": [718, 516]
+    },
+    "front": [0, 836],
+    "windows": {
+     "L": [313, 613],
+     "B": [800, 608]
+    },
+    "markers": {
+     "wallpaper": [560, 560],
+     "floor": [700, 880],
+     "curtain": [313, 613],
+     "sofa": [285, 860],
+     "lamp": [112, 840],
+     "table": [478, 930],
+     "chair": [895, 840],
+     "rug": [600, 960],
+     "cabinet": [585, 680],
+     "house": [560, 330]
+    },
+    "slots": {
+     "sofa": {
+      "pos": [285, 990],
+      "width": 340
+     },
+     "table": {
+      "pos": [478, 975],
+      "width": 210
+     },
+     "chair": {
+      "pos": [895, 915],
+      "width": 170
+     },
+     "lamp": {
+      "pos": [112, 915],
+      "width": 110
+     },
+     "rug": {
+      "pos": [500, 945],
+      "width": 340,
+      "bend": [[ 1, -0.2 ], [ 0.62, 1.0 ]]
+     },
+     "cabinet": {
+      "pos": [590, 780],
+      "width": 190
+     }
+    },
+    "marker_glow": [
+     "floor",
+     "sofa",
+     "lamp",
+     "table",
+     "chair",
+     "rug",
+     "cabinet"
+    ],
+    "gifts": []
+   }
   }
  ]
 }

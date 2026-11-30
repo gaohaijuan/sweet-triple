@@ -482,6 +482,17 @@ func _pattern(slot_id: String, parent: Control, face: Dictionary, item: Dictiona
 	var poly := Polygon2D.new()
 	poly.polygon = pts
 	var t := _house_tex(item.id)
+	# A room whose plain walls are coloured (the seaside house is aqua) lays
+	# its own light and shadow on a neutral surface first, so a pattern keeps
+	# its colours instead of being multiplied with the room's paint.
+	var shade := _house_tex(String(layout.get("shade", ""))) if t and layout.has("shade") else null
+	if shade:
+		var under := Polygon2D.new()
+		under.polygon = pts
+		under.texture = shade
+		under.uv = pts
+		parent.add_child(under)
+		drawn[slot_id].append(under)
 	if t:
 		var ax := Vector2(face.ax[0], face.ax[1])
 		var ay := Vector2(face.ay[0], face.ay[1])

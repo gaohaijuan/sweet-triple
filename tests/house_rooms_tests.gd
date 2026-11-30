@@ -100,9 +100,47 @@ func _profile_rules(rooms: Array) -> void:
 	legacy.data.house.current = "seaside_test"
 	check(String(legacy.house_current(rooms).id) == String(rooms[0].id), "a shut current room falls back to the first house")
 
+## The real second house in data/house.json: every piece has its art, every
+## name is translated, prices sit in the planned bands.
+func _seaside_data() -> Dictionary:
+	var house: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
+	var sea: Dictionary = {}
+	for r in house.rooms:
+		if r.id == "seaside": sea = r
+	check(not sea.is_empty() and int(sea.get("unlock_level", 0)) == 101, "the seaside house is in the data and opens at 101")
+	if sea.is_empty(): return sea
+	var dir := "res://assets/house/" + String(sea.art)
+	var missing: Array = []
+	for n in ["room_base", "room_front", "room_shade", "window_left", "window_back", String(sea.default_shell) + "_base", String(sea.default_shell) + "_front"]:
+		if not ResourceLoader.exists(dir + n + ".png"): missing.append(n)
+	var total := 0
+	var names: Array = [String(sea.name)]
+	for s in sea.slots:
+		check(s.items.size() == 3, "%s has three pieces" % s.id)
+		for it in s.items:
+			total += int(it.price)
+			names.append(String(it.name))
+			var arts: Array = [String(it.id)]
+			if s.kind == "shell": arts = [it.id + "_base", it.id + "_front", String(it.id)]
+			elif s.kind == "window": arts = [it.id + "_L", it.id + "_B", String(it.id)]
+			for a in arts:
+				if not ResourceLoader.exists(dir + a + ".png"): missing.append(a)
+	check(missing.is_empty(), "every seaside picture exists %s" % [missing])
+	check(total >= 22000 and total <= 27000, "the seaside house costs about 24,000 in all (%d)" % total)
+	var untranslated: Array = []
+	var langs := DirAccess.get_files_at("res://data/i18n")
+	for f in langs:
+		if not f.ends_with(".json"): continue
+		var table: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/i18n/" + f))
+		for n in names:
+			if String(table.get(n, "")) == "": untranslated.append("%s:%s" % [f, n])
+	check(untranslated.is_empty(), "every seaside name is translated %s" % [untranslated.slice(0, 5)])
+	return sea
+
 func _run() -> void:
 	var rooms := _rooms()
 	_profile_rules(rooms)
+	var sea := _seaside_data()
 
 	var app = load("res://scenes/app.tscn").instantiate()
 	var path := qa_root.path_join("rooms-profile.json")
@@ -174,6 +212,26 @@ func _run() -> void:
 	app.goto("home")
 	await _wait(1.0)
 	check(app.popups.open.is_empty(), "the new house is announced only once")
+
+	# The real seaside house, one piece in every slot: each is drawn.
+	if not sea.is_empty():
+		app._house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
+		p.data.house.seen = ["seaside_test", "seaside"]
+		p.data.coins = 100000
+		for s in sea.slots:
+			p.house_place("seaside", s.id, s.items[1])
+		app.goto("house", {"room": "seaside"})
+		await _frames()
+		check(String(app.page.room.id) == "seaside", "the seaside house opens")
+		var undrawn: Array = []
+		for s in sea.slots:
+			if s.kind != "shell" and app.page.drawn.get(s.id, []).is_empty(): undrawn.append(s.id)
+		check(undrawn.is_empty(), "every seaside piece is drawn %s" % [undrawn])
+		check(app.page.shell_base.texture.resource_path.ends_with("house_shell_berry_base.png"), "the house style is the chosen one")
+		var shaded := 0
+		for n in app.page.drawn.get("wallpaper", []):
+			if n is Polygon2D and n.texture and n.texture.resource_path.ends_with("room_shade.png"): shaded += 1
+		check(shaded == 2, "both walls get the room's light under the wallpaper")
 
 	app.queue_free()
 	await _frames()
