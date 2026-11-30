@@ -66,7 +66,7 @@ func _fresh(now: int) -> Dictionary:
 		"first_day": "",
 		"last_interstitial": 0, "levels_since_ad": 0,
 		"failures": {"level": 0, "count": 0, "gift_pending": false}, "perfect_chests": [],
-		"house": {"placed": {}, "owned": [], "rewarded": []},
+		"house": {"placed": {}, "owned": [], "rewarded": [], "seen": [], "current": ""},
 		"offers": {}, "offers_seen": [],
 		"age_band": "",
 		# When this save first ran with the order record (unix seconds), the
@@ -248,9 +248,10 @@ func _normalize() -> void:
 	var band: Variant = data.get("age_band", "")
 	if not (band is String and band in AGE_BANDS):
 		data.age_band = ""
-	for k in ["placed", "owned", "rewarded"]:
+	for k in ["placed", "owned", "rewarded", "seen"]:
 		if not data.house.has(k):
 			data.house[k] = {} if k == "placed" else []
+	data.house.current = String(data.house.get("current", "")) if data.house.get("current") is String else ""
 	for room in data.house.placed:
 		for slot in data.house.placed[room]:
 			var e: Dictionary = data.house.placed[room][slot]
@@ -888,6 +889,54 @@ func house_progress(room_def: Dictionary) -> Vector2i:
 func house_reward_ready(room_def: Dictionary) -> bool:
 	var p := house_progress(room_def)
 	return p.x == p.y and not data.house.rewarded.has(room_def.id)
+
+## Rooms the player may decorate, in data order. A room opens when the next
+## level to play reaches its unlock_level (the first room: level 1; the
+## second house: 101, so it opens with the win on level 100). Whether the
+## earlier rooms are finished does not matter (producer, 2026-12-01).
+func house_rooms_open(rooms: Array) -> Array:
+	var out: Array = []
+	for r in rooms:
+		if int(data.unlocked) >= int(r.get("unlock_level", 1)):
+			out.append(r)
+	return out
+
+## The room the candy house opens on: the last one looked at, if still open,
+## else the first.
+func house_current(rooms: Array) -> Dictionary:
+	var open := house_rooms_open(rooms)
+	if open.is_empty():
+		return rooms[0] if not rooms.is_empty() else {}
+	for r in open:
+		if String(r.id) == String(data.house.current):
+			return r
+	return open[0]
+
+func set_house_current(id: String) -> void:
+	data.house.current = id
+
+## An opened room the player has not been told about yet; the first room
+## never is (it is open from the start). {} if none.
+func house_new_room(rooms: Array) -> Dictionary:
+	for r in house_rooms_open(rooms):
+		if not rooms.is_empty() and String(r.id) == String(rooms[0].id):
+			continue
+		if not data.house.seen.has(r.id):
+			return r
+	return {}
+
+## Announces an opened room once: it becomes the current room and its unlock
+## gift is paid. Returns the gift ({} when already announced or not open).
+func open_house_room(room_def: Dictionary) -> Dictionary:
+	if data.house.seen.has(room_def.id) or int(data.unlocked) < int(room_def.get("unlock_level", 1)):
+		return {}
+	data.house.seen.append(room_def.id)
+	data.house.current = room_def.id
+	var g: Dictionary = room_def.get("unlock_gift", {})
+	add_coins(int(g.get("coins", 0)))
+	for k in g.get("boosters", {}):
+		add_booster(k, int(g.boosters[k]))
+	return g
 
 ## Pays the room's completion reward once; returns it, or {} if not ready.
 func claim_house_reward(room_def: Dictionary) -> Dictionary:

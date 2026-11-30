@@ -1,0 +1,183 @@
+extends SceneTree
+## A second candy house (1.2.3): it opens with the win on level 100 (next
+## level 101), whether or not the first house is finished. It is announced
+## once on the home page with an unlock gift, the house page opens on it with
+## a slide-in, and arrows / dots switch between the houses with everything
+## bought kept. Old saves (no "seen" / "current") load as before.
+## Profile rules on fake room data, then the actual App and pages on a save in
+## --qa-root with a stand-in second room (house 1's art, its own id).
+
+const Profile = preload("res://scripts/meta/profile.gd")
+const Lang = preload("res://scripts/core/lang.gd")
+
+var checks := 0
+var failures: Array[String] = []
+var qa_root := ""
+
+func _initialize() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--qa-root="):
+			qa_root = argument.trim_prefix("--qa-root=")
+	if qa_root == "":
+		push_error("Dedicated --qa-root directory required")
+		quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(qa_root)
+	call_deferred("_run")
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok: failures.append(what)
+
+func _frames(n := 2) -> void:
+	for i in n:
+		await process_frame
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+	await _frames()
+
+func _rooms() -> Array:
+	var house: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
+	var second: Dictionary = house.rooms[0].duplicate(true)
+	second.id = "seaside_test"
+	second.name = "海边汽水小屋"
+	second.unlock_level = 101
+	second.unlock_gift = {"coins": 500, "boosters": {"undo": 1, "shuffle": 1}}
+	for s in second.slots:
+		for it in s.items:
+			it.id = "t2_" + String(it.id)
+	return [house.rooms[0], second]
+
+func _profile_rules(rooms: Array) -> void:
+	var economy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/economy.json"))
+	var path := qa_root.path_join("rooms-rules.json")
+	var p := Profile.new(economy, path)
+	p.load_or_create(1_800_000_000)
+	check(p.data.house.seen == [] and p.data.house.current == "", "a fresh save has no seen rooms and no current room")
+	check(p.house_rooms_open(rooms).size() == 1 and p.house_new_room(rooms).is_empty(), "a new player: only the first house, nothing to announce")
+	check(String(p.house_current(rooms).id) == String(rooms[0].id), "the house page opens on the first house")
+	p.data.unlocked = 100
+	check(p.house_rooms_open(rooms).size() == 1 and p.house_new_room(rooms).is_empty(), "playing level 100: the second house is still shut")
+	p.data.unlocked = 101
+	var first_progress: Vector2i = p.house_progress(rooms[0])
+	check(first_progress.x == 0, "the first house is not furnished at all")
+	check(p.house_rooms_open(rooms).size() == 2, "level 100 won: the second house opens without finishing the first")
+	check(String(p.house_new_room(rooms).get("id", "")) == "seaside_test", "and it is to be announced")
+	var coins: int = p.data.coins
+	var undo: int = p.booster_count("undo")
+	var gift := p.open_house_room(rooms[1])
+	check(int(gift.get("coins", 0)) == 500 and p.data.coins == coins + 500 and p.booster_count("undo") == undo + 1, "announcing it pays the unlock gift")
+	check(p.data.house.current == "seaside_test" and String(p.house_current(rooms).id) == "seaside_test", "and the house page now opens on it")
+	check(p.open_house_room(rooms[1]).is_empty() and p.data.coins == coins + 500, "the gift is paid only once")
+	check(p.house_new_room(rooms).is_empty(), "nothing more to announce")
+	p.data.coins = 100000
+	p.house_place(rooms[1].id, "sofa", rooms[1].slots[3].items[0])
+	p.house_place(rooms[0].id, "sofa", rooms[0].slots[3].items[1])
+	check(p.house_slot("seaside_test", "sofa").get("item", "") == "t2_" + String(rooms[0].slots[3].items[0].id), "each house keeps its own pieces (second)")
+	check(p.house_slot(rooms[0].id, "sofa").get("item", "") == String(rooms[0].slots[3].items[1].id), "each house keeps its own pieces (first)")
+	p.save()
+	var again := Profile.new(economy, path)
+	again.load_or_create(1_800_000_100)
+	check(again.data.house.seen == ["seaside_test"] and again.data.house.current == "seaside_test", "seen and current survive a restart")
+	check(again.open_house_room(rooms[1]).is_empty(), "no second gift after a restart")
+	# A save from 1.1.x (no "seen" / "current") loads, and a player already
+	# past level 100 gets the announcement once.
+	var old := again.data.duplicate(true)
+	old.house.erase("seen")
+	old.house.erase("current")
+	old.unlocked = 104
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var legacy := Profile.new(economy, path)
+	legacy.load_or_create(1_800_000_200)
+	check(legacy.data.house.seen == [] and legacy.data.house.current == "", "an old save loads with empty seen / current")
+	check(legacy.house_slot("seaside_test", "sofa").get("item", "") != "", "and keeps what it had placed")
+	check(String(legacy.house_new_room(rooms).get("id", "")) == "seaside_test", "an old player past level 100 is told once")
+	# A current room that is shut (e.g. a save copied back) falls back.
+	legacy.data.unlocked = 50
+	legacy.data.house.current = "seaside_test"
+	check(String(legacy.house_current(rooms).id) == String(rooms[0].id), "a shut current room falls back to the first house")
+
+func _run() -> void:
+	var rooms := _rooms()
+	_profile_rules(rooms)
+
+	var app = load("res://scenes/app.tscn").instantiate()
+	var path := qa_root.path_join("rooms-profile.json")
+	app.debug_args = {"profile": path, "page": "home"}
+	root.add_child(app)
+	await process_frame
+	app.popups.close_all()
+	var data: Dictionary = app.house_data().duplicate(true)
+	data.rooms = rooms
+	app._house = data
+	var st: Dictionary = app.profile.data.settings
+	st.lang = "zh"
+	st.lang_chosen = true
+	st.music = false
+	st.sfx = false
+	app.profile.data.privacy_accepted = true
+	app.profile.data.age_band = "adult"
+	Lang.use("zh")
+	app.apply_settings()
+	var p: Profile = app.profile
+
+	# One house open: no switcher.
+	p.data.unlocked = 30
+	app.goto("house")
+	await _frames()
+	check(app.page_name == "house" and String(app.page.room.id) == String(rooms[0].id), "the house page shows the first house")
+	check(app.page.find_child("RoomNext", true, false) == null, "with one house there are no arrows")
+
+	# Level 100 won: back home, the new house is announced.
+	p.data.unlocked = 101
+	app.save()
+	app.goto("home")
+	await _wait(1.0)
+	var popup = app.popups.open.back() if not app.popups.open.is_empty() else null
+	var go: BaseButton = null
+	if popup:
+		for b in popup.find_children("*", "BaseButton", true, false):
+			for c in b.get_children():
+				if c is Label and c.text == "去看看": go = b
+	check(go != null, "home announces the new house with a Go button")
+	var coins: int = p.data.coins
+	if go: go.pressed.emit()
+	await _frames()
+	check(app.page_name == "house" and String(app.page.room.id) == "seaside_test", "Go opens the house page on the new house")
+	check(p.data.coins == coins + 500 and p.data.house.seen.has("seaside_test"), "the unlock gift is paid as it opens")
+	check(app.page.scene.position.x > 0.0 or app.page.scene.modulate.a < 1.0, "the new house slides / fades in")
+	await _wait(1.6)
+	check(not app.popups.open.is_empty(), "then the gift is shown")
+	app.popups.close_all()
+	var disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(disk.house.current == "seaside_test" and disk.house.seen.has("seaside_test"), "the save remembers it")
+
+	# Arrows and dots switch houses; each keeps its own pieces.
+	p.data.coins = 100000
+	p.house_place("seaside_test", "sofa", rooms[1].slots[3].items[0])
+	app.goto("house")
+	await _frames()
+	var next: BaseButton = app.page.find_child("RoomNext", true, false)
+	check(next != null and app.page.find_child("RoomPrev", true, false) != null, "two houses: arrows either side")
+	check(app.page.find_child("RoomDot0", true, false) != null and app.page.find_child("RoomDot1", true, false) != null and app.page.find_child("RoomDot2", true, false) == null, "two dots")
+	check(String(app.page.room.id) == "seaside_test" and not app.page.drawn.get("sofa", []).is_empty(), "it reopens on the last house, its sofa drawn")
+	if next: next.pressed.emit()
+	await _frames()
+	check(String(app.page.room.id) == String(rooms[0].id) and app.page.drawn.get("sofa", []).is_empty(), "the arrow goes to the first house, which has no sofa")
+	check(p.data.house.current == String(rooms[0].id), "and that becomes the current house")
+	check(app.popups.open.is_empty(), "switching shows no popup")
+
+	# No second announcement.
+	app.goto("home")
+	await _wait(1.0)
+	check(app.popups.open.is_empty(), "the new house is announced only once")
+
+	app.queue_free()
+	await _frames()
+	for line in failures:
+		printerr("FAIL: ", line)
+	print("house rooms: %d checks, %d failures" % [checks, failures.size()])
+	quit(1 if failures.size() > 0 else 0)

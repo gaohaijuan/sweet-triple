@@ -67,6 +67,7 @@ var teen_rules := {}           # data/teen_rules.json
 ## The GameAnalytics install ID left on this device (tests stand in one).
 var stored_stats_id: Callable = func(): return NativeBridge.ga_stored_id()
 var _layout_clock := 0.0
+var _house := {}              # data/house.json, read once
 
 func _ready() -> void:
 	size = Vector2(1080, 1920)
@@ -688,6 +689,15 @@ func set_language(lang: String) -> void:
 func _use_language(lang: String) -> void:
 	Lang.use(lang)
 	theme.default_font = Art.font
+
+## data/house.json (rooms in unlock order, colours), read once.
+func house_data() -> Dictionary:
+	if _house.is_empty():
+		_house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
+	return _house
+
+func house_rooms() -> Array:
+	return house_data().rooms
 
 func goto(name: String, args := {}) -> void:
 	if uses_unified_shop() and name in ["shop", "shop_coin"]:

@@ -345,5 +345,8 @@
   "存档已损坏，已从最近的备份恢复": "Seu progresso estava danificado e foi restaurado do último backup",
   "购买待核对": "Compra em análise",
   "有早期订单无法确认是否已发放。为避免重复或漏发，这笔订单暂未发放，也未向 Google Play 确认。\n如果你已被扣款但没有收到商品，请联系我们并附上 Google Play 订单号，我们会核实处理。": "Não foi possível confirmar se um pedido de uma versão anterior foi entregue. Para não entregá-lo duas vezes nem deixar de entregar, ele não foi entregue nem confirmado com o Google Play.\nSe você foi cobrado e não recebeu o item, fale conosco com o número do pedido do Google Play e vamos verificar.",
-  "旧统计 ID": "ID de estatísticas anterior"
+  "旧统计 ID": "ID de estatísticas anterior",
+  "新糖果屋开放了！": "Uma nova casa de doces abriu!",
+  "%s 已经开放，快去装修吧！": "%s está aberta. Vá decorá-la!",
+  "去看看": "Ver"
 }

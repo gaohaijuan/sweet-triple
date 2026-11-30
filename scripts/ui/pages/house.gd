@@ -25,6 +25,7 @@ const DEFAULT_SHELL := "house_chocolate"
 var app
 var house: Dictionary
 var room: Dictionary
+var open_rooms: Array        # rooms the player may visit (unlock_level reached)
 var layout: Dictionary
 var scene: Control
 var layer := {}              # name -> Control, bottom to top
@@ -44,10 +45,15 @@ var alpha_cache := {}        # texture -> Image, for pixel-exact tapping
 var shell_base: TextureRect  # the house itself: room art and front wall,
 var shell_front: TextureRect # swapped whole by the House Style slot
 
-func setup(owner_app, _args: Dictionary) -> void:
+func setup(owner_app, args: Dictionary) -> void:
 	app = owner_app
-	house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
-	room = house.rooms[0]
+	house = app.house_data()
+	open_rooms = app.profile.house_rooms_open(house.rooms)
+	room = app.profile.house_current(house.rooms)
+	for r in open_rooms:
+		if String(r.id) == String(args.get("room", "")):
+			room = r
+	app.profile.set_house_current(String(room.id))
 	layout = room.layout
 	_adopt_wall_art()
 	_build_scene()
@@ -68,8 +74,66 @@ func setup(owner_app, _args: Dictionary) -> void:
 	_refresh_bar()
 	app.wallet_changed.connect(_refresh_header)
 	_refresh_header()
-	if app.profile.house_reward_ready(room):
+	if open_rooms.size() > 1:
+		_room_switcher(top)
+	if args.get("intro", false):
+		_intro(args.get("gift", {}))
+	elif app.profile.house_reward_ready(room):
 		_room_done.call_deferred()
+
+## Two or more houses open: arrows either side of the wallet go to the
+## previous / next house, dots under it show which one this is.
+func _room_switcher(top: Control) -> void:
+	var at := 0
+	for i in open_rooms.size():
+		if String(open_rooms[i].id) == String(room.id):
+			at = i
+	for side in [-1, 1]:
+		var r := Rect2(150.0 if side < 0 else 840.0, 184, 90, 90)
+		var b := Button.new()
+		b.name = "RoomPrev" if side < 0 else "RoomNext"
+		b.text = "‹" if side < 0 else "›"
+		b.position = r.position
+		b.size = r.size
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 80)
+		b.add_theme_color_override("font_color", Kit.CREAM)
+		b.add_theme_color_override("font_outline_color", Color("#9C3219"))
+		b.add_theme_constant_override("outline_size", 10)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#F06A9E")
+		sb.set_corner_radius_all(45)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, sb)
+		var next: Dictionary = open_rooms[posmod(at + side, open_rooms.size())]
+		b.pressed.connect(func():
+			app.profile.set_house_current(String(next.id))
+			app.save()
+			app.goto("house", {"room": String(next.id)}))
+		top.add_child(b)
+	var n := open_rooms.size()
+	for i in n:
+		var d := ColorRect.new()
+		d.name = "RoomDot%d" % i
+		d.color = Color("#F06A9E") if i == at else Color(1, 1, 1, 0.7)
+		d.size = Vector2(22, 22)
+		d.position = Vector2(540 - n * 18 + i * 36 + 2, 284)
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(d)
+
+## First visit to a newly opened house: the room slides in and sparkles,
+## then the unlock gift.
+func _intro(gift: Dictionary) -> void:
+	var to := scene.position
+	scene.position = to + Vector2(420, 0)
+	scene.modulate.a = 0.0
+	var t := create_tween().set_parallel(true)
+	t.tween_property(scene, "position", to, 1.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_property(scene, "modulate:a", 1.0, 0.8)
+	t.chain().tween_callback(func():
+		_sparkles(Vector2(540, 760))
+		if not gift.is_empty():
+			app.popups.reward(gift))
 
 ## Wall Art became House Style (2026-11-23). A room that had wall art keeps
 ## its count: it gets the first style (same price as the cheapest wall art),
@@ -145,7 +209,7 @@ func _extend_room_background(base: Texture2D, fitted: Rect2) -> void:
 
 func _build_scene() -> void:
 	var sky := ColorRect.new()
-	sky.color = Color("#BFE6F5")
+	sky.color = Color(String(room.get("sky", "#BFE6F5")))
 	sky.position = Kit.screen_rect().position
 	sky.size = Kit.screen_rect().size
 	add_child(sky)
@@ -204,8 +268,10 @@ func _shown(slot_id: String) -> Dictionary:
 		return preview
 	return app.profile.house_slot(room.id, slot_id)
 
+## House art lives in assets/house/ (the first house) or in the room's own
+## sub-folder (room "art": "seaside/").
 func _house_tex(name: String) -> Texture2D:
-	return Art.texture("res://assets/house/%s.png" % name)
+	return Art.texture("res://assets/house/%s%s.png" % [String(room.get("art", "")), name])
 
 ## Room art drawn 1:1 on the 1080-wide canvas (room_base is exported at that width).
 func _sprite(parent: Control, art: String, at: Vector2) -> TextureRect:
@@ -226,7 +292,7 @@ func _sprite(parent: Control, art: String, at: Vector2) -> TextureRect:
 ## strawberry house is the original room art (room_base / room_front).
 func _set_shell(item_id: String) -> void:
 	if item_id == "":
-		item_id = DEFAULT_SHELL
+		item_id = String(room.get("default_shell", DEFAULT_SHELL))
 	var base := _house_tex(item_id + "_base")
 	var front := _house_tex(item_id + "_front")
 	if shell_base:

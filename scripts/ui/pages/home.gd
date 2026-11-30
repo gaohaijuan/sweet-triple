@@ -135,6 +135,12 @@ func setup(owner_app, _args: Dictionary) -> void:
 	app.wallet_changed.connect(_refresh)
 	if app.age_question_due():
 		app.ask_age.call_deferred()
+	else:
+		var fresh: Dictionary = app.profile.house_new_room(app.house_rooms())
+		if not fresh.is_empty():
+			get_tree().create_timer(0.7).timeout.connect(func():
+				if is_inside_tree() and app.popups.open.is_empty():
+					app.popups.new_house(fresh))
 	fit_android_bands()
 	_refresh()
 
