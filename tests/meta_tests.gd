@@ -366,8 +366,13 @@ func _early_rewards_and_purchase_compatibility() -> void:
 	for room in house.rooms:
 		for slot in room.slots:
 			for item in slot.items:
-				var expected := ceili(float(previous_house_prices[item.id]) * 13.0 / 100.0) * 10
-				check(int(item.price) == expected, "%s furniture price is +30 percent rounded up to ten" % item.id)
+				# The +30% economy update applies to the first house; later houses
+				# (the seaside house, 1.2.3) are priced new and only need to sell at
+				# their price.
+				var expected := int(item.price)
+				if room.id == "living":
+					expected = ceili(float(previous_house_prices[item.id]) * 13.0 / 100.0) * 10
+					check(int(item.price) == expected, "%s furniture price is +30 percent rounded up to ten" % item.id)
 				var p := fresh()
 				p.data.coins = expected - 1
 				check(not p.house_place(room.id, slot.id, item) and p.data.coins == expected - 1 and not p.house_owns(item.id), "%s unowned furniture cannot be bought below new price" % item.id)

@@ -108,6 +108,15 @@ func _seaside_data() -> Dictionary:
 	for r in house.rooms:
 		if r.id == "seaside": sea = r
 	check(not sea.is_empty() and int(sea.get("unlock_level", 0)) == 101, "the seaside house is in the data and opens at 101")
+	# Ownership is kept by item id, so no two houses may share one.
+	var seen_ids := {}
+	var dup: Array = []
+	for r in house.rooms:
+		for s in r.slots:
+			for it in s.items:
+				if seen_ids.has(it.id): dup.append(it.id)
+				seen_ids[it.id] = true
+	check(dup.is_empty(), "item ids are unique across houses %s" % [dup])
 	if sea.is_empty(): return sea
 	var dir := "res://assets/house/" + String(sea.art)
 	var missing: Array = []

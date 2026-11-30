@@ -1018,19 +1018,19 @@
      "kind": "wall",
      "items": [
       {
-       "id": "wall_stripe",
+       "id": "sea_wall_stripe",
        "name": "海滩小屋条纹墙纸",
        "price": 240,
        "main": "#A9E4EA"
       },
       {
-       "id": "wall_shell",
+       "id": "sea_wall_shell",
        "name": "小贝壳墙纸",
        "price": 620,
        "main": "#9ADCC8"
       },
       {
-       "id": "wall_bubble",
+       "id": "sea_wall_bubble",
        "name": "汽水气泡墙纸",
        "price": 1400,
        "main": "#A6E3E3"
@@ -1043,19 +1043,19 @@
      "kind": "floor",
      "items": [
       {
-       "id": "floor_check",
+       "id": "sea_floor_check",
        "name": "薄荷方格地板",
        "price": 240,
        "main": "#BDEBD8"
       },
       {
-       "id": "floor_plank",
+       "id": "sea_floor_plank",
        "name": "饼干栈道地板",
        "price": 620,
        "main": "#F3D9B5"
       },
       {
-       "id": "floor_mosaic",
+       "id": "sea_floor_mosaic",
        "name": "贝壳马赛克地板",
        "price": 1400,
        "main": "#A9DEE2"
@@ -1068,7 +1068,7 @@
      "kind": "window",
      "items": [
       {
-       "id": "curtain_stripe",
+       "id": "sea_curtain_stripe",
        "name": "条纹遮阳窗帘",
        "price": 240,
        "width_L": 280,
@@ -1080,7 +1080,7 @@
        "main": "#F87D6E"
       },
       {
-       "id": "curtain_pearl",
+       "id": "sea_curtain_pearl",
        "name": "珍珠贝壳珠帘",
        "price": 620,
        "width_L": 280,
@@ -1092,7 +1092,7 @@
        "main": "#F5E6D8"
       },
       {
-       "id": "curtain_wave",
+       "id": "sea_curtain_wave",
        "name": "柠檬浪花窗帘",
        "price": 1400,
        "width_L": 280,
@@ -1111,7 +1111,7 @@
      "kind": "item",
      "items": [
       {
-       "id": "sofa_ring",
+       "id": "sea_sofa_ring",
        "name": "救生圈沙发",
        "price": 400,
        "width": 340,
@@ -1119,7 +1119,7 @@
        "main": "#F7766A"
       },
       {
-       "id": "sofa_shell",
+       "id": "sea_sofa_shell",
        "name": "贝壳沙发",
        "price": 940,
        "width": 340,
@@ -1127,7 +1127,7 @@
        "main": "#F88A78"
       },
       {
-       "id": "sofa_surf",
+       "id": "sea_sofa_surf",
        "name": "冲浪板汽水长椅",
        "price": 1870,
        "width": 340,
@@ -1142,7 +1142,7 @@
      "kind": "item",
      "items": [
       {
-       "id": "table_cap",
+       "id": "sea_table_cap",
        "name": "汽水瓶盖茶几",
        "price": 290,
        "width": 210,
@@ -1150,7 +1150,7 @@
        "main": "#FBD84E"
       },
       {
-       "id": "table_castle",
+       "id": "sea_table_castle",
        "name": "沙堡茶几",
        "price": 710,
        "width": 215,
@@ -1158,7 +1158,7 @@
        "main": "#F8907A"
       },
       {
-       "id": "table_float",
+       "id": "sea_table_float",
        "name": "汽水冰沙茶几",
        "price": 1560,
        "width": 200,
@@ -1173,7 +1173,7 @@
      "kind": "item",
      "items": [
       {
-       "id": "chair_deck",
+       "id": "sea_chair_deck",
        "name": "沙滩折叠椅",
        "price": 310,
        "width": 175,
@@ -1181,7 +1181,7 @@
        "main": "#F7766A"
       },
       {
-       "id": "chair_conch",
+       "id": "sea_chair_conch",
        "name": "海螺单人椅",
        "price": 780,
        "width": 170,
@@ -1189,7 +1189,7 @@
        "main": "#F99A86"
       },
       {
-       "id": "chair_sundae",
+       "id": "sea_chair_sundae",
        "name": "冰沙杯单人椅",
        "price": 1560,
        "width": 160,
@@ -1204,7 +1204,7 @@
      "kind": "item",
      "items": [
       {
-       "id": "lamp_shell",
+       "id": "sea_lamp_shell",
        "name": "贝壳台灯",
        "price": 240,
        "width": 110,
@@ -1212,7 +1212,7 @@
        "main": "#F9A68C"
       },
       {
-       "id": "lamp_lighthouse",
+       "id": "sea_lamp_lighthouse",
        "name": "小灯塔落地灯",
        "price": 620,
        "width": 70,
@@ -1220,7 +1220,7 @@
        "main": "#F7766A"
       },
       {
-       "id": "lamp_soda",
+       "id": "sea_lamp_soda",
        "name": "汽水瓶台灯",
        "price": 1400,
        "width": 110,
@@ -1235,7 +1235,7 @@
      "kind": "item",
      "items": [
       {
-       "id": "rug_shell",
+       "id": "sea_rug_shell",
        "name": "奶白贝壳地毯",
        "price": 240,
        "width": 340,
@@ -1243,7 +1243,7 @@
        "main": "#F6E7C8"
       },
       {
-       "id": "rug_wave",
+       "id": "sea_rug_wave",
        "name": "浪花条纹地毯",
        "price": 620,
        "width": 340,
@@ -1251,7 +1251,7 @@
        "main": "#A9E2E2"
       },
       {
-       "id": "rug_bubble",
+       "id": "sea_rug_bubble",
        "name": "汽水泡泡地毯",
        "price": 1400,
        "width": 340,
@@ -1266,7 +1266,7 @@
      "kind": "item",
      "items": [
       {
-       "id": "cabinet_cabin",
+       "id": "sea_cabinet_cabin",
        "name": "船舱书柜",
        "price": 400,
        "width": 180,
@@ -1274,7 +1274,7 @@
        "main": "#F6E3C6"
       },
       {
-       "id": "cabinet_sorbet",
+       "id": "sea_cabinet_sorbet",
        "name": "冰沙展示柜",
        "price": 940,
        "width": 190,
@@ -1282,7 +1282,7 @@
        "main": "#FBD94A"
       },
       {
-       "id": "cabinet_vending",
+       "id": "sea_cabinet_vending",
        "name": "汽水贩卖柜",
        "price": 1870,
        "width": 180,
