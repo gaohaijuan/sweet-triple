@@ -13,7 +13,14 @@ var checkin_dot: Control
 var top_band: Control
 var bottom_band: Control
 
+var _mt := 0
+func _mark(what: String) -> void:
+	if OS.has_feature("qa"):
+		print("HOMEMARK %s %d" % [what, (Time.get_ticks_usec() - _mt) / 1000])
+	_mt = Time.get_ticks_usec()
+
 func setup(owner_app, _args: Dictionary) -> void:
+	_mt = Time.get_ticks_usec()
 	app = owner_app
 	Common.background(self, "home_bg")
 	# Tall screens: the wallet row and the entries go to the screen edges.
@@ -28,6 +35,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	top.add_child(bar)
 	top.position.y = Kit.header_shift(108.5)
 	bar.setup(app, true, true, Vector2(473, 54))
+	_mark("bg+bands+bar")
 	var gear := Kit.art_button(top, "button_settings", Rect2(894, 37, 150, 143), "设")
 	gear.pressed.connect(func(): app.popups.settings())
 	var logo_rect := Rect2(92, 239, 902, 543)
@@ -45,16 +53,20 @@ func setup(owner_app, _args: Dictionary) -> void:
 		logo.position = logo_rect.position
 		logo.size = logo_rect.size
 		mid.add_child(logo)
+		_mark("gear+logo")
 	Kit.nine(mid, "level_plaque", Rect2(302, 792, 473, 150), [185, 55, 185, 55], Color("#FFF4DE"), 150.0 / 228.0)
 	# Centred between the plaque's two wheat sprigs (x 377 and 706), on its face.
 	# level_plaque face y 37-192 of 228 (measured), drawn at 150/228.
 	Kit.caption(mid, tr("第 %d 关") % (app.current_level_index() + 1), Rect2(386, 816, 311, 102), 64, Kit.BROWN).set_meta("face_src", "measured:level_plaque")
+	_mark("plaque+level")
 	var play := Kit.art_button(low, "button_play", Rect2(90, 1209, 900, 233), "开始游戏")
 	play.pressed.connect(func(): app.popups.level_start(app.current_level_index()))
+	_mark("play button")
 	# The pink face between the rim and the bottom lip (art y 10-186, drawn 5 lower).
 	var pt := Kit.art_caption(play, "button_play", Rect2(Vector2.ZERO, play.size), "button_play", "开始游戏", 108, Kit.CREAM, Kit.OUTLINE, 14)
 	pt.add_theme_color_override("font_shadow_color", Color(0.45, 0.08, 0.2, 0.55))
 	pt.add_theme_constant_override("shadow_offset_y", 6)
+	_mark("play caption")
 	var entries := [
 		["home_icon_shop", "商店", "店", Rect2(34, 1516, 248, 243), func(): app.goto("shop")],
 		["home_icon_checkin", "签到", "签", Rect2(296, 1516, 244, 243), func(): app.popups.checkin()],
@@ -68,6 +80,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 		b.pressed.connect(e[4])
 		tabs.append(Kit.text_at(bottom, e[1], Rect2(r.position.x, 1756, r.size.x, 72), 60, Kit.BROWN, Kit.CREAM, 8))
 	Kit.same_size(tabs)
+	_mark("tabs")
 	checkin_dot = Kit.art(bottom, "dot_red", Kit.flow_rect(Rect2(460, 1521, 51, 55)), "", Color("#E5484D"))
 	# Star chest on the right, mirroring the starter gift (swapped with the
 	# candy house, producer 2026-11-10): icon, progress bar, caption plate.
@@ -80,6 +93,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	chest_label.set_meta("face_src", "measured:chest_progress_bg")
 	Kit.nine(mid, "tag_plate", Rect2(830, 985, 190, 67), [42, 14, 43, 14])
 	Kit.text_at(mid, "宝箱", Rect2(846, 994, 158, 48), 38, Kit.BROWN)
+	_mark("chest")
 	var now: int = app.now()
 	if not app.profile.start_offers(now).is_empty():
 		app.save()
@@ -87,6 +101,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 	# while it runs, then the 1折 pack once it is bought or over. Icons come
 	# from icon_pack_<id> when sliced, else the older gift art.
 	var shown := "limited" if app.profile.iap_available("limited", now) else ("starter" if app.profile.iap_available("starter", now) else "")
+	_mark("offers state")
 	if shown != "":
 		var pk: Dictionary = app.profile.iap(shown)
 		var art := "starter_gift" if shown == "starter" else "chest_small"
@@ -99,8 +114,10 @@ func setup(owner_app, _args: Dictionary) -> void:
 		if not own_art:
 			art = "starter_gift" if shown == "starter" else "chest_small"
 		var gift := Kit.art_button(mid, art, Rect2(27, 760, 256, 236), "礼包", Color("#F5B82E"))
+		_mark("gift button")
 		if blank and app.iap.can_buy(shown):
 			Kit.price_on(gift.get_child(0), art, Kit.price_text(pk))
+			_mark("price")
 		gift.pressed.connect(func():
 			if app.uses_unified_shop():
 				app.open_shop("coins", shown)
@@ -133,10 +150,13 @@ func setup(owner_app, _args: Dictionary) -> void:
 				if is_inside_tree() and app.popups.open.is_empty():
 					app.popups.offer("limited"))
 	app.wallet_changed.connect(_refresh)
+	_mark("gift rest")
 	if app.age_question_due():
 		app.ask_age.call_deferred()
 	fit_android_bands()
+	_mark("age+fit")
 	_refresh()
+	_mark("refresh")
 
 func fit_android_bands() -> void:
 	Kit.fit_android_band(top_band, Rect2(46, 37, 998, 171), Kit.band_shift(0.0), -INF, 239.0 + Kit.band_shift(0.4))
