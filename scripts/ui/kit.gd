@@ -16,6 +16,13 @@ static var layout: Dictionary = {}
 ## Extra height above and below the 1080x1920 design canvas on screens taller
 ## than 9:16 (the canvas is centred; full-screen layers extend by this much).
 static var extra := 0.0
+static var trace := false
+static var _tt := 0
+static func tmark(w: String) -> void:
+	if trace:
+		print("CAPMARK %s %d" % [w, (Time.get_ticks_usec() - _tt) / 1000])
+	_tt = Time.get_ticks_usec()
+
 
 ## A full-screen rect in canvas coordinates that covers the whole screen.
 static func screen_rect() -> Rect2:
@@ -488,20 +495,31 @@ static func ink_raise(font: Font, size: int) -> float:
 ## bottom lip or gloss): shrunk to fit and centred on its letters, so every
 ## caption sits in the visual middle in every language.
 static func caption(parent: Control, text: String, face: Rect2, size: int, fill: Color, stroke := Color.TRANSPARENT, stroke_size := 0, align := HORIZONTAL_ALIGNMENT_CENTER, two_lines := true) -> Label:
+	tmark("start")
 	var l := label(text, size, fill, stroke, stroke_size)
+	tmark("label")
 	l.horizontal_alignment = align
 	parent.add_child(l)
+	tmark("add_child")
 	var font := l.get_theme_font("font")
+	if trace:
+		print("CAPMARK font %s fallbacks=%d text=%s" % [font.get_class(), font.fallbacks.size(), TranslationServer.translate(text)])
+	tmark("getfont")
 	var lines := TranslationServer.translate(text).count("\n") + 1
 	var fs := size
 	while fs > 8 and font.get_height(fs) * lines > face.size.y * 1.12:
 		fs -= 1
+	tmark("height_loop fs=%d" % fs)
 	l.add_theme_font_size_override("font_size", fs)
 	shrink_to_fit(l, face.size.x, face.size.y)
+	tmark("shrink fs=%d" % l.get_theme_font_size("font_size"))
 	if two_lines:
 		_two_lines_if_tiny(l, face, size)
+	tmark("two_lines")
 	place_caption(l, face)
+	tmark("place")
 	_fit_ink(l, face)
+	tmark("fit_ink fs=%d" % l.get_theme_font_size("font_size"))
 	return l
 
 ## The advance width can be narrower than the letters' ink (outlines,

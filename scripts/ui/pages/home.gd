@@ -57,7 +57,12 @@ func setup(owner_app, _args: Dictionary) -> void:
 	Kit.nine(mid, "level_plaque", Rect2(302, 792, 473, 150), [185, 55, 185, 55], Color("#FFF4DE"), 150.0 / 228.0)
 	# Centred between the plaque's two wheat sprigs (x 377 and 706), on its face.
 	# level_plaque face y 37-192 of 228 (measured), drawn at 150/228.
+	_mark("nine plaque")
+	Kit.trace = OS.has_feature("qa")
 	Kit.caption(mid, tr("第 %d 关") % (app.current_level_index() + 1), Rect2(386, 816, 311, 102), 64, Kit.BROWN).set_meta("face_src", "measured:level_plaque")
+	Kit.caption(mid, "Level 77", Rect2(386, 816, 311, 102), 64, Kit.BROWN).queue_free()
+	Kit.caption(mid, tr("第 %d 关") % 88, Rect2(386, 816, 311, 102), 64, Kit.BROWN).queue_free()
+	Kit.trace = false
 	_mark("plaque+level")
 	var play := Kit.art_button(low, "button_play", Rect2(90, 1209, 900, 233), "开始游戏")
 	play.pressed.connect(func(): app.popups.level_start(app.current_level_index()))
