@@ -38,6 +38,14 @@ static func texture(path: String) -> Texture2D:
 	_cache[path] = tex
 	return tex
 
+## Pictures loaded ahead of time (the splash) join the cache.
+static func keep(path: String, tex: Texture2D) -> void:
+	if tex:
+		_cache[path] = tex
+
+static func has_cached(path: String) -> bool:
+	return _cache.get(path) != null
+
 static func dessert_icon(type: int) -> Texture2D:
 	return texture("res://assets/desserts/%s.png" % DESSERTS[type].key)
 

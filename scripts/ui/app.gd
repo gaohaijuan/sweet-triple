@@ -218,6 +218,11 @@ func _fit_screen() -> void:
 
 func _android_safe_area() -> Rect2:
 	if OS.get_name() != "Android":
+		# Desktop check of a notched screen: --safe_top=<design px> (splash shots).
+		if debug_args.has("safe_top"):
+			var top := float(debug_args.safe_top)
+			var seen := get_viewport().get_visible_rect()
+			return Rect2(Vector2(0, top) - position, Vector2(seen.size.x, seen.size.y - top))
 		return Rect2()
 	var viewport := get_viewport()
 	var visible := viewport.get_visible_rect()
