@@ -40,6 +40,13 @@ var fuse := -1:
 	set(value):
 		fuse = value
 		queue_redraw()
+## On the board the candle's step badge is drawn by the board's badge layer
+## (game_view.gd), above every tile, so a tile lying over a candle never hides
+## its count (1.1.9). Off the board the tile draws it itself.
+var badge_outside := false:
+	set(value):
+		badge_outside = value
+		queue_redraw()
 const KEY_COLORS := [Color("#F2B233"), Color("#7CC8B4"), Color("#B58BE0")]
 ## Buried box tile: only the plain biscuit shows, no dessert and no cover.
 var blank := false:
@@ -249,12 +256,14 @@ func _draw_on_face(tex: Texture2D, anchor: Vector2, uv: Vector2, measure: float,
 	var at := face.position + uv * face.size - anchor * k
 	draw_texture_rect(tex, Rect2(at, Vector2(tex.get_width(), tex.get_height()) * k), false, tint)
 
-func _badge_number(center: Vector2, radius: float, text: String, fill: Color, outline: Color) -> void:
+func _badge_number(center: Vector2, radius: float, text: String, fill: Color, outline: Color, ci: CanvasItem = null) -> void:
+	if ci == null:
+		ci = self
 	var fs := int(radius * 1.25)
 	var w := Art.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var pos := Vector2(center.x - w / 2, center.y + fs * 0.36)
-	draw_string_outline(Art.font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, int(fs * 0.12)), outline)
-	draw_string(Art.font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, fill)
+	ci.draw_string_outline(Art.font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, int(fs * 0.12)), outline)
+	ci.draw_string(Art.font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, fill)
 
 func _badge_circle(c: Vector2, r: float, fill: Color, ring: Color) -> void:
 	draw_circle(c + Vector2(0, r * 0.12), r, Color(0, 0, 0, 0.18))
@@ -305,19 +314,8 @@ func _draw_candle(rect: Rect2, shade: Color) -> void:
 		# Mockup B: candle base at (0.79, 0.43) of the face, 0.63 of its height;
 		# step badge centre at (0.80, 0.56), diameter 0.41 of the face width.
 		_draw_on_face(candle, Vector2(69.3, 291.6), Vector2(0.80, 0.42), 286.0, 0.63, 1, shade)
-		var face := _face_rect()
-		var badge := Art.ui("step_badge_danger" if danger else "step_badge")
-		var center := face.position + Vector2(0.80, 0.60) * face.size
-		var radius := face.size.x * 0.205
-		if badge:
-			var anchor := Vector2(90.7, 92.6) if danger else Vector2(67.6, 68.9)
-			var r_png := 61.9 if danger else 62.9
-			var k := radius / r_png
-			draw_texture_rect(badge, Rect2(center - anchor * k, Vector2(badge.get_width(), badge.get_height()) * k), false, shade)
-		if danger:
-			_badge_number(center, radius, str(fuse), Color("#FDF8F8") * shade, Color("#C9302C") * shade)
-		else:
-			_badge_number(center, radius, str(fuse), Color("#6E2E09") * shade, Color("#FFF2D8") * shade)
+		if not badge_outside:
+			draw_step_badge(self, shade)
 		return
 	var r := rect.size.x * 0.22
 	var c := rect.position + Vector2(rect.size.x - r * 0.6, r * 0.6)
@@ -332,6 +330,36 @@ func _draw_candle(rect: Rect2, shade: Color) -> void:
 	var fs := int(r * 1.3)
 	var w := Art.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(Art.font, Vector2(c.x - w / 2, c.y + fs * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, (Color("#D32F2F") if danger else Color("#8A4A12")) * shade)
+
+## Size of the candle's step badge: radius as a share of the face width.
+## 1.1.9: 0.205 -> 0.25 so the count reads at a glance.
+const STEP_BADGE_RADIUS := 0.25
+
+## Whether this tile shows a candle step badge right now.
+func shows_step_badge() -> bool:
+	return fuse >= 0 and not face_down and follow == null and Art.ui("candle") != null
+
+## The candle's step badge and count, in this tile's own space, onto `ci`
+## (this tile, or the board's badge layer with this tile's transform set).
+func draw_step_badge(ci: CanvasItem, shade: Color) -> void:
+	var danger := fuse <= 3
+	var face := _face_rect()
+	var badge := Art.ui("step_badge_danger" if danger else "step_badge")
+	var center := face.position + Vector2(0.78, 0.62) * face.size
+	var radius := face.size.x * STEP_BADGE_RADIUS
+	if badge:
+		var anchor := Vector2(90.7, 92.6) if danger else Vector2(67.6, 68.9)
+		var r_png := 61.9 if danger else 62.9
+		var k := radius / r_png
+		ci.draw_texture_rect(badge, Rect2(center - anchor * k, Vector2(badge.get_width(), badge.get_height()) * k), false, shade)
+	if danger:
+		_badge_number(center, radius, str(fuse), Color("#FDF8F8") * shade, Color("#C9302C") * shade, ci)
+	else:
+		_badge_number(center, radius, str(fuse), Color("#6E2E09") * shade, Color("#FFF2D8") * shade, ci)
+
+## The shade this tile draws with (dimmed while covered).
+func current_shade() -> Color:
+	return Color.WHITE.lerp(cover_multiply, dim) if Art.ui("tile_base") else Color.WHITE
 
 ## The back half of the dome's gold base and plate, drawn before the dessert
 ## so the dessert stands on it instead of under its far rim.
