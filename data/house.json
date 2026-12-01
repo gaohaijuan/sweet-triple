@@ -989,12 +989,14 @@
    }
   },
   {
-   "id": "seaside",
-   "name": "海边汽水小屋",
+   "id": "beach",
+   "name": "糖果海滩",
    "unlock_level": 101,
-   "art": "seaside/",
-   "sky": "#BDE9F7",
-   "default_shell": "house_shell_lemon",
+   "art": "beach/",
+   "sky": "#58B9FB",
+   "default_shell": "beach_sand_1",
+   "outdoor": true,
+   "no_colors": true,
    "unlock_gift": {
     "coins": 500,
     "boosters": {
@@ -1011,393 +1013,521 @@
      "shuffle": 1
     }
    },
-   "slots": [
-    {
-     "id": "wallpaper",
-     "name": "墙纸",
-     "kind": "wall",
-     "items": [
-      {
-       "id": "sea_wall_stripe",
-       "name": "海滩小屋条纹墙纸",
-       "price": 240,
-       "main": "#A9E4EA"
-      },
-      {
-       "id": "sea_wall_shell",
-       "name": "小贝壳墙纸",
-       "price": 620,
-       "main": "#9ADCC8"
-      },
-      {
-       "id": "sea_wall_bubble",
-       "name": "汽水气泡墙纸",
-       "price": 1400,
-       "main": "#A6E3E3"
-      }
-     ]
-    },
-    {
-     "id": "floor",
-     "name": "地板",
-     "kind": "floor",
-     "items": [
-      {
-       "id": "sea_floor_check",
-       "name": "薄荷方格地板",
-       "price": 240,
-       "main": "#BDEBD8"
-      },
-      {
-       "id": "sea_floor_plank",
-       "name": "饼干栈道地板",
-       "price": 620,
-       "main": "#F3D9B5"
-      },
-      {
-       "id": "sea_floor_mosaic",
-       "name": "贝壳马赛克地板",
-       "price": 1400,
-       "main": "#A9DEE2"
-      }
-     ]
-    },
-    {
-     "id": "curtain",
-     "name": "窗帘",
-     "kind": "window",
-     "items": [
-      {
-       "id": "sea_curtain_stripe",
-       "name": "条纹遮阳窗帘",
-       "price": 240,
-       "width_L": 280,
-       "anchor_L": [240.0, 192.7],
-       "bend_L": [[ 1, -0.2 ], [ 0, 1 ]],
-       "width_B": 225,
-       "anchor_B": [240.0, 192.7],
-       "bend_B": [[ 1, 0.41 ], [ 0, 1 ]],
-       "main": "#F87D6E"
-      },
-      {
-       "id": "sea_curtain_pearl",
-       "name": "珍珠贝壳珠帘",
-       "price": 620,
-       "width_L": 280,
-       "anchor_L": [240.0, 211.5],
-       "bend_L": [[ 1, -0.2 ], [ 0, 1 ]],
-       "width_B": 225,
-       "anchor_B": [240.0, 211.5],
-       "bend_B": [[ 1, 0.41 ], [ 0, 1 ]],
-       "main": "#F5E6D8"
-      },
-      {
-       "id": "sea_curtain_wave",
-       "name": "柠檬浪花窗帘",
-       "price": 1400,
-       "width_L": 280,
-       "anchor_L": [240.0, 191.3],
-       "bend_L": [[ 1, -0.2 ], [ 0, 1 ]],
-       "width_B": 225,
-       "anchor_B": [240.0, 191.3],
-       "bend_B": [[ 1, 0.41 ], [ 0, 1 ]],
-       "main": "#FBD94A"
-      }
-     ]
-    },
-    {
-     "id": "sofa",
-     "name": "沙发",
-     "kind": "item",
-     "items": [
-      {
-       "id": "sea_sofa_ring",
-       "name": "救生圈沙发",
-       "price": 400,
-       "width": 340,
-       "anchor": [289.0, 510.1],
-       "main": "#F7766A"
-      },
-      {
-       "id": "sea_sofa_shell",
-       "name": "贝壳沙发",
-       "price": 940,
-       "width": 340,
-       "anchor": [289.0, 513.9],
-       "main": "#F88A78"
-      },
-      {
-       "id": "sea_sofa_surf",
-       "name": "冲浪板汽水长椅",
-       "price": 1870,
-       "width": 340,
-       "anchor": [289.0, 516.8],
-       "main": "#F99A7E"
-      }
-     ]
-    },
-    {
-     "id": "table",
-     "name": "茶几",
-     "kind": "item",
-     "items": [
-      {
-       "id": "sea_table_cap",
-       "name": "汽水瓶盖茶几",
-       "price": 290,
-       "width": 210,
-       "anchor": [178.5, 214.7],
-       "main": "#FBD84E"
-      },
-      {
-       "id": "sea_table_castle",
-       "name": "沙堡茶几",
-       "price": 710,
-       "width": 215,
-       "anchor": [182.5, 240.3],
-       "main": "#F8907A"
-      },
-      {
-       "id": "sea_table_float",
-       "name": "汽水冰沙茶几",
-       "price": 1560,
-       "width": 200,
-       "anchor": [170.0, 282.1],
-       "main": "#5BCAD6"
-      }
-     ]
-    },
-    {
-     "id": "chair",
-     "name": "单人椅",
-     "kind": "item",
-     "items": [
-      {
-       "id": "sea_chair_deck",
-       "name": "沙滩折叠椅",
-       "price": 310,
-       "width": 175,
-       "anchor": [148.5, 296.4],
-       "main": "#F7766A"
-      },
-      {
-       "id": "sea_chair_conch",
-       "name": "海螺单人椅",
-       "price": 780,
-       "width": 170,
-       "anchor": [144.5, 328.7],
-       "main": "#F99A86"
-      },
-      {
-       "id": "sea_chair_sundae",
-       "name": "冰沙杯单人椅",
-       "price": 1560,
-       "width": 160,
-       "anchor": [136.0, 352.4],
-       "main": "#FBD94A"
-      }
-     ]
-    },
-    {
-     "id": "lamp",
-     "name": "台灯与边柜",
-     "kind": "item",
-     "items": [
-      {
-       "id": "sea_lamp_shell",
-       "name": "贝壳台灯",
-       "price": 240,
-       "width": 110,
-       "anchor": [93.5, 319.2],
-       "main": "#F9A68C"
-      },
-      {
-       "id": "sea_lamp_lighthouse",
-       "name": "小灯塔落地灯",
-       "price": 620,
-       "width": 70,
-       "anchor": [59.5, 437.0],
-       "main": "#F7766A"
-      },
-      {
-       "id": "sea_lamp_soda",
-       "name": "汽水瓶台灯",
-       "price": 1400,
-       "width": 110,
-       "anchor": [93.5, 374.3],
-       "main": "#5BCAD6"
-      }
-     ]
-    },
-    {
-     "id": "rug",
-     "name": "地毯",
-     "kind": "item",
-     "items": [
-      {
-       "id": "sea_rug_shell",
-       "name": "奶白贝壳地毯",
-       "price": 240,
-       "width": 340,
-       "anchor": [450.0, 381.5],
-       "main": "#F6E7C8"
-      },
-      {
-       "id": "sea_rug_wave",
-       "name": "浪花条纹地毯",
-       "price": 620,
-       "width": 340,
-       "anchor": [450.0, 305.0],
-       "main": "#A9E2E2"
-      },
-      {
-       "id": "sea_rug_bubble",
-       "name": "汽水泡泡地毯",
-       "price": 1400,
-       "width": 340,
-       "anchor": [450.0, 446.5],
-       "main": "#AEE4E4"
-      }
-     ]
-    },
-    {
-     "id": "cabinet",
-     "name": "柜子",
-     "kind": "item",
-     "items": [
-      {
-       "id": "sea_cabinet_cabin",
-       "name": "船舱书柜",
-       "price": 400,
-       "width": 180,
-       "anchor": [153.0, 616.5],
-       "main": "#F6E3C6"
-      },
-      {
-       "id": "sea_cabinet_sorbet",
-       "name": "冰沙展示柜",
-       "price": 940,
-       "width": 190,
-       "anchor": [161.5, 627.9],
-       "main": "#FBD94A"
-      },
-      {
-       "id": "sea_cabinet_vending",
-       "name": "汽水贩卖柜",
-       "price": 1870,
-       "width": 180,
-       "anchor": [153.0, 642.2],
-       "main": "#F7766A"
-      }
-     ]
-    },
-    {
-     "id": "house",
-     "name": "房屋造型",
-     "kind": "shell",
-     "items": [      {
-       "id": "house_shell_vanilla",
-       "name": "香草奶霜小屋",
-       "price": 160,
-       "main": "#F3E2B4"
-      },
-      {
-       "id": "house_shell_peach",
-       "name": "蜜桃冰沙小屋",
-       "price": 470,
-       "main": "#F9A070"
-      },
-      {
-       "id": "house_shell_berry",
-       "name": "蓝莓汽水小屋",
-       "price": 1090,
-       "main": "#B49AF0"
-      }
-     ]
-    }
-   ],
    "layout": {
-    "view": [40, 198, 1000, 1275],
-    "walls": [
-     {
-      "points": [[ 88, 805 ], [ 90, 700 ], [ 100, 625 ], [ 128, 578 ], [ 160, 548 ], [ 200, 524 ], [ 250, 505 ], [ 300, 489 ], [ 350, 478 ], [ 400, 470 ], [ 450, 463 ], [ 500, 458 ], [ 550, 455 ], [ 600, 457 ], [ 668, 460 ], [ 668, 690 ]],
-      "base": [88, 805],
-      "ax": [0.980905, -0.19449],
-      "ay": [0, -1]
-     },
-     {
-      "points": [[ 668, 460 ], [ 700, 460 ], [ 750, 470 ], [ 800, 491 ], [ 850, 514 ], [ 900, 550 ], [ 940, 592 ], [ 968, 632 ], [ 984, 682 ], [ 984, 822 ], [ 668, 690 ]],
-      "base": [668, 690],
-      "ax": [0.922731, 0.385445],
-      "ay": [0, -1]
-     }
+    "view": [
+     0,
+     300,
+     1080,
+     1500
     ],
-    "floor": {
-     "points": [[ 86, 830 ], [ 668, 712 ], [ 988, 850 ], [ 992, 900 ], [ 992, 975 ], [ 720, 975 ], [ 560, 1075 ], [ 380, 1120 ], [ 300, 1100 ], [ 0, 935 ], [ 0, 880 ], [ 40, 860 ]],
-     "base": [668, 712],
-     "ax": [-0.980059, 0.198706],
-     "ay": [0.918252, 0.395996]
-    },
-    "shade": "room_shade",
-    "fixtures": {
-     "window_left": [214, 514],
-     "window_back": [718, 516]
-    },
-    "front": [0, 836],
-    "windows": {
-     "L": [313, 613],
-     "B": [800, 608]
-    },
     "markers": {
-     "wallpaper": [560, 560],
-     "floor": [700, 880],
-     "curtain": [313, 613],
-     "sofa": [285, 860],
-     "lamp": [112, 840],
-     "table": [478, 930],
-     "chair": [895, 840],
-     "rug": [600, 960],
-     "cabinet": [585, 680],
-     "house": [560, 330]
+     "sand": [
+      540,
+      1180
+     ],
+     "parasol": [
+      628,
+      855
+     ],
+     "lounger": [
+      873,
+      962
+     ],
+     "ring": [
+      284,
+      1298
+     ],
+     "surf": [
+      504,
+      616
+     ],
+     "kiosk": [
+      218,
+      669
+     ],
+     "castle": [
+      217,
+      1029
+     ],
+     "yacht": [
+      841,
+      1322
+     ],
+     "pier": [
+      540,
+      1355
+     ],
+     "lighthouse": [
+      875,
+      513
+     ]
     },
     "slots": {
-     "sofa": {
-      "pos": [285, 990],
-      "width": 340
+     "parasol": {
+      "pos": [
+       627.5,
+       1085.5
+      ],
+      "width": 316
      },
-     "table": {
-      "pos": [478, 975],
-      "width": 210
+     "lounger": {
+      "pos": [
+       873.3,
+       1086.6
+      ],
+      "width": 281
      },
-     "chair": {
-      "pos": [895, 915],
-      "width": 170
+     "ring": {
+      "pos": [
+       283.7,
+       1358.7
+      ],
+      "width": 192
      },
-     "lamp": {
-      "pos": [112, 915],
-      "width": 110
+     "surf": {
+      "pos": [
+       504.1,
+       709.0
+      ],
+      "width": 200
      },
-     "rug": {
-      "pos": [500, 945],
-      "width": 340,
-      "bend": [[ 1, -0.2 ], [ 0.62, 1.0 ]]
+     "kiosk": {
+      "pos": [
+       218.3,
+       816.6
+      ],
+      "width": 301
      },
-     "cabinet": {
-      "pos": [590, 780],
-      "width": 190
+     "castle": {
+      "pos": [
+       217.3,
+       1160.4
+      ],
+      "width": 285
+     },
+     "yacht": {
+      "pos": [
+       840.6,
+       1492.6
+      ],
+      "width": 257
+     },
+     "pier": {
+      "pos": [
+       540.0,
+       1563.3
+      ],
+      "width": 269
+     },
+     "lighthouse": {
+      "pos": [
+       875.4,
+       728.0
+      ],
+      "width": 258
      }
     },
     "marker_glow": [
-     "floor",
-     "sofa",
-     "lamp",
-     "table",
-     "chair",
-     "rug",
-     "cabinet"
+     "parasol",
+     "lounger",
+     "ring",
+     "surf",
+     "kiosk",
+     "castle",
+     "yacht",
+     "pier",
+     "lighthouse"
     ],
     "gifts": []
-   }
+   },
+   "slots": [
+    {
+     "id": "sand",
+     "name": "沙滩地面",
+     "kind": "shell",
+     "default": "beach_sand_1",
+     "items": [
+      {
+       "id": "beach_sand_1",
+       "name": "草莓糖粒沙滩",
+       "price": 0,
+       "main": "#FDCE83"
+      },
+      {
+       "id": "beach_sand_2",
+       "name": "汽水波纹沙滩",
+       "price": 620,
+       "main": "#FED184"
+      },
+      {
+       "id": "beach_sand_3",
+       "name": "心心星星沙滩",
+       "price": 1400,
+       "main": "#FECC7B"
+      }
+     ]
+    },
+    {
+     "id": "parasol",
+     "name": "遮阳伞",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_parasol_1",
+       "name": "草莓奶油遮阳伞",
+       "price": 290,
+       "width": 316,
+       "anchor": [
+        239.0,
+        766.0
+       ],
+       "main": "#FC806F"
+      },
+      {
+       "id": "beach_parasol_2",
+       "name": "柠檬糖霜遮阳伞",
+       "price": 710,
+       "width": 316,
+       "anchor": [
+        238.0,
+        753.0
+       ],
+       "main": "#FDDA8E"
+      },
+      {
+       "id": "beach_parasol_3",
+       "name": "莓果马卡龙遮阳伞",
+       "price": 1560,
+       "width": 316,
+       "anchor": [
+        238.0,
+        763.0
+       ],
+       "main": "#E686DE"
+      }
+     ]
+    },
+    {
+     "id": "lounger",
+     "name": "躺椅",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_lounger_1",
+       "name": "草莓威化躺椅",
+       "price": 310,
+       "width": 281,
+       "anchor": [
+        184.5,
+        410.0
+       ],
+       "main": "#FFD749"
+      },
+      {
+       "id": "beach_lounger_2",
+       "name": "巧克力饼干躺椅",
+       "price": 780,
+       "width": 281,
+       "anchor": [
+        148.0,
+        423.0
+       ],
+       "main": "#FDCA06"
+      },
+      {
+       "id": "beach_lounger_3",
+       "name": "棉花糖躺椅",
+       "price": 1560,
+       "width": 281,
+       "anchor": [
+        141.0,
+        411.0
+       ],
+       "main": "#FCA8BC"
+      }
+     ]
+    },
+    {
+     "id": "ring",
+     "name": "游泳圈",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_ring_1",
+       "name": "草莓奶油游泳圈",
+       "price": 240,
+       "width": 192,
+       "anchor": [
+        143.5,
+        200.0
+       ],
+       "main": "#FC879D"
+      },
+      {
+       "id": "beach_ring_2",
+       "name": "柠檬片游泳圈",
+       "price": 620,
+       "width": 192,
+       "anchor": [
+        143.0,
+        211.0
+       ],
+       "main": "#FCD82E"
+      },
+      {
+       "id": "beach_ring_3",
+       "name": "薄荷甜甜圈游泳圈",
+       "price": 1400,
+       "width": 192,
+       "anchor": [
+        143.0,
+        195.0
+       ],
+       "main": "#92E7A0"
+      }
+     ]
+    },
+    {
+     "id": "surf",
+     "name": "冲浪板架",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_surf_1",
+       "name": "草莓柠檬冲浪板",
+       "price": 290,
+       "width": 200,
+       "anchor": [
+        150.0,
+        307.0
+       ],
+       "main": "#FB747F"
+      },
+      {
+       "id": "beach_surf_2",
+       "name": "薄荷巧克力冲浪板",
+       "price": 710,
+       "width": 200,
+       "anchor": [
+        150.0,
+        312.0
+       ],
+       "main": "#94ECA0"
+      },
+      {
+       "id": "beach_surf_3",
+       "name": "蜜桃雪葩冲浪板",
+       "price": 1560,
+       "width": 200,
+       "anchor": [
+        150.0,
+        317.0
+       ],
+       "main": "#FDBB7D"
+      }
+     ]
+    },
+    {
+     "id": "kiosk",
+     "name": "冰沙小摊",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_kiosk_1",
+       "name": "草莓奶油冰沙摊",
+       "price": 400,
+       "width": 301,
+       "anchor": [
+        208.0,
+        486.0
+       ],
+       "main": "#FC7C82"
+      },
+      {
+       "id": "beach_kiosk_2",
+       "name": "柠檬汽水摊",
+       "price": 940,
+       "width": 301,
+       "anchor": [
+        226.0,
+        578.0
+       ],
+       "main": "#F9C754"
+      },
+      {
+       "id": "beach_kiosk_3",
+       "name": "西瓜冰沙摊",
+       "price": 1870,
+       "width": 301,
+       "anchor": [
+        222.5,
+        516.0
+       ],
+       "main": "#FD5A6A"
+      }
+     ]
+    },
+    {
+     "id": "castle",
+     "name": "沙堡",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_castle_1",
+       "name": "草莓蛋糕沙堡",
+       "price": 240,
+       "width": 285,
+       "anchor": [
+        213.0,
+        433.0
+       ],
+       "main": "#F8BC46"
+      },
+      {
+       "id": "beach_castle_2",
+       "name": "巧克力饼干沙堡",
+       "price": 620,
+       "width": 285,
+       "anchor": [
+        213.0,
+        452.0
+       ],
+       "main": "#CA621D"
+      },
+      {
+       "id": "beach_castle_3",
+       "name": "薄荷蛋白霜沙堡",
+       "price": 1400,
+       "width": 285,
+       "anchor": [
+        213.0,
+        450.0
+       ],
+       "main": "#F3CB8C"
+      }
+     ]
+    },
+    {
+     "id": "yacht",
+     "name": "小游艇",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_yacht_1",
+       "name": "草莓奶油小游艇",
+       "price": 400,
+       "width": 257,
+       "anchor": [
+        195.0,
+        567.0
+       ],
+       "main": "#F1C38F"
+      },
+      {
+       "id": "beach_yacht_2",
+       "name": "柠檬蛋白霜小游艇",
+       "price": 940,
+       "width": 257,
+       "anchor": [
+        198.5,
+        554.0
+       ],
+       "main": "#FDCF94"
+      },
+      {
+       "id": "beach_yacht_3",
+       "name": "莓果圣代小游艇",
+       "price": 1870,
+       "width": 257,
+       "anchor": [
+        195.5,
+        553.0
+       ],
+       "main": "#E7A0C8"
+      }
+     ]
+    },
+    {
+     "id": "pier",
+     "name": "栈桥",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_pier_1",
+       "name": "威化饼干栈桥",
+       "price": 310,
+       "width": 269,
+       "anchor": [
+        202.0,
+        690.0
+       ],
+       "main": "#FDB954"
+      },
+      {
+       "id": "beach_pier_2",
+       "name": "巧克力排块栈桥",
+       "price": 780,
+       "width": 269,
+       "anchor": [
+        201.5,
+        674.0
+       ],
+       "main": "#C95F27"
+      },
+      {
+       "id": "beach_pier_3",
+       "name": "柠檬酥饼栈桥",
+       "price": 1560,
+       "width": 269,
+       "anchor": [
+        201.5,
+        667.0
+       ],
+       "main": "#FCCA5A"
+      }
+     ]
+    },
+    {
+     "id": "lighthouse",
+     "name": "灯塔",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_lighthouse_1",
+       "name": "草莓旋纹灯塔",
+       "price": 240,
+       "width": 258,
+       "anchor": [
+        193.5,
+        712.0
+       ],
+       "main": "#FCB799"
+      },
+      {
+       "id": "beach_lighthouse_2",
+       "name": "柠檬糖灯塔",
+       "price": 620,
+       "width": 258,
+       "anchor": [
+        193.5,
+        745.0
+       ],
+       "main": "#FDD669"
+      },
+      {
+       "id": "beach_lighthouse_3",
+       "name": "薄荷巧克力灯塔",
+       "price": 1400,
+       "width": 258,
+       "anchor": [
+        193.5,
+        736.0
+       ],
+       "main": "#D7A261"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

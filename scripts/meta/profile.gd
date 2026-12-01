@@ -837,7 +837,7 @@ func house_owns(item: String) -> bool:
 
 ## Puts `item` in the slot, paying its price unless already owned.
 func house_place(room: String, slot: String, item: Dictionary) -> bool:
-	if not house_owns(item.id):
+	if not house_owns(item.id) and int(item.get("price", 0)) > 0:
 		if not spend(int(item.price)):
 			return false
 		data.house.owned.append(item.id)
@@ -879,10 +879,16 @@ func house_set_color(room: String, slot: String, color: int) -> bool:
 	return true
 
 ## Furnished slots (a piece in place or put away) and all slots of a room.
+## A slot counts once something of the player's own choosing is in it (or
+## put away from it); the free default a slot shows when empty does not.
 func house_progress(room_def: Dictionary) -> Vector2i:
 	var n := 0
 	for s in room_def.slots:
-		if not house_slot(room_def.id, s.id).is_empty() or house_stowed(room_def.id, s.id):
+		var free := String(s.get("default", ""))
+		var e := house_slot(room_def.id, s.id)
+		if e.is_empty() and house_stowed(room_def.id, s.id):
+			e = house_stowed_piece(room_def.id, s.id)
+		if not e.is_empty() and String(e.get("item", "")) != free:
 			n += 1
 	return Vector2i(n, room_def.slots.size())
 

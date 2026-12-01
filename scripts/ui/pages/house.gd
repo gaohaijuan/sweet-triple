@@ -45,6 +45,7 @@ var glow: Array = []               # highlight nodes on the picked piece
 var alpha_cache := {}        # texture -> Image, for pixel-exact tapping
 var shell_base: TextureRect  # the house itself: room art and front wall,
 var shell_front: TextureRect # swapped whole by the House Style slot
+var edge_nodes: Array = []   # screen margins drawn from the base art's edges
 
 func setup(owner_app, args: Dictionary) -> void:
 	app = owner_app
@@ -198,6 +199,7 @@ func _room_edge(base: Texture2D, source: Rect2, target: Rect2, flip_x := false, 
 	picture.flip_v = flip_y
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(picture)
+	edge_nodes.append(picture)
 
 func _extend_room_background(base: Texture2D, fitted: Rect2) -> void:
 	var screen := Kit.screen_rect()
@@ -234,6 +236,9 @@ func _build_scene() -> void:
 	sky.size = Kit.screen_rect().size
 	add_child(sky)
 	var base := _house_tex("room_base")
+	# An open-air place (Candy Beach) has no room art: its ground is the base.
+	if base == null and room.has("default_shell"):
+		base = _house_tex(String(room.default_shell) + "_base")
 	var fitted := _room_rect()
 	if base:
 		_extend_room_background(base, fitted)
@@ -246,6 +251,8 @@ func _build_scene() -> void:
 	add_child(scene)
 	if base:
 		shell_base = _sprite(scene, "room_base", Vector2.ZERO)
+		if shell_base == null:
+			shell_base = _sprite(scene, String(room.default_shell) + "_base", Vector2.ZERO)
 	else:
 		Common.background(scene, "home_bg")
 	for name in ["floor", "wall", "wall_gifts", "fixtures", "curtain", "items", "front", "fx"]:
@@ -286,7 +293,17 @@ func _item_def(slot: Dictionary, id: String) -> Dictionary:
 func _shown(slot_id: String) -> Dictionary:
 	if preview.get("slot", "") == slot_id:
 		return preview
-	return app.profile.house_slot(room.id, slot_id)
+	var e: Dictionary = app.profile.house_slot(room.id, slot_id)
+	if e.is_empty() and not app.profile.house_stowed(room.id, slot_id):
+		var free := String(_slot_def(slot_id).get("default", ""))
+		if free != "":
+			return {"item": free, "color": -1}
+	return e
+
+## A slot's free default piece (data/house.json "default", price 0): shown while
+## the slot is empty, always owned, and one tap in the drawer brings it back.
+func _is_default(slot: Dictionary, item_id: String) -> bool:
+	return item_id != "" and String(slot.get("default", "")) == item_id
 
 ## House art lives in assets/house/ (the first house) or in the room's own
 ## sub-folder (room "art": "seaside/").
@@ -317,6 +334,17 @@ func _set_shell(item_id: String) -> void:
 	var front := _house_tex(item_id + "_front")
 	if shell_base:
 		shell_base.texture = base if base else _house_tex("room_base")
+		# Open air: the margins beyond the picture follow the new ground too.
+		if room.get("outdoor", false) and base and is_instance_valid(scene):
+			var first := edge_nodes.size()
+			_extend_room_background(base, _room_rect())
+			var fresh := edge_nodes.slice(first)
+			for n in edge_nodes.slice(0, first):
+				if is_instance_valid(n):
+					n.queue_free()
+			edge_nodes = fresh
+			for n in fresh:
+				move_child(n, scene.get_index())
 	if shell_front:
 		shell_front.texture = front if front else _house_tex("room_front")
 
@@ -683,6 +711,8 @@ func _select(id: String) -> void:
 	# and the house always wears one.
 	if String(slot.kind) == "shell":
 		buttons = [buttons[1], buttons[3]]
+	elif room.get("no_colors", false):
+		buttons = buttons.slice(1)
 	# Three buttons start at 648; a fourth takes room from the name plate.
 	var x0 := 648.0 - maxf(0, buttons.size() - 3) * 136.0
 	tag = Control.new()
@@ -846,6 +876,8 @@ func _refresh_bar() -> void:
 			var tw := halo.create_tween().set_loops()
 			tw.tween_property(halo, "modulate:a", 0.5, 0.6).set_trans(Tween.TRANS_SINE)
 			tw.tween_property(halo, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+		if e.is_empty() and s.has("default") and not app.profile.house_stowed(room.id, s.id):
+			e = {"item": String(s.default)}
 		if e.is_empty():
 			Kit.art(card, "add_marker", Rect2(56, 30, 80, 80), "+", Color("#F7C6D6"))
 		else:
@@ -902,8 +934,8 @@ func _open_drawer(slot_id: String) -> void:
 		icon.position = Vector2(28, 14)
 		card.add_child(icon)
 		Kit.text_at(card, String(it.name), Rect2(10, 196, 296, 50), 36, Kit.BROWN)
-		var owned: bool = app.profile.house_owns(it.id)
-		var in_use: bool = current.get("item", "") == it.id
+		var owned: bool = app.profile.house_owns(it.id) or _is_default(slot, it.id)
+		var in_use: bool = current.get("item", "") == it.id or (current.is_empty() and not app.profile.house_stowed(room.id, slot_id) and _is_default(slot, it.id))
 		if in_use or owned:
 			# Both states use the original pill artwork and its measured slices.
 			var state := Kit.pill("使用中" if in_use else "已拥有", "pink" if in_use else "green", Vector2(220, 64))
@@ -936,7 +968,7 @@ func _open_drawer(slot_id: String) -> void:
 				(cards[k] as Control).modulate = Color(1.15, 1.15, 1.15) if k == i else Color(0.92, 0.92, 0.92)
 			_show_preview(slot_id, it.id, color)
 			_set_pill(confirm, "使用" if owned else "购买", "" if owned else str(int(it.price)))
-			confirm.visible = current.get("item", "") != it.id)
+			confirm.visible = not in_use)
 	confirm.pressed.connect(func(): _buy(slot_id))
 
 func _set_pill(b: TextureButton, text: String, price: String) -> void:

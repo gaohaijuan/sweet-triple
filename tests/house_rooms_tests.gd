@@ -102,12 +102,14 @@ func _profile_rules(rooms: Array) -> void:
 
 ## The real second house in data/house.json: every piece has its art, every
 ## name is translated, prices sit in the planned bands.
+## The second house is Candy Beach (open air, 1.2.4): ten spots, three pieces
+## each, a free default ground, every picture and name in place.
 func _seaside_data() -> Dictionary:
 	var house: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
 	var sea: Dictionary = {}
 	for r in house.rooms:
-		if r.id == "seaside": sea = r
-	check(not sea.is_empty() and int(sea.get("unlock_level", 0)) == 101, "the seaside house is in the data and opens at 101")
+		if r.id == "beach": sea = r
+	check(not sea.is_empty() and int(sea.get("unlock_level", 0)) == 101, "Candy Beach is in the data and opens at 101")
 	# Ownership is kept by item id, so no two houses may share one.
 	var seen_ids := {}
 	var dup: Array = []
@@ -118,24 +120,29 @@ func _seaside_data() -> Dictionary:
 				seen_ids[it.id] = true
 	check(dup.is_empty(), "item ids are unique across houses %s" % [dup])
 	if sea.is_empty(): return sea
+	check(sea.slots.size() == 10, "Candy Beach has ten spots (%d)" % sea.slots.size())
 	var dir := "res://assets/house/" + String(sea.art)
 	var missing: Array = []
-	for n in ["room_base", "room_front", "room_shade", "window_left", "window_back", String(sea.default_shell) + "_base", String(sea.default_shell) + "_front"]:
-		if not ResourceLoader.exists(dir + n + ".png"): missing.append(n)
+	if not ResourceLoader.exists(dir + String(sea.default_shell) + "_base.png"): missing.append(String(sea.default_shell) + "_base")
 	var total := 0
 	var names: Array = [String(sea.name)]
 	for s in sea.slots:
 		check(s.items.size() == 3, "%s has three pieces" % s.id)
+		names.append(String(s.name))
+		if s.has("default"):
+			var d: Array = s.items.filter(func(it): return it.id == s.default)
+			check(d.size() == 1 and int(d[0].price) == 0, "%s: its default is one of its pieces and free" % s.id)
+		if s.kind == "item":
+			check(sea.layout.slots.has(s.id) and sea.layout.markers.has(s.id), "%s has a place and a marker" % s.id)
 		for it in s.items:
 			total += int(it.price)
 			names.append(String(it.name))
 			var arts: Array = [String(it.id)]
-			if s.kind == "shell": arts = [it.id + "_base", it.id + "_front", String(it.id)]
-			elif s.kind == "window": arts = [it.id + "_L", it.id + "_B", String(it.id)]
+			if s.kind == "shell": arts = [it.id + "_base", String(it.id)]
 			for a in arts:
 				if not ResourceLoader.exists(dir + a + ".png"): missing.append(a)
-	check(missing.is_empty(), "every seaside picture exists %s" % [missing])
-	check(total >= 22000 and total <= 27000, "the seaside house costs about 24,000 in all (%d)" % total)
+	check(missing.is_empty(), "every Candy Beach picture exists %s" % [missing])
+	check(total >= 22000 and total <= 27000, "Candy Beach costs about 25,000 in all (%d)" % total)
 	var untranslated: Array = []
 	var langs := DirAccess.get_files_at("res://data/i18n")
 	for f in langs:
@@ -143,8 +150,27 @@ func _seaside_data() -> Dictionary:
 		var table: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/i18n/" + f))
 		for n in names:
 			if String(table.get(n, "")) == "": untranslated.append("%s:%s" % [f, n])
-	check(untranslated.is_empty(), "every seaside name is translated %s" % [untranslated.slice(0, 5)])
+	check(untranslated.is_empty(), "every Candy Beach name is translated %s" % [untranslated.slice(0, 5)])
+	_default_rules(sea)
 	return sea
+
+## A free default (the beach's strawberry sand) counts for nothing, costs
+## nothing to put back after buying another, and the progress counts the
+## spot once the player's own choice is in it.
+func _default_rules(sea: Dictionary) -> void:
+	var sand: Dictionary = sea.slots.filter(func(s): return s.id == "sand")[0]
+	var economy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/economy.json"))
+	var p := Profile.new(economy, qa_root.path_join("default-profile.json"))
+	p.load_or_create(1_800_000_000)
+	p.data.coins = 2000
+	check(p.house_progress(sea).x == 0, "a new beach counts nothing done, though the default sand shows")
+	check(p.house_place("beach", "sand", sand.items[0]) and p.data.coins == 2000, "putting the default sand down is free")
+	check(p.house_progress(sea).x == 0, "and the default does not count as decorating")
+	check(p.house_place("beach", "sand", sand.items[1]) and p.data.coins == 2000 - int(sand.items[1].price), "another sand is bought")
+	check(p.house_progress(sea).x == 1, "and that counts")
+	check(p.house_place("beach", "sand", sand.items[0]) and p.data.coins == 2000 - int(sand.items[1].price), "the default comes back for free")
+	check(p.house_progress(sea).x == 0, "and the spot no longer counts")
+	check(p.house_owns(String(sand.items[1].id)), "the bought sand stays owned")
 
 func _run() -> void:
 	var rooms := _rooms()
@@ -222,27 +248,30 @@ func _run() -> void:
 	await _wait(1.0)
 	check(app.popups.open.is_empty(), "the new house is announced only once")
 
-	# The real seaside house, one piece in every slot: each is drawn.
+	# Candy Beach: empty it shows the default sand and a "+" on every other
+	# spot; with one piece in every spot each is drawn, on the chosen sand.
 	if not sea.is_empty():
 		app._house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
-		p.data.house.seen = ["seaside_test", "seaside"]
+		p.data.house.seen = ["seaside_test", "beach"]
 		p.data.coins = 100000
-		for s in sea.slots:
-			p.house_place("seaside", s.id, s.items[1])
-		app.goto("house", {"room": "seaside"})
+		app.goto("house", {"room": "beach"})
 		await _frames()
-		check(String(app.page.room.id) == "seaside", "the seaside house opens")
+		check(String(app.page.room.id) == "beach", "Candy Beach opens")
+		check(app.page.shell_base != null and app.page.shell_base.texture.resource_path.ends_with(String(sea.default_shell) + "_base.png"), "an empty beach shows the default sand")
+		check(app.page.markers.get_children().filter(func(c): return c is TextureButton).size() == sea.slots.size() - 1, "a + on every spot but the sand")
+		for s in sea.slots:
+			p.house_place("beach", s.id, s.items[1])
+		app.goto("house", {"room": "beach"})
+		await _frames()
 		var undrawn: Array = []
 		for s in sea.slots:
 			if s.kind != "shell" and app.page.drawn.get(s.id, []).is_empty(): undrawn.append(s.id)
-		check(undrawn.is_empty(), "every seaside piece is drawn %s" % [undrawn])
+		check(undrawn.is_empty(), "every beach piece is drawn %s" % [undrawn])
 		var chosen: String = String(sea.slots.filter(func(s): return s.kind == "shell")[0].items[1].id)
-		check(app.page.shell_base.texture.resource_path.ends_with(chosen + "_base.png"), "the house style is the chosen one")
-		check(String(sea.default_shell) == "house_shell_lemon", "the seaside house opens in the lemon style (producer's pick, 2026-12-01)")
-		var shaded := 0
-		for n in app.page.drawn.get("wallpaper", []):
-			if n is Polygon2D and n.texture and n.texture.resource_path.ends_with("room_shade.png"): shaded += 1
-		check(shaded == 2, "both walls get the room's light under the wallpaper")
+		check(app.page.shell_base.texture.resource_path.ends_with(chosen + "_base.png"), "the chosen sand is down")
+		app.page._select("parasol")
+		check(app.page.tools.find_child("tool_color", true, false) == null and app.page.tools.find_child("tool_swap", true, false) != null, "beach pieces swap and stow but have no colours")
+		app.page._select("")
 
 	app.queue_free()
 	await _frames()
