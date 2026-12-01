@@ -715,7 +715,11 @@ func _create_page(name: String, args: Dictionary) -> void:
 	move_child(page, popup_layer.get_index())
 	if preview_active:
 		_fit_preview(page)
+	var _t0 := Time.get_ticks_msec()
 	page.call("setup", self, args)
+	if OS.has_feature("qa"):
+		print("STARTUP page=%s setup_ms=%d at=%d" % [name, Time.get_ticks_msec() - _t0, Time.get_ticks_msec()])
+		_probe_frames = 8
 	# A new player's first page after the welcome is level 1's tutorial.
 	if name == "home" or name == "game":
 		for id in _thanks_due:
@@ -876,7 +880,11 @@ func _report_untranslated(n: Node) -> void:
 	for c in n.get_children():
 		_report_untranslated(c)
 
+var _probe_frames := 0
 func _process(delta: float) -> void:
+	if _probe_frames > 0:
+		_probe_frames -= 1
+		print("STARTUP frame page=%s delta_ms=%d at=%d" % [page_name, int(delta * 1000.0), Time.get_ticks_msec()])
 	_layout_clock += delta
 	if Kit.android_safe_area.has_area() and _layout_clock >= 0.25:
 		_layout_clock = 0.0

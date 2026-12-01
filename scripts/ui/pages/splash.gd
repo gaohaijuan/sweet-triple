@@ -140,6 +140,8 @@ func _process(delta: float) -> void:
 	if done:
 		return
 	var real := progress()
+	if OS.has_feature("qa"):
+		print("STARTUP splash real=%.2f shown=%.2f delta_ms=%d at=%d" % [real, shown, int(delta * 1000.0), Time.get_ticks_msec()])
 	# A long first frame (start-up hitch) does not count as time spent filling.
 	shown = minf(real, move_toward(shown, real, minf(delta, 0.05) * CATCH_UP))
 	show_progress(shown)
@@ -153,6 +155,8 @@ func show_progress(share: float) -> void:
 	percent.text = "%d%%" % int(floorf(clampf(share, 0.0, 1.0) * 100.0 + 0.0001))
 
 func _loaded() -> void:
+	if OS.has_feature("qa"):
+		print("STARTUP splash _loaded at=%d" % Time.get_ticks_msec())
 	# An unreadable save is never written over without the player knowing.
 	match app.profile.load_state:
 		"unreadable":
