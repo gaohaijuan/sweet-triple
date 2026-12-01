@@ -1077,7 +1077,11 @@ func _drop_in(slot_id: String) -> void:
 			if n:
 				n.modulate = Color(1.35, 1.35, 1.35)
 				n.create_tween().tween_property(n, "modulate", Color.WHITE, 0.6)
-		for at in [Vector2(200, 330), Vector2(430, 250), Vector2(660, 280), Vector2(880, 380)]:
+		var spots := [Vector2(200, 330), Vector2(430, 250), Vector2(660, 280), Vector2(880, 380)]
+		# Open air: the new ground sparkles on the sand, not in the sky.
+		if room.get("outdoor", false):
+			spots = [Vector2(260, 960), Vector2(540, 880), Vector2(820, 960), Vector2(540, 1180)]
+		for at in spots:
 			_sparkles(at)
 		return
 	for n in drawn.get(slot_id, []):
@@ -1131,7 +1135,9 @@ func _room_done() -> void:
 	if not app.profile.house_reward_ready(room):
 		return
 	_select("")
-	var base := _house_tex("room_base")
+	# What wipes away is the room as it stood empty: the house art, or an
+	# open-air place's ground (Candy Beach has no room_base).
+	var base: Texture2D = shell_base.texture if shell_base else _house_tex("room_base")
 	var clip := Control.new()
 	clip.clip_contents = true
 	clip.position = scene.position
@@ -1142,9 +1148,10 @@ func _room_done() -> void:
 	# Over the room only; the header and the list stay on top.
 	move_child(clip, scene.get_index() + 1)
 	if base:
-		var wipe := _sprite(clip, "room_base", Vector2.ZERO)
-		if shell_base:
-			wipe.texture = shell_base.texture
+		var wipe := TextureRect.new()
+		wipe.texture = base
+		wipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.add_child(wipe)
 	else:
 		var c := ColorRect.new()
 		c.color = Color("#FCE4EC")

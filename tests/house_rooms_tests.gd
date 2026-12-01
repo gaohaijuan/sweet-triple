@@ -269,6 +269,14 @@ func _run() -> void:
 		check(undrawn.is_empty(), "every beach piece is drawn %s" % [undrawn])
 		var chosen: String = String(sea.slots.filter(func(s): return s.kind == "shell")[0].items[1].id)
 		check(app.page.shell_base.texture.resource_path.ends_with(chosen + "_base.png"), "the chosen sand is down")
+		# Finished (it opened with every spot filled, so the reward plays at once):
+		# the empty beach - its sand, not a blank - wipes away before the reward.
+		var wipe: Array = app.page.get_children().filter(func(c): return c is Control and c.clip_contents)
+		check(wipe.size() == 1 and wipe[0].get_child(0) is TextureRect and (wipe[0].get_child(0) as TextureRect).texture == app.page.shell_base.texture, "the finished beach wipes away its own sand")
+		await _wait(2.5)
+		app.popups.close_all()
+		app.goto("house", {"room": "beach"})
+		await _frames()
 		app.page._select("parasol")
 		check(app.page.tools.find_child("tool_color", true, false) == null and app.page.tools.find_child("tool_swap", true, false) != null, "beach pieces swap and stow, no recolouring")
 		app.page._select("")
