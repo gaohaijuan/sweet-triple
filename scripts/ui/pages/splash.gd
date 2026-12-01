@@ -3,10 +3,13 @@ extends Control
 ## its percentage (and the health notice in the mainland edition), then level
 ## 1's tutorial for a new player, else home.
 ##
-## The bar shows real work: the pictures the next page draws (data/warm.json,
-## made by tools/warm_list.gd) load on background threads, and the bar and the
-## percentage follow how much of them has loaded. Nothing waits at 99%: the
-## page moves on as soon as everything is in. Android's own launch screen and
+## The bar shows real work, both listed in data/warm.json (tools/warm_list.gd):
+## the pictures the next page draws load on background threads, and the
+## glyphs of its texts (this language, their sizes and outlines) are rendered
+## on a worker thread; the bar and the percentage follow how much of both is
+## done. Nothing waits at 99%: the page moves on as soon as everything is in.
+## (1.1.9 on the Redmi: the Chinese home page took ~0.9 s to build because
+## its glyphs were rendered then, with the bar frozen at 100%.) Android's own launch screen and
 ## window are this page's colour (export presets: splash_screen/*,
 ## screen/background_color; project: boot_splash/bg_color), so nothing else
 ## shows between the tap on the icon and this page.
@@ -25,8 +28,8 @@ const FILL_RECT := Rect2(56, 1615, 968, 54)
 const FILL_MIN := 76.0
 ## The bar never runs ahead of the loading; it catches up at most this fast
 ## (share per second), so a quick load still reads as a filling bar.
-const CATCH_UP := 1.5
-const HOLD_FULL := 0.15
+const CATCH_UP := 2.5
+const HOLD_FULL := 0.1
 
 var app
 var logo: TextureRect
@@ -34,6 +37,9 @@ var fill: Control
 var percent: Label
 var paths: Array[String] = []
 var loaded := {}
+var texts: Array = []
+var glyphs_done := 0
+var glyph_task := -1
 var shown := 0.0
 var done := false
 
@@ -67,6 +73,11 @@ func setup(owner_app, _args: Dictionary) -> void:
 	for p in paths:
 		if not Art.has_cached(p):
 			ResourceLoader.load_threaded_request(p, "", true)
+	texts = warm_texts(Lang.code, _next_page())
+	if not texts.is_empty():
+		var font := Lang.font()
+		var k := _font_scale()
+		glyph_task = WorkerThreadPool.add_task(func(): _render_glyphs(font, texts, k), false, "splash glyphs")
 
 ## The mainland edition keeps its own Chinese logo; every other build shows
 ## the approved English logo in all 17 languages.
@@ -113,12 +124,48 @@ static func warm_paths(page: String) -> Array[String]:
 				out.append(String(p))
 	return out
 
-## Share of the warm list loaded so far (0..1), taking finished pictures into
-## Art's cache as they arrive.
+## [size, outline, text] the next page writes in `lang`, from data/warm.json.
+static func warm_texts(lang: String, page: String) -> Array:
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/warm.json"))
+	if data is Dictionary and data.get("glyphs", {}) is Dictionary:
+		var by_lang = data.glyphs.get(lang, {})
+		if by_lang is Dictionary:
+			return by_lang.get(page, [])
+	return []
+
+## Screen pixels per design pixel: glyphs are rendered at the drawn size.
+func _font_scale() -> float:
+	var s := get_viewport().get_final_transform().get_scale().x if is_inside_tree() else 1.0
+	return s if s > 0.0 else 1.0
+
+## Worker thread: shapes each text with the page's font and renders every
+## glyph at its size, and with its outline when it has one, into the font
+## cache (the TextServer guards each font with its own lock).
+func _render_glyphs(font: Font, list: Array, k: float) -> void:
+	var ts := TextServerManager.get_primary_interface()
+	for e in list:
+		var size := maxi(1, roundi(float(e[0]) * k))
+		var outline := roundi(float(e[1]) * k)
+		var line := ts.create_shaped_text()
+		ts.shaped_text_add_string(line, String(e[2]), font.get_rids(), size)
+		ts.shaped_text_shape(line)
+		for g in ts.shaped_text_get_glyphs(line):
+			var rid: RID = g.get("font_rid", RID())
+			var index := int(g.get("index", 0))
+			if rid.is_valid() and index > 0:
+				ts.font_render_glyph(rid, Vector2i(size, 0), index)
+				if outline > 0:
+					ts.font_render_glyph(rid, Vector2i(size, outline), index)
+		ts.free_rid(line)
+		glyphs_done += 1
+
+## Share of the warm work done so far (0..1): pictures loaded (taken into
+## Art's cache as they arrive) and texts whose glyphs are rendered.
 func progress() -> float:
-	if paths.is_empty():
+	var total := paths.size() + texts.size()
+	if total == 0:
 		return 1.0
-	var sum := 0.0
+	var sum := float(mini(glyphs_done, texts.size()))
 	for p in paths:
 		if loaded.has(p) or Art.has_cached(p):
 			sum += 1.0
@@ -134,7 +181,12 @@ func progress() -> float:
 			_:
 				loaded[p] = true   # failed or unknown: drawn later the usual way
 				sum += 1.0
-	return sum / paths.size()
+	if glyph_task >= 0 and glyphs_done >= texts.size() and WorkerThreadPool.is_task_completed(glyph_task):
+		WorkerThreadPool.wait_for_task_completion(glyph_task)
+		glyph_task = -1
+	if glyph_task >= 0:
+		sum = minf(sum, total - 0.5)   # 100% only once the worker has finished
+	return sum / total
 
 func _process(delta: float) -> void:
 	if done:
@@ -145,12 +197,19 @@ func _process(delta: float) -> void:
 	show_progress(shown)
 	if real >= 1.0 and shown >= 1.0:
 		done = true
+		if OS.has_feature("qa"):
+			print("STARTUP splash full at=%d pictures=%d texts=%d" % [Time.get_ticks_msec(), paths.size(), texts.size()])
 		# 100% stays on screen for a beat before the next page.
 		get_tree().create_timer(HOLD_FULL).timeout.connect(_loaded)
 
 func show_progress(share: float) -> void:
 	fill.size.x = lerpf(FILL_MIN, FILL_RECT.size.x, clampf(share, 0.0, 1.0))
 	percent.text = "%d%%" % int(floorf(clampf(share, 0.0, 1.0) * 100.0 + 0.0001))
+
+func _exit_tree() -> void:
+	if glyph_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(glyph_task)
+		glyph_task = -1
 
 func _loaded() -> void:
 	# An unreadable save is never written over without the player knowing.

@@ -4,7 +4,8 @@ extends SceneTree
 ## screen), inside the safe area with side margins on 720x1280, 1080x2400 and
 ## a notched screen; a 0-100% figure on the bar that follows the real loading
 ## of data/warm.json and moves on at 100% (never parked at 99%); the warm list
-## covers every picture home and level 1 draw; Android's launch screen and
+## covers every picture home and level 1 draw and, per language, every text
+## they write (glyphs rendered on a worker during the bar); Android's launch screen and
 ## window carry the page's colour with no icon, in every export preset.
 
 const Kit = preload("res://scripts/ui/kit.gd")
@@ -94,6 +95,9 @@ func _run() -> void:
 		root.add_child(app3)
 		var page3 = app3.page
 		var warm: Array[String] = page3.paths.duplicate()
+		var n_texts: int = page3.texts.size()
+		var last_done := 0
+		var last_task := -1
 		var want := "home" if tutorial else "game"
 		check(page3.paths.size() > 10, "%s: warm list for %s has the page's pictures (%d)" % [tutorial, want, page3.paths.size()])
 		var seen := []
@@ -102,6 +106,8 @@ func _run() -> void:
 		while app3.page_name == "splash" and guard < 600:
 			guard += 1
 			if page3.shown > page3.progress() + 0.0001: ahead = true
+			last_done = page3.glyphs_done
+			last_task = page3.glyph_task
 			var t: String = page3.percent.text
 			if seen.is_empty() or seen.back() != t: seen.append(t)
 			await process_frame
@@ -118,6 +124,8 @@ func _run() -> void:
 		check(guard < 600, "the splash finished loading")
 		for p in warm:
 			check(Art.has_cached(p), "loaded ahead and kept: %s" % p)
+		check(n_texts > 0 and last_done == n_texts, "%s: glyphs of every text rendered before moving on (%d/%d)" % [want, last_done, n_texts])
+		check(last_task == -1, "%s: glyph worker finished and joined before 100%%" % want)
 		app3.queue_free()
 		await _frames(3)
 	# Warm list covers what the pages draw.
@@ -128,6 +136,17 @@ func _run() -> void:
 		for p in drawn:
 			if not (p in have.get(page_name, [])): missing.append(p)
 		check(missing.is_empty(), "data/warm.json lists every picture %s draws (missing %s; run tools/warm_list.gd)" % [page_name, missing])
+	# Texts per language: what home and level 1 write is listed (sizes, outlines).
+	for code in ["zh", "en", "ar", "th", "ja"]:
+		for page_name in ["home", "game"]:
+			await WarmList.probe(self, page_name, code)
+			var listed := {}
+			for e in Splash.warm_texts(code, page_name):
+				listed["%d|%d|%s" % [int(e[0]), int(e[1]), e[2]]] = true
+			var missing := []
+			for e in WarmList.last_texts:
+				if not listed.has("%d|%d|%s" % [int(e[0]), int(e[1]), e[2]]): missing.append(e)
+			check(missing.is_empty(), "data/warm.json lists the %s texts of %s (missing %s; run tools/warm_list.gd)" % [code, page_name, missing])
 	# Launch colours: boot splash, Android launch screen and window all the page's pink, no icon.
 	var pink := Color(ProjectSettings.get_setting("application/boot_splash/bg_color"))
 	check(not bool(ProjectSettings.get_setting("application/boot_splash/show_image")), "no boot image")

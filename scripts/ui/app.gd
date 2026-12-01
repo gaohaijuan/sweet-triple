@@ -715,7 +715,10 @@ func _create_page(name: String, args: Dictionary) -> void:
 	move_child(page, popup_layer.get_index())
 	if preview_active:
 		_fit_preview(page)
+	var built_at := Time.get_ticks_msec()
 	page.call("setup", self, args)
+	if OS.has_feature("qa"):
+		print("STARTUP page=%s setup_ms=%d at=%d" % [name, Time.get_ticks_msec() - built_at, Time.get_ticks_msec()])
 	# A new player's first page after the welcome is level 1's tutorial.
 	if name == "home" or name == "game":
 		for id in _thanks_due:
