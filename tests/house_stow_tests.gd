@@ -92,12 +92,16 @@ func _run() -> void:
 	var markers := _markers(page)
 	check(progress == Vector2i(9, 10) and _has_gift(page, "gift_teddy"), "nine pieces placed, the teddy sits on the sofa")
 
-	# A picked piece has four tools; the name plate keeps clear of them.
+	# A colour saved by an older version is not drawn any more: the sofa shows as painted.
+	var sofa_art: Array = page.drawn.get("sofa", []).filter(func(n): return n is TextureRect)
+	check(not sofa_art.is_empty() and not bool((sofa_art[0].material as ShaderMaterial).get_shader_parameter("enabled")), "an old saved colour is ignored (fixed colours only)")
+
+	# A picked piece has three tools (no recolouring); the name plate keeps clear of them.
 	page._select("sofa")
 	var stow: BaseButton = page.tools.find_child("tool_stow", true, false)
-	var color_tool: BaseButton = page.tools.find_child("tool_color", true, false)
-	check(stow != null and color_tool != null and page.tools.find_child("tool_swap", true, false) != null and page.tools.find_child("tool_back", true, false) != null, "colour, swap, put away and back")
-	check(color_tool != null and page.tag.position.x + page.tag.size.x <= color_tool.position.x - 8, "the name plate ends before the first tool")
+	var swap_tool: BaseButton = page.tools.find_child("tool_swap", true, false)
+	check(stow != null and swap_tool != null and page.tools.find_child("tool_back", true, false) != null and page.tools.find_child("tool_color", true, false) == null, "swap, put away and back; no colour")
+	check(swap_tool != null and page.tag.position.x + page.tag.size.x <= swap_tool.position.x - 8, "the name plate ends before the first tool")
 	if stow: stow.pressed.emit()
 	await _frames()
 	check(p.house_slot(room.id, "sofa").is_empty() and p.house_stowed(room.id, "sofa") and p.house_owns(sofa_id), "the sofa is put away and still owned")
@@ -132,7 +136,7 @@ func _run() -> void:
 	var item_card := _card(page.panel, String(room.slots[3].items[0].name)) if page.panel else null
 	if item_card: item_card.pressed.emit()
 	await _frames(1)
-	check(page.preview.get("item", "") == sofa_id and int(page.preview.get("color", -1)) == 2, "the owned sofa previews in the colour it had")
+	check(page.preview.get("item", "") == sofa_id and int(page.preview.get("color", -1)) == -1, "the owned sofa previews as painted (fixed colours only)")
 	var use := _button(page.panel, "使用") if page.panel else null
 	check(use != null and use.visible, "and offers Use")
 	if use: use.pressed.emit()

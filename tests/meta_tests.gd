@@ -369,6 +369,11 @@ func _early_rewards_and_purchase_compatibility() -> void:
 				var expected := ceili(float(previous_house_prices[item.id]) * 13.0 / 100.0) * 10
 				check(int(item.price) == expected, "%s furniture price is +30 percent rounded up to ten" % item.id)
 				var p := fresh()
+				# A spot's free default is never bought: it goes down at no cost.
+				if expected == 0:
+					check(String(slot.get("default", "")) == String(item.id), "%s: only a spot's default is free" % item.id)
+					check(p.house_place(room.id, slot.id, item) and p.data.coins == 200, "%s: the free default costs nothing" % item.id)
+					continue
 				p.data.coins = expected - 1
 				check(not p.house_place(room.id, slot.id, item) and p.data.coins == expected - 1 and not p.house_owns(item.id), "%s unowned furniture cannot be bought below new price" % item.id)
 				p.data.coins = expected
