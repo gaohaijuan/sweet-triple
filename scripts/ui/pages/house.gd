@@ -377,7 +377,8 @@ func _draw_slot(slot_id: String) -> void:
 		_draw_gifts()
 		return
 	var item := _item_def(slot, e.item)
-	var color := int(e.get("color", -1))
+	# A colour saved by an older version is no longer drawn: the piece shows as painted.
+	var color := -1
 	match String(slot.kind):
 		"wall":
 			for w in layout.walls:
@@ -706,13 +707,13 @@ func _select(id: String) -> void:
 	var e := _shown(id)
 	var slot := _slot_def(id)
 	var label := "%s · %s" % [tr(slot.name), tr(_item_def(slot, e.get("item", "")).get("name", ""))]
-	var buttons := [["tool_color", "色", func(): _open_colors(id)], ["tool_swap", "换", func(): _open_drawer(id)], ["tool_stow", "收", func(): _stow(id)], ["tool_back", "返", func(): _select("")]]
+	# Every piece comes in its own fixed colours (three styles per spot); free
+	# recolouring is gone (producer, 2026-12-01: many recoloured pieces looked bad).
+	var buttons := [["tool_swap", "换", func(): _open_drawer(id)], ["tool_stow", "收", func(): _stow(id)], ["tool_back", "返", func(): _select("")]]
 	# A house style is a whole painted house: it swaps, it does not recolour,
 	# and the house always wears one.
 	if String(slot.kind) == "shell":
-		buttons = [buttons[1], buttons[3]]
-	elif room.get("no_colors", false):
-		buttons = buttons.slice(1)
+		buttons = [buttons[0], buttons[2]]
 	# Three buttons start at 648; a fourth takes room from the name plate.
 	var x0 := 648.0 - maxf(0, buttons.size() - 3) * 136.0
 	tag = Control.new()
@@ -912,7 +913,7 @@ func _open_drawer(slot_id: String) -> void:
 	var p := _new_panel(String(slot.name))
 	var current: Dictionary = app.profile.house_slot(room.id, slot_id)
 	# A piece put away comes back in the colour it had.
-	var color := int(current.get("color", app.profile.house_stowed_piece(room.id, slot_id).get("color", -1)))
+	var color := -1
 	var confirm := Kit.pill("", "pink", Vector2(620, 120))
 	confirm.position = Vector2(230, 520)
 	confirm.visible = false
@@ -1048,84 +1049,6 @@ func _stow(slot_id: String) -> void:
 	_refresh_markers()
 	_refresh_bar()
 	_say(tr("已收起,随时可以免费摆回来"))
-
-## Colour panel: eight sweets colours; the item's own colour is the ball
-## closest to it, so picking that ball keeps the art untouched.
-func _open_colors(slot_id: String) -> void:
-	var e: Dictionary = app.profile.house_slot(room.id, slot_id)
-	if e.is_empty():
-		return
-	var slot := _slot_def(slot_id)
-	var item := _item_def(slot, e.item)
-	var own := _nearest_color(Color(item.get("main", DEFAULT_MAIN)))
-	var p := _new_panel("换颜色")
-	var balls: Array = []
-	var pick := int(e.color) if int(e.color) >= 0 else own
-	for i in house.colors.size():
-		var c: Dictionary = house.colors[i]
-		# Every ball is the pink sweet recoloured by the same tint as the
-		# furniture, so a ball shows exactly the colour the piece will take.
-		var b := Kit.round_button("ball_pink", 116, "", Color(c.hex))
-		if i > 0 and b.get_child_count() > 0 and b.get_child(0) is TextureRect:
-			var m := _tint(TINT, {"main": house.colors[0].hex}, i)
-			m.set_shader_parameter("hue_range", 0.16)
-			(b.get_child(0) as TextureRect).material = m
-		if Kit.tex("ball_pink") == null:
-			var dot := Kit.picture("", Vector2(76, 76), "", Color(c.hex))
-			dot.position = Vector2(20, 20)
-			b.add_child(dot)
-		b.position = Vector2(42 + i * 126, 190)
-		p.add_child(b)
-		balls.append(b)
-		b.pressed.connect(func():
-			app.sound.play("tap")
-			_mark_ball(balls, i)
-			_show_preview(slot_id, e.item, -1 if i == own else i))
-	_mark_ball(balls, pick)
-	var ok := Kit.pill("确定", "pink", Vector2(620, 150))
-	ok.position = Vector2(230, 420)
-	p.add_child(ok)
-	ok.pressed.connect(func():
-		app.sound.play("tap")
-		if not preview.is_empty():
-			app.profile.house_set_color(room.id, slot_id, int(preview.color))
-			app.save()
-			preview = {}
-		_close_panel(false)
-		_draw_slot(slot_id)
-		_select(slot_id))
-
-## The chosen ball wears the gold ring and the tick (mockup H1_A).
-func _mark_ball(balls: Array, i: int) -> void:
-	for k in balls.size():
-		var b: Control = balls[k]
-		for c in b.get_children():
-			if c.has_meta("mark"):
-				c.queue_free()
-		b.pivot_offset = b.size / 2
-		b.scale = Vector2(1.1, 1.1) if k == i else Vector2.ONE
-		if k != i:
-			continue
-		var ring := Kit.picture("ball_selected_ring", b.size * 1.1)
-		ring.position = -b.size * 0.05
-		ring.set_meta("mark", true)
-		b.add_child(ring)
-		if Kit.tex("ball_check"):
-			var tick := Kit.picture("ball_check", Vector2(54, 41))
-			tick.position = (b.size - tick.size) / 2
-			tick.set_meta("mark", true)
-			b.add_child(tick)
-
-func _nearest_color(c: Color) -> int:
-	var best := 0
-	var bd := INF
-	for i in house.colors.size():
-		var h: Color = Color(house.colors[i].hex)
-		var d := Vector3(c.r - h.r, c.g - h.g, c.b - h.b).length_squared()
-		if d < bd:
-			bd = d
-			best = i
-	return best
 
 ## The palette colour an item's art is painted in, by hue alone (a pale
 ## pink wall is pink, not cream); cream is a tint, never a tone.

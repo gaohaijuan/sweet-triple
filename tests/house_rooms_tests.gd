@@ -270,7 +270,7 @@ func _run() -> void:
 		var chosen: String = String(sea.slots.filter(func(s): return s.kind == "shell")[0].items[1].id)
 		check(app.page.shell_base.texture.resource_path.ends_with(chosen + "_base.png"), "the chosen sand is down")
 		app.page._select("parasol")
-		check(app.page.tools.find_child("tool_color", true, false) == null and app.page.tools.find_child("tool_swap", true, false) != null, "beach pieces swap and stow but have no colours")
+		check(app.page.tools.find_child("tool_color", true, false) == null and app.page.tools.find_child("tool_swap", true, false) != null, "beach pieces swap and stow, no recolouring")
 		app.page._select("")
 
 	app.queue_free()

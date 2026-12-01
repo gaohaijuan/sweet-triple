@@ -42,7 +42,7 @@ path = REPO + "/data/house.json"
 s = open(path, encoding="utf-8").read(); d = json.loads(s)
 old = d["rooms"][1]; assert old["id"] in ("seaside", "beach")
 room = {"id": "beach", "name": "糖果海滩", "unlock_level": 101, "art": "beach/", "sky": "#58B9FB", "default_shell": "beach_sand_1",
- "outdoor": True, "no_colors": True, "unlock_gift": old["unlock_gift"], "reward": old["reward"],
+ "outdoor": True, "unlock_gift": old["unlock_gift"], "reward": old["reward"],
  "layout": {"view": [0, 300, 1080, 1500], "markers": markers, "slots": lslots, "marker_glow": [x for x in ORDER if x != "sand"], "gifts": []},
  "slots": slots}
 # the last room's text: from the line "  {" that opens it to the "  }" before the closing " ]"

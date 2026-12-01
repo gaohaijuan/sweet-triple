@@ -996,7 +996,6 @@
    "sky": "#58B9FB",
    "default_shell": "beach_sand_1",
    "outdoor": true,
-   "no_colors": true,
    "unlock_gift": {
     "coins": 500,
     "boosters": {

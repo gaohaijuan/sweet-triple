@@ -1,7 +1,7 @@
 extends SceneTree
 ## Walks the candy house page and saves screenshots (needs a window):
 ## godot --path . --script res://tools/house_shots.gd -- --profile=user://house_shots.json --fresh --page=house out=<dir>
-## Buys a sofa, recolours it, fills every slot and claims the room reward,
+## Buys a sofa, fills every slot and claims the room reward,
 ## checking the save after each step.
 
 var app
@@ -54,9 +54,6 @@ func _init() -> void:
 	await _snap("bought")
 	page._select("sofa")
 	await _snap("selected")
-	page._open_colors("sofa")
-	page._show_preview("sofa", "sofa_cream", 1)
-	await _snap("colour_preview")
 	for s in page.room.slots:
 		if s.id != "sofa":
 			page._open_drawer(s.id)
