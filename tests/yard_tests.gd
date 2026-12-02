@@ -51,8 +51,11 @@ func _layers(yard: Dictionary) -> void:
 
 func _prices() -> void:
 	Prices.test = {}
-	for id in ["curtain_mint_garden", "yard_tea", "yard_garden", "yard_falls", "yard_play"]:
-		check(Prices.of(id) == Prices.NOT_FOR_SALE, "%s waits for its price (not 0)" % id)
+	# Set 2026-12-02 (producer: "你来定"): one price buys an area's three looks.
+	var want := {"yard_tea": 1200, "yard_garden": 1500, "yard_falls": 1800, "yard_play": 2400}
+	for id in want:
+		check(Prices.of(id) == want[id], "%s costs %d" % [id, want[id]])
+	check(Prices.of("yard_moon") == Prices.NOT_FOR_SALE, "an unknown id is not for sale (not 0)")
 	check(Prices.item({"id": "wall_stripe", "price": 200}) == 200, "a priced item keeps its own price")
 
 func _buying(economy: Dictionary) -> void:
@@ -70,11 +73,11 @@ func _buying(economy: Dictionary) -> void:
 		check(p.yard_set("tea", st) and p.yard_style("tea") == st and p.data.coins == 700, "tea switches to %s free" % st)
 	check(p.yard_style("garden") == "empty" and p.yard_style("play") == "empty", "other areas unchanged")
 	check(not p.yard_set("moon", "A") and not p.yard_set("tea", "D"), "unknown area or look refused")
-	# The mint curtain cannot be bought before it has a price.
-	var mint := {"id": "curtain_mint_garden", "name": "x"}
-	check(not p.house_place("living", "curtain", mint) and p.data.coins == 700 and not p.house_owns("curtain_mint_garden"), "unpriced curtain not sold")
-	Prices.test = {"curtain_mint_garden": 500}
-	check(p.house_place("living", "curtain", mint) and p.data.coins == 200, "curtain sold at its test price")
+	# A piece with no price anywhere is never sold (and never free).
+	var mint := {"id": "curtain_unpriced_test", "name": "x"}
+	check(not p.house_place("living", "curtain", mint) and p.data.coins == 700 and not p.house_owns("curtain_unpriced_test"), "unpriced piece not sold")
+	Prices.test = {"curtain_unpriced_test": 500}
+	check(p.house_place("living", "curtain", mint) and p.data.coins == 200, "piece sold at its test price")
 	Prices.test = {}
 	# Saved and read back.
 	check(p.save(), "saved")

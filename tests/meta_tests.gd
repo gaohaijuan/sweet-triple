@@ -237,8 +237,8 @@ func _house() -> void:
 	var room: Dictionary = house.rooms[0]
 	check(room.slots.size() == 10 and house.colors.size() == 8, "living room has 10 slots and 8 colours")
 	for s in room.slots:
-		# Three styles each; the mint bow curtain (1.2.1) replaced the mint
-		# gingham one and waits for its price (data/house_prices.json).
+		# Three styles each; the mint bow curtain (1.2.1, 160) took the place
+		# and price of the retired mint gingham one.
 		var want := 3
 		var rising := true
 		var priced: Array = s.items.filter(func(it): return it.get("price") != null)
@@ -374,8 +374,12 @@ func _early_rewards_and_purchase_compatibility() -> void:
 		for slot in room.slots:
 			for item in slot.items:
 				if not previous_house_prices.has(item.id):
-					# New since the +30% repricing: no price until the producer sets one.
-					check(item.get("price") == null and Profile.Prices.item(item) < 0 and not fresh().house_place(room.id, slot.id, item), "%s waits for its price" % item.id)
+					# New since the +30% repricing: the mint bow curtain takes the
+					# retired gingham curtain's tier (160, 2026-12-02).
+					check(item.id == "curtain_mint_garden" and int(item.price) == int(Profile.RETIRED_HOUSE_ITEMS.curtain_bow), "%s takes the retired curtain's price" % item.id)
+					var q := fresh()
+					q.data.coins = 160
+					check(q.house_place(room.id, slot.id, item) and q.data.coins == 0, "%s sold at 160" % item.id)
 					continue
 				var expected := ceili(float(previous_house_prices[item.id]) * 13.0 / 100.0) * 10
 				check(int(item.price) == expected, "%s furniture price is +30 percent rounded up to ten" % item.id)

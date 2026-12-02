@@ -192,7 +192,7 @@ func _flows() -> void:
 	app.page.apply("play", "B")
 	check(int(p.data.coins) == 5000 - int(TEST_PRICE.yard_play), "double tap charged once")
 	# Unpriced area: try-on only.
-	Prices.test.erase("yard_tea")
+	Prices.test["yard_tea"] = Prices.NOT_FOR_SALE
 	p.data.house.yard.owned.erase("tea")
 	p.data.house.yard.style.erase("tea")
 	var before: int = p.data.coins

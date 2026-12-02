@@ -1,10 +1,9 @@
 {
- "_note": "Prices the producer has not set yet (1.2.1). null = not on sale: it can be tried on but not bought. Fill in whole coins to put it on sale. Debug builds can test with user://house_test_prices.json (same keys).",
+ "_note": "Prices kept outside data/house.json (1.2.1). null = not on sale: it can be tried on but not bought; never free. Debug builds can test with user://house_test_prices.json (same keys). Set by Claude 2026-12-02 (producer: \"你来定\").",
  "prices": {
-  "curtain_mint_garden": null,
-  "yard_tea": null,
-  "yard_garden": null,
-  "yard_falls": null,
-  "yard_play": null
+  "yard_tea": 1200,
+  "yard_garden": 1500,
+  "yard_falls": 1800,
+  "yard_play": 2400
  }
 }
