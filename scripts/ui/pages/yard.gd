@@ -29,6 +29,7 @@ const STYLES := ["A", "B", "C", "empty"] # every look an area can show
 ## (producer, 2026-12-02: bare ground need not be shown).
 const DRAWER_STYLES := ["A", "B", "C"]
 const PANEL_H := 640.0
+const SHOP_AFTER_TOAST := 0.8            # seconds the "too few coins" note shows alone
 ## Card pictures: the look's own centrepiece drawn alone by the art session
 ## (assets/yard/icons/<area>_<look>.png); until one is in, this part of the
 ## area art (inside its border) stands in.
@@ -352,7 +353,8 @@ func open_zone(id: String) -> void:
 	for i in DRAWER_STYLES.size():
 		var st: String = DRAWER_STYLES[i]
 		var card := Control.new()
-		card.position = Vector2(60 + i * 330, 158)
+		# Arabic reads right to left: the first look on the right (qa-121).
+		card.position = Kit.flow_rect(Rect2(60 + i * 330, 158, 300, 340)).position
 		card.size = Vector2(300, 340)
 		panel.add_child(card)
 		cards.append(card)
@@ -459,10 +461,13 @@ func apply(id: String, style: String) -> bool:
 		if not app.profile.yard_buy(id, style, _price(id, style)):
 			app.sound.play("nope")
 			if _price(id, style) >= 0:
-				# Say why before the coin shop opens over the garden.
+				# Say why before the coin shop opens over the garden: the
+				# message first, the shop a moment later (qa-121).
 				if app.uses_unified_shop():
-					app.open_shop("coins")
 					app.toast(tr("金币不足"))
+					get_tree().create_timer(SHOP_AFTER_TOAST).timeout.connect(func():
+						if is_instance_valid(self) and is_inside_tree() and app.page == self:
+							app.open_shop("coins"))
 				else:
 					_say(tr("金币不足"))
 			if panel:

@@ -324,6 +324,12 @@ func _draw_gifts(fresh := false) -> void:
 		var t := _house_tex(g.id)
 		if t == null:
 			continue
+		var sup = g.get("support")
+		if sup is Dictionary and drawn.get(sup.slot, []).is_empty():
+			# Flowers for the table and the teddy for the sofa wait for their
+			# piece; on their own they looked like a stray pot on the floor.
+			# Checked before the node is made so nothing is left orphaned.
+			continue
 		var r := TextureRect.new()
 		r.texture = t
 		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -332,11 +338,6 @@ func _draw_gifts(fresh := false) -> void:
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var at := Vector2(g.pos[0], g.pos[1])
 		var depth := at.y
-		var sup = g.get("support")
-		if sup is Dictionary and drawn.get(sup.slot, []).is_empty():
-			# Flowers for the table and the teddy for the sofa wait for their
-			# piece; on their own they looked like a stray pot on the floor.
-			continue
 		if sup is Dictionary:
 			var host: Control = drawn[sup.slot][0]
 			# Where the piece rests, even while it is still dropping in.
@@ -745,7 +746,7 @@ func _refresh_bar() -> void:
 		var s: Dictionary = room.slots[i]
 		var e: Dictionary = app.profile.house_slot(room.id, s.id)
 		var card := Control.new()
-		card.position = Vector2(x0 + (i % 5) * (cw + gap), 1384 + (i / 5) * (cw + 18))
+		card.position = Kit.flow_rect(Rect2(x0 + (i % 5) * (cw + gap), 1384 + (i / 5) * (cw + 18), cw, cw)).position
 		card.size = Vector2(cw, cw)
 		bar.add_child(card)
 		Kit.nine(card, "card_square", Rect2(Vector2.ZERO, card.size), [90, 90, 90, 90], Color("#FFF4DE"), 0.4)
@@ -825,7 +826,8 @@ func _open_drawer(slot_id: String) -> void:
 	for i in n:
 		var it: Dictionary = slot.items[i]
 		var card := Control.new()
-		card.position = Vector2(52 + i * 330 * fit, 170 + 330 * (1.0 - fit) / 2.0)
+		# Arabic reads right to left: the first style on the right (qa-121).
+		card.position = Kit.flow_rect(Rect2(52 + i * 330 * fit, 170 + 330 * (1.0 - fit) / 2.0, 316 * fit, 330 * fit)).position
 		card.size = Vector2(316, 330)
 		card.scale = Vector2(fit, fit)
 		p.add_child(card)
@@ -912,10 +914,13 @@ func _buy(slot_id: String) -> void:
 	var before: int = app.profile.house_progress(room).x
 	if not app.profile.house_place(room.id, slot_id, it):
 		app.sound.play("nope")
-		# Say why before the coin shop opens over the room.
+		# Say why before the coin shop opens over the room: the message
+		# first, the shop a moment later (qa-121).
 		if app.uses_unified_shop():
-			app.open_shop("coins")
 			app.toast(tr("金币不足"))
+			get_tree().create_timer(0.8).timeout.connect(func():
+				if is_instance_valid(self) and is_inside_tree() and app.page == self:
+					app.open_shop("coins"))
 		else:
 			_say("金币不足")
 		return
