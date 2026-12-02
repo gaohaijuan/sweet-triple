@@ -1137,7 +1137,123 @@
      "pier",
      "lighthouse"
     ],
-    "gifts": []
+    "gifts": [],
+    "exact": {
+     "source": "ref_beach_final.png sha256 99c6df30fa6806c088398fed0214669a57f3f7b7c2fb687658c35ad0d549352a",
+     "scale": 1.0546875,
+     "origin": [
+      0,
+      150
+     ],
+     "ground": {
+      "item": "beach_sand_1",
+      "art": "exact/ground"
+     },
+     "items": {
+      "beach_lighthouse_1": {
+       "art": "exact/lighthouse",
+       "xy": [
+        635,
+        4
+       ],
+       "pick": "exact/pick/lighthouse"
+      },
+      "beach_surf_1": {
+       "art": "exact/surf",
+       "xy": [
+        352,
+        247
+       ],
+       "pick": "exact/pick/surf"
+      },
+      "beach_kiosk_1": {
+       "art": "exact/kiosk",
+       "xy": [
+        0,
+        248
+       ],
+       "pick": "exact/pick/kiosk"
+      },
+      "beach_parasol_1": {
+       "art": "exact/parasol",
+       "xy": [
+        375,
+        411
+       ],
+       "pick": "exact/pick/parasol"
+      },
+      "beach_lounger_1": {
+       "art": "exact/lounger",
+       "xy": [
+        652,
+        595
+       ],
+       "pick": "exact/pick/lounger"
+      },
+      "beach_castle_1": {
+       "art": "exact/castle",
+       "xy": [
+        0,
+        672
+       ],
+       "pick": "exact/pick/castle"
+      },
+      "beach_ring_1": {
+       "art": "exact/ring",
+       "xy": [
+        71,
+        992
+       ],
+       "pick": "exact/pick/ring"
+      },
+      "beach_yacht_1": {
+       "art": "exact/yacht",
+       "xy": [
+        621,
+        899
+       ],
+       "pick": "exact/pick/yacht"
+      },
+      "beach_pier_1": {
+       "art": "exact/pier",
+       "xy": [
+        273,
+        811
+       ],
+       "pick": "exact/pick/pier"
+      }
+     },
+     "extras": [
+      {
+       "art": "exact/mooring_rope",
+       "xy": [
+        635,
+        1189
+       ],
+       "when": [
+        [
+         "pier",
+         "beach_pier_1"
+        ],
+        [
+         "yacht",
+         "beach_yacht_1"
+        ]
+       ]
+      }
+     ],
+     "order": [
+      "lighthouse",
+      "surf",
+      "kiosk",
+      "parasol",
+      "lounger",
+      "castle",
+      "ring",
+      "yacht",
+      "pier"
+     ]
+    }
    },
    "slots": [
     {

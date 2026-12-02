@@ -257,7 +257,9 @@ func _run() -> void:
 		app.goto("house", {"room": "beach"})
 		await _frames()
 		check(String(app.page.room.id) == "beach", "Candy Beach opens")
-		check(app.page.shell_base != null and app.page.shell_base.texture.resource_path.ends_with(String(sea.default_shell) + "_base.png"), "an empty beach shows the default sand")
+		# The default sand is the approved ground layer (layout.exact, 2026-12-02).
+		var ground_art := String(sea.layout.get("exact", {}).get("ground", {}).get("art", String(sea.default_shell) + "_base"))
+		check(app.page.shell_base != null and app.page.shell_base.texture.resource_path.ends_with(ground_art + ".png"), "an empty beach shows the default sand")
 		check(app.page.markers.get_children().filter(func(c): return c is TextureButton).size() == sea.slots.size() - 1, "a + on every spot but the sand")
 		for s in sea.slots:
 			p.house_place("beach", s.id, s.items[1])

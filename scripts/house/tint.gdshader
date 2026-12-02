@@ -3,6 +3,7 @@ shader_type canvas_item;
 // enough) take the hue of `target`, with saturation and brightness scaled by
 // target/ref, so shading and highlights stay. Other parts keep their colour.
 uniform bool enabled = false;
+uniform bool texture_in_color = false;
 uniform vec4 ref = vec4(0.94, 0.42, 0.62, 1.0);
 uniform vec4 target = vec4(0.94, 0.42, 0.62, 1.0);
 // The palette colour the art already wears: target/tone sets how much
@@ -38,7 +39,10 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 c = texture(TEXTURE, UV) * COLOR;
+	// In a canvas_item fragment COLOR already holds texture x modulate; the
+	// living room was drawn (and approved) with the texture applied twice,
+	// so only places that opt in (Candy Beach) read it once, as painted.
+	vec4 c = texture_in_color ? COLOR : texture(TEXTURE, UV) * COLOR;
 	if (enabled) {
 		vec3 h = rgb2hsv(c.rgb);
 		vec3 r = rgb2hsv(ref.rgb);
