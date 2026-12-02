@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://87tsh1ok4p86"
-path="res://.godot/imported/ground.png-d3c1ea8df402c9c961dfce1a55cc1a37.ctex"
+uid="uid://crua3e0hgnns1"
+path="res://.godot/imported/ground_tall.png-28f5555b78273b0c14d62d58b45fe9d5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/house/beach/exact/ground.png"
-dest_files=["res://.godot/imported/ground.png-d3c1ea8df402c9c961dfce1a55cc1a37.ctex"]
+source_file="res://assets/house/beach/exact/ground_tall.png"
+dest_files=["res://.godot/imported/ground_tall.png-28f5555b78273b0c14d62d58b45fe9d5.ctex"]
 
 [params]
 

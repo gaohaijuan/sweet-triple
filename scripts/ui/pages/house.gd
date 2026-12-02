@@ -53,7 +53,7 @@ var list_pill: TextureButton
 var panel_top := false       # open air: this drawer docks at the top (piece below)
 var extras: Array = []       # open air: pieces shown only with others (mooring rope)
 ## Candy Beach (layout.exact): the ground and every piece are put together
-## at the design's own pixels (1024 x 1536) in `design_view`, and that one
+## at the design's own pixels (1024 x 1536, plus the tall ground's bleed) in `design_view`, and that one
 ## picture is scaled onto the canvas once, as the approved picture would be.
 ## Laying each layer out scaled on its own softened their see-through edges.
 var design_view: SubViewport
@@ -298,8 +298,11 @@ func _build_scene() -> void:
 		var e := _exact()
 		var k := float(e.scale)
 		var o := Vector2(e.origin[0], e.origin[1])
+		# The tall ground's bleed (rows above and below the design) is put
+		# together in the same picture, so tall screens see real sky and sea.
+		var canvas := _exact_canvas()
 		design_view = SubViewport.new()
-		design_view.size = Vector2i(1024, 1536)
+		design_view.size = Vector2i(canvas.size)
 		design_view.transparent_bg = false
 		design_view.disable_3d = true
 		design_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -311,15 +314,15 @@ func _build_scene() -> void:
 		design = Control.new()
 		design.size = Vector2(1080, 1920)
 		design.scale = Vector2.ONE / k
-		design.position = -o / k
+		design.position = -o / k - canvas.position
 		design.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		design_view.add_child(design)
 		var shown := TextureRect.new()
 		shown.name = "DesignPicture"
 		shown.texture = design_view.get_texture()
 		shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		shown.position = o
-		shown.size = Vector2(1024, 1536) * k
+		shown.position = o + canvas.position * k
+		shown.size = canvas.size * k
 		shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		scene.add_child(shown)
 		holder = design
@@ -417,15 +420,16 @@ func _set_shell(item_id: String) -> void:
 		if ground:
 			# The approved ground at its own pixels, mapped like every exact layer.
 			shell_base.texture = ground
-			picture = _exact_rect(Vector2.ZERO, ground.get_size())
+			picture = _exact_rect(_exact_canvas().position, ground.get_size())
 		shell_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		shell_base.position = picture.position
 		shell_base.size = picture.size
 		# Open air: the margins beyond the picture follow the new ground too.
 		if _open_air() and shell_base.texture and is_instance_valid(scene):
 			if design_view:
-				# Only the design area is shown; the margins continue its edge rows.
-				var shown_rect := _exact_rect(Vector2.ZERO, Vector2(1024, 1536))
+				# Only the composited picture is shown; a screen taller still
+				# (beyond the bleed, past 9:22.5) continues its edge rows.
+				var shown_rect := _exact_rect(_exact_canvas().position, _exact_canvas().size)
 				var px := shell_base.texture.get_width() / picture.size.x
 				var top_row := (shown_rect.position.y - picture.position.y) * px
 				_open_air_edges(shell_base.texture, shown_rect, top_row, top_row + shown_rect.size.y * px - 1.0)
@@ -445,6 +449,13 @@ func _exact_rect(xy: Vector2, size: Vector2) -> Rect2:
 	var k := float(e.get("scale", 1.0))
 	var o: Array = e.get("origin", [0, 0])
 	return Rect2(Vector2(o[0], o[1]) + xy * k, size * k)
+
+## The composited picture in design pixels: the design (1024 x 1536 at 0,0)
+## plus the tall ground's bleed, layout.exact.pad = [rows above, rows below]
+## (studio baseline 60: full-screen art is drawn for 9:22.5, short screens crop).
+func _exact_canvas() -> Rect2:
+	var pad: Array = _exact().get("pad", [0, 0])
+	return Rect2(0, -float(pad[0]), 1024, 1536 + float(pad[0]) + float(pad[1]))
 
 func _exact_ground(item_id: String) -> Texture2D:
 	var g: Dictionary = _exact().get("ground", {})
@@ -1385,7 +1396,7 @@ func _room_done() -> void:
 	clip.size = Vector2(1080, PANEL_Y)
 	if design_view:
 		# The empty design picture over the finished one, wiped away.
-		var rect := _exact_rect(Vector2.ZERO, Vector2(1024, 1536))
+		var rect := _exact_rect(_exact_canvas().position, _exact_canvas().size)
 		clip.position = rect.position
 		clip.size = rect.size
 	clip.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1400,7 +1411,7 @@ func _room_done() -> void:
 			# The ground as shown: shell_base's place, in the clip's coordinates.
 			var k := float(_exact().scale)
 			wipe.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			wipe.position = shell_base.position - _exact_rect(Vector2.ZERO, Vector2.ZERO).position
+			wipe.position = shell_base.position - _exact_rect(_exact_canvas().position, Vector2.ZERO).position
 			wipe.size = shell_base.size
 		clip.add_child(wipe)
 	else:

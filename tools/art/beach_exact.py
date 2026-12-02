@@ -13,7 +13,10 @@ ref = hashlib.sha256(open(os.path.join(src, "ref_beach_final.png"), "rb").read()
 assert ref == pl["sha256"], "placement is not for this picture"
 assert pl["canvas"] == [1024, 1536] and pl["angle_deg"] == 0
 exact = {"source": "ref_beach_final.png sha256 " + ref, "scale": 1080 / 1024, "origin": [0, 150],
-         "ground": {"item": "beach_sand_1", "art": "exact/ground"}, "items": {}, "extras": [],
+         # The ground drawn tall (2026-12-02, studio baseline 60): 512 rows of sky
+         # above and of sea below the design; its middle is the design ground.
+         "pad": [512, 512],
+         "ground": {"item": "beach_sand_1", "art": "exact/ground_tall"}, "items": {}, "extras": [],
          # Back to front, as the picture was put together (rope last, on top).
          "order": [n for n in pl["draw_order"] if len(pl["layers"][n]["condition"]) == 1]}
 for name, l in pl["layers"].items():

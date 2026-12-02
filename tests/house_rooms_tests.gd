@@ -145,6 +145,14 @@ func _seaside_data() -> Dictionary:
 			for a in arts:
 				if not ResourceLoader.exists(dir + a + ".png"): missing.append(a)
 	check(missing.is_empty(), "every Candy Beach picture exists %s" % [missing])
+	# The ground is drawn tall (studio baseline 60): bleed rows above and below
+	# the 1024 x 1536 design, enough for a 9:22.5 screen (1080 x 2700).
+	var ex: Dictionary = sea.layout.get("exact", {})
+	var pad: Array = ex.get("pad", [0, 0])
+	var gt: Texture2D = load(dir + String(ex.ground.art) + ".png")
+	check(gt != null and gt.get_size() == Vector2(1024, 1536 + int(pad[0]) + int(pad[1])), "the tall ground covers the design and its bleed (%s, pad %s)" % [gt.get_size() if gt else Vector2.ZERO, pad])
+	var k := float(ex.scale)
+	check(150.0 - float(pad[0]) * k <= 150.0 - 390.0 and 150.0 + (1536.0 + float(pad[1])) * k >= 1770.0 + 390.0, "the bleed reaches a 1080 x 2700 screen")
 	check(total == 7510, "Candy Beach costs 7,510 in all (%d)" % total)
 	check(not prices.is_empty() and prices.max() <= prices.min() * 1.3, "the dearest beach piece is at most 30%% above the cheapest %s" % [prices])
 	var untranslated: Array = []

@@ -1141,9 +1141,13 @@
       0,
       150
      ],
+     "pad": [
+      512,
+      512
+     ],
      "ground": {
       "item": "beach_sand_1",
-      "art": "exact/ground"
+      "art": "exact/ground_tall"
      },
      "items": {
       "beach_lighthouse_1": {
