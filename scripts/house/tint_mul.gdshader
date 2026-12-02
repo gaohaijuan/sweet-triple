@@ -29,7 +29,10 @@ vec3 hsv2rgb(vec3 c) {
 }
 
 void fragment() {
-	vec4 c = texture(TEXTURE, UV) * COLOR;
+	// COLOR already holds texture x modulate in a canvas_item fragment:
+	// reading the texture again squared it (pieces showed darker than
+	// painted). Producer 2026-12-02: every room as the design pictures.
+	vec4 c = COLOR;
 	if (enabled) {
 		vec3 h = rgb2hsv(c.rgb);
 		vec3 r = rgb2hsv(ref.rgb);

@@ -64,3 +64,4 @@
   - 四个区各**整区买一次**,之后三款和空地随时免费切换,切一区其他区不变;点击按清单多边形判定,中央步道不算任何区。存档 `house.yard = {owned: [...], style: {zone: A/B/C/empty}}`,老存档没有这个字段 = 空院。庭院不计入客厅 10 位装修度和奖励。
 - **未定价格**:四个区和薄荷窗帘的价格还没定,集中在 `data/house_prices.json`(null = 只能试摆,不显示购买,不会变成 0)。调试包可放 `user://house_test_prices.json` 用测试价走购买流程;`scripts/house/prices.gd`。
 - **验收**:`tools/yard_shots.gd` 在真游戏里走首页入口、客厅抽屉买墙、庭院抽屉买区,存五个状态(AAAA 草莓墙 / BBBB 香草墙 / CCCC 蜜桃墙 / EEEE 初始 / ACBA 初始)的带界面帧和无界面帧,再用美术给的 verify_game_frames.py 逐像素比对;`tests/yard_tests.gd` 测买卖规则、老存档、贴图尺寸和导入设置。
+- **颜色按设计图(主人 12-02)**:tint / tint_mul 着色器以前把贴图色乘了两次(canvas_item 的 COLOR 已含贴图色),家具和小礼物都比原画深、艳。所有房间改为只乘一次,和设计图一致。
