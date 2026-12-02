@@ -55,7 +55,7 @@
 - 实现:scripts/ui/pages/house.gd(房间分层、空位“+”、选中工具、商店抽屉、换色面板、落位动画、完成前后对比+奖励);换色用 scripts/house/tint*.gdshader 按主材质色相替换;存档 profile.data.house。截图走查 tools/house_shots.gd。
 
 ## 9. 1.2.1 客厅墙地重做 + 庭院(主人 2026-12-02)
-- **墙纸地板**:旧花纹墙纸和格子太乡村,换成整面画好的三套墙地(room_A/B/C,`room_art` 按墙/地多边形裁,不再平铺):草莓奶护墙板 / 香草素墙 / 蜜桃珍珠墙,粉白大格地板 / 浅蜂蜜木地板 / 奶油大方砖地板。价格沿用 200/520/1170。
+- **墙纸地板**:旧花纹墙纸和格子太乡村,换成整面画好的三套墙地(room_A/B/C,`room_art` 按墙/地多边形裁,不再平铺):草莓奶护墙板 / 香草素墙 / 蜜桃条纹墙(12-03 主人选 C3,原蜜桃珍珠墙),粉白大格地板 / 浅蜂蜜木地板 / 奶油大方砖地板。价格沿用 200/520/1170。
 - **窗帘**:绿格子短帘(curtain_bow)删掉,买过的老玩家一次性退 160 金币(profile `RETIRED_HOUSE_ITEMS`)。新增第三款薄荷蝴蝶结窗帘 curtain_mint_garden(L/B 两窗,第 11 版实测挂点)。
 - **庭院**(美术第 11 版,`data/yard.json` 由 `tools/art/yard_build.py` 从 zone_manifest.json 生成,SHA-256 c4b7c382…):
   - 入口:首页“糖果屋”→ 庭院(scripts/ui/pages/yard.gd)→ 点小屋或“进屋装修”进客厅;客厅返回键回庭院。
