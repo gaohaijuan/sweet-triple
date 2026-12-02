@@ -383,7 +383,9 @@ static func _press_feedback(b: BaseButton) -> void:
 ## That raise overshoots by about 5 screen px on both pill sizes (home bar
 ## 117 high, producer 2026-11-12; map/shop/house 92 high, sweet-update-31):
 ## measured against the pill's inner cream face, so PILL_DY lowers it back.
-const PILL_DY := 0.0
+## 2026-12-02 (producer, garden header): the digits sat 3.5 px above the coin and
+## the "+" (measured centres 65.0 against 68.5 on the 86-high pill): lowered 4.
+const PILL_DY := 4.0
 const PILL_TEXT := {"coin_pill": Rect2(169, 22, 281, 114), "life_pill": Rect2(189, 23, 260, 115)}
 
 static func pill_text_rect(art: String, rect: Rect2) -> Rect2:

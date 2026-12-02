@@ -1,4 +1,4 @@
-"repo version: " + ((Select-String -Path C:\work\sweet-triple\project.godot -Pattern "config/version=").Line)
+﻿"repo version: " + ((Select-String -Path C:\work\sweet-triple\project.godot -Pattern "config/version=").Line)
 $V='1.2.1'; $Prev='1.2.1'; $PrevDesk='1.0.6'
 if(-not ([IO.File]::ReadAllText('C:\work\sweet-triple\project.godot')).Contains('config/version="' + $Prev + '"')){ "STOP: repo version is not $Prev"; exit 1 }
 $K='-i','C:/Users/Administrator/.ssh/orca_claude_251','-P','2222','-o','BatchMode=yes'

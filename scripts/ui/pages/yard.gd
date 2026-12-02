@@ -24,8 +24,16 @@ const Prices = preload("res://scripts/house/prices.gd")
 const EDGE_FILL = preload("res://scripts/house/edge_fill.gdshader")
 
 const ORIGIN := Vector2(0, 150)          # garden top-left on the 1080 x 1920 canvas
-const STYLES := ["A", "B", "C", "empty"] # drawer order
-const PANEL_H := 520.0
+const STYLES := ["A", "B", "C", "empty"] # every look an area can show
+## The drawer shows the three looks only; bare ground is not offered
+## (producer, 2026-12-02: bare ground need not be shown).
+const DRAWER_STYLES := ["A", "B", "C"]
+const PANEL_H := 640.0
+## Card pictures: the look's own centrepiece drawn alone by the art session
+## (assets/yard/icons/<area>_<look>.png); until one is in, this part of the
+## area art (inside its border) stands in.
+const ICON_CROP := {"tea": Rect2(100, 160, 360, 310), "garden": Rect2(40, 70, 490, 410),
+	"falls": Rect2(20, 60, 420, 480), "play": Rect2(60, 100, 500, 380)}
 
 var app
 var yard: Dictionary
@@ -40,6 +48,8 @@ var preview := {}                        # {"zone", "style"} shown, not saved
 var balance: Label
 var said: Label
 var fx: Control
+var lit := ""                            # the area glowing while its drawer is open
+var lit_tween: Tween
 
 func setup(owner_app, _args: Dictionary) -> void:
 	app = owner_app
@@ -285,22 +295,31 @@ func _enter_house() -> void:
 
 # ---------------------------------------------------------------- the drawer
 
+## The picked area glows (its own picture brightens and softens back),
+## so the highlight follows the art exactly; the old traced outline came
+## out uneven (producer, 2026-12-02).
 func _highlight(id: String) -> void:
-	for c in overlay.get_children():
-		c.queue_free()
-	if id == "":
+	if lit_tween:
+		lit_tween.kill()
+		lit_tween = null
+	if lit != "" and zone_node.has(lit):
+		(zone_node[lit] as CanvasItem).modulate = Color.WHITE
+	lit = id
+	if id == "" or not zone_node.has(id):
 		return
-	var line := Line2D.new()
-	for p in _zone(id).mask:
-		line.add_point(Vector2(p[0], p[1]))
-	line.closed = true
-	line.width = 10.0
-	line.default_color = Color(1.0, 0.86, 0.35, 0.95)
-	line.joint_mode = Line2D.LINE_JOINT_ROUND
-	overlay.add_child(line)
-	var tw := line.create_tween().set_loops()
-	tw.tween_property(line, "modulate:a", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(line, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+	var node: CanvasItem = zone_node[id]
+	lit_tween = node.create_tween().set_loops()
+	lit_tween.tween_property(node, "modulate", Color(1.22, 1.18, 1.08), 0.55).set_trans(Tween.TRANS_SINE)
+	lit_tween.tween_property(node, "modulate", Color.WHITE, 0.55).set_trans(Tween.TRANS_SINE)
+
+func _card_picture(z: Dictionary, st: String) -> Texture2D:
+	var own := "res://assets/yard/icons/%s_%s.png" % [z.id, st]
+	if ResourceLoader.exists(own):
+		return load(own)
+	var a := AtlasTexture.new()
+	a.atlas = _tex(_style_art(z, st))
+	a.region = ICON_CROP.get(String(z.id), Rect2(Vector2.ZERO, a.atlas.get_size()))
+	return a
 
 ## The drawer for one area: its three looks and bare ground. It opens on the
 ## side away from the area so the try-on stays in sight.
@@ -319,6 +338,7 @@ func open_zone(id: String) -> void:
 	Kit.art(panel, "popup_ribbon", Rect2(250, -30, 580, 150))
 	Kit.ribbon_title(panel, String(z.name), Rect2(250, -30, 580, 150))
 	var close := Kit.art_button(panel, "button_close", Rect2(944, 40, 100, 100), "×")
+	# Cards start below the close button so none runs under it.
 	close.pressed.connect(func(): _close_panel())
 	var current: String = app.profile.yard_style(id)
 	var confirm := Kit.pill("", "pink", Vector2(600, 112))
@@ -328,24 +348,26 @@ func open_zone(id: String) -> void:
 	var note := Kit.text_at(panel, "", Rect2(60, PANEL_H - 124, 960, 90), 38, Kit.BROWN)
 	note.visible = false
 	var cards: Array = []
-	for i in STYLES.size():
-		var st: String = STYLES[i]
+	var names: Array = []
+	for i in DRAWER_STYLES.size():
+		var st: String = DRAWER_STYLES[i]
 		var card := Control.new()
-		card.position = Vector2(46 + i * 250, 118)
-		card.size = Vector2(238, 260)
+		card.position = Vector2(60 + i * 330, 158)
+		card.size = Vector2(300, 340)
 		panel.add_child(card)
 		cards.append(card)
 		Kit.nine(card, "card_square", Rect2(Vector2.ZERO, card.size), [90, 90, 90, 90], Color("#FFF4DE"), 0.5)
 		var pic := TextureRect.new()
-		pic.texture = _tex(_style_art(z, st))
+		pic.texture = _card_picture(z, st)
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.position = Vector2(14, 10)
-		pic.size = Vector2(210, 170)
+		pic.position = Vector2(24, 22)
+		pic.size = Vector2(252, 194)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(pic)
-		var name_label := Kit.text_at(card, String(z.styles[st].name), Rect2(8, 180, 222, 44), 30, Kit.BROWN)
-		Kit.shrink_to_fit(name_label, 222)
+		var name_label := Kit.text_at(card, String(z.styles[st].name), Rect2(16, 222, 268, 46), 32, Kit.BROWN)
+		Kit.shrink_to_fit(name_label, 268)
+		names.append(name_label)
 		var owned: bool = app.profile.yard_owns(id, st)
 		var price := _price(id, st)
 		var state := ""
@@ -358,16 +380,17 @@ func open_zone(id: String) -> void:
 		elif price < 0:
 			state = "即将上架"
 		if state != "":
-			var tag := Kit.text_at(card, state, Rect2(8, 222, 222, 34), 26, Color("#E2457F") if st == current else Kit.BROWN)
-			Kit.shrink_to_fit(tag, 222)
+			var tag := Kit.text_at(card, state, Rect2(16, 272, 268, 40), 28, Color("#E2457F") if st == current else Kit.BROWN)
+			Kit.shrink_to_fit(tag, 268)
 		else:
 			# Coin and price together, centred under the name.
 			var txt := str(price)
-			var pl := Kit.text_at(card, txt, Rect2(0, 220, 150, 38), 30, Kit.BROWN)
-			var tw: float = pl.get_theme_font("font").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-			var left := (238.0 - 36.0 - 6.0 - tw) / 2.0
-			Kit.art(card, "coin_small", Rect2(left, 221, 36, 36))
-			pl.position.x = left + 42.0
+			# Kept inside the card's inner face (it ran over the frame at 260 high).
+			var pl := Kit.text_at(card, txt, Rect2(0, 272, 150, 40), 32, Kit.BROWN)
+			var tw: float = pl.get_theme_font("font").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+			var left := (300.0 - 38.0 - 8.0 - tw) / 2.0
+			Kit.art(card, "coin_small", Rect2(left, 273, 38, 38))
+			pl.position.x = left + 46.0
 			pl.size.x = tw
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
 		tap.pressed.connect(func():
@@ -388,6 +411,13 @@ func open_zone(id: String) -> void:
 			else:
 				# Not priced: try-on only.
 				confirm.visible = false)
+	# The three names at one size: the longest one's (no card's name smaller
+	# than its neighbours').
+	var least := 999
+	for l in names:
+		least = mini(least, (l as Label).get_theme_font_size("font_size"))
+	for l in names:
+		(l as Label).add_theme_font_size_override("font_size", least)
 	confirm.pressed.connect(func():
 		# One purchase per tap: the button is off until this one is done.
 		confirm.disabled = true

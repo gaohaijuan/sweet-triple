@@ -42,6 +42,7 @@ var glyphs_done := 0
 var glyph_task := -1
 var settled := false
 var shown := 0.0
+var peak := 0.0   # progress() so far: the figure only goes up
 var done := false
 
 func setup(owner_app, _args: Dictionary) -> void:
@@ -215,7 +216,10 @@ func progress() -> float:
 		glyph_task = -1
 	if glyph_task >= 0:
 		sum = minf(sum, total - 0.5)   # 100% only once the worker has finished
-	return sum / total
+	# Never backwards: a threaded load's own fraction can dip for a frame as it
+	# changes state, which let the bar run a hair ahead of the figure.
+	peak = maxf(peak, sum / total)
+	return peak
 
 func _process(delta: float) -> void:
 	if done:

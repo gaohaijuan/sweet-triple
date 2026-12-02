@@ -38,6 +38,10 @@ func _layers(yard: Dictionary) -> void:
 			var t: Texture2D = load("res://assets/yard/%s.png" % z.styles[st].art)
 			check(t != null and t.get_size() == Vector2(z.size[0], z.size[1]), "%s %s at original size" % [z.id, st])
 		check(z.mask.size() >= 3, "%s has a tap outline" % z.id)
+		# Drawer cards: each look's centrepiece drawn alone, no border (2026-12-02).
+		for st in ["A", "B", "C"]:
+			var icon: Texture2D = load("res://assets/yard/icons/%s_%s.png" % [z.id, st])
+			check(icon != null and icon.get_size() == Vector2(520, 400), "%s %s has its own card picture" % [z.id, st])
 	for h in ["house_strawberry", "house_gingerbread", "house_icecream"]:
 		var t: Texture2D = load("res://assets/yard/%s.png" % h)
 		check(t != null and t.get_size() == Vector2(yard.house.size[0], yard.house.size[1]), "%s at original size" % h)
