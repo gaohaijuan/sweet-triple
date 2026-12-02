@@ -1,4 +1,8 @@
-# App icon (from 1.1.7)
+# App icon (from 1.2.1)
+
+1.2.1: the dessert-tile tower seen from straight above (a rainbow lollipop tile on top, layers of the game's own desserts around), no text; approved by the producer on 2026-12-02. Android set from the art session (/tmp/candy-icon-final_20261202_190438): app_icon_1024 = the approved picture (SHA-256 8dfc1a56...), adaptive foreground = the centre tower inside the 61% safe circle, background = the tile face colour, monochrome = the lollipop and bow silhouette; play_icon_512 for the store. app_icon.ico rebuilt from it (16-256 px).
+
+## Earlier icon (1.1.7 - 1.1.9)
 
 Picture: the whole candy house behind, and in front one row of three equal game tiles (pink macaron, strawberry cupcake, chocolate sprinkle donut) standing up with a warm golden glow, on the soft pink candy shop backdrop of the feature graphic. Chosen by the producer on 2026-11-30 (round 4, option 1), after rounds with staggered or lying tiles were rejected.
 
