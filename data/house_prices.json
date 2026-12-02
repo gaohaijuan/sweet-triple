@@ -1,9 +1,17 @@
 {
- "_note": "Prices kept outside data/house.json (1.2.1). null = not on sale: it can be tried on but not bought; never free. Debug builds can test with user://house_test_prices.json (same keys). Set by Claude 2026-12-02 (producer: \"你来定\").",
+ "_note": "Prices kept outside data/house.json (1.2.1): the garden's twelve looks, sold one by one (producer 2026-12-02: each look on its own; finer looks dearer, at most 30% apart: 720 / 820 / 930). null = not on sale: try-on only, never free. Debug builds can test with user://house_test_prices.json (same keys).",
  "prices": {
-  "yard_tea": 600,
-  "yard_garden": 800,
-  "yard_falls": 1000,
-  "yard_play": 1200
+  "yard_tea_A": 820,
+  "yard_tea_B": 930,
+  "yard_tea_C": 820,
+  "yard_garden_A": 930,
+  "yard_garden_B": 820,
+  "yard_garden_C": 720,
+  "yard_falls_A": 820,
+  "yard_falls_B": 930,
+  "yard_falls_C": 930,
+  "yard_play_A": 930,
+  "yard_play_B": 820,
+  "yard_play_C": 820
  }
 }

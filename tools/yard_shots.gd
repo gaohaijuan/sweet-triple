@@ -5,13 +5,12 @@ extends SceneTree
 ##   --profile=user://yard_shots.json --fresh out=<captures dir> build=<commit>
 ## Runs the real game: home page -> the house button's route into the garden,
 ## the living room's own drawer to buy and use each wallpaper, and the
-## garden's own drawer (apply) to buy and switch each area at explicit test
-## prices. Each case saves the frame with its menus (with_hud/) and, from the
+## garden's own drawer (apply) to buy each look at its real price and
+## switch. Each case saves the frame with its menus (with_hud/) and, from the
 ## same viewport a frame later with the menus hidden, the clean frame, plus
 ## capture_session.json and a log of the coins at each step.
 
 const Prices = preload("res://scripts/house/prices.gd")
-const TEST_PRICE := {"yard_tea": 300, "yard_garden": 400, "yard_falls": 500, "yard_play": 600}
 const CASES := [
 	["01_AAAA_wall_stripe", "AAAA", "wall_stripe"],
 	["02_BBBB_wall_heart", "BBBB", "wall_heart"],
@@ -44,7 +43,7 @@ func _init() -> void:
 		elif a.begins_with("build="):
 			build = a.substr(6)
 	DirAccess.make_dir_recursive_absolute(out + "/with_hud")
-	Prices.test = TEST_PRICE.duplicate()
+	Prices.test = {}
 	app = load("res://scenes/app.tscn").instantiate()
 	root.add_child(app)
 	await create_timer(1.2).timeout
@@ -129,14 +128,14 @@ func _set_zones(code: String) -> void:
 		if app.profile.yard_style(z) == st:
 			continue
 		var coins: int = app.profile.data.coins
-		var owned: bool = app.profile.yard_owns(z)
+		var owned: bool = app.profile.yard_owns(z, st)
 		page.open_zone(z)
 		page.show_preview(z, st)
 		var ok: bool = page.apply(z, st)
 		var paid: int = coins - int(app.profile.data.coins)
 		note("area %s -> %s: owned before=%s paid=%d" % [z, st, owned, paid])
 		check(ok and app.profile.yard_style(z) == st, "area %s shows %s" % [z, st])
-		check(paid == (0 if owned or st == "empty" else int(TEST_PRICE["yard_" + z])), "area %s charged once" % z)
+		check(paid == (0 if owned else Prices.of("yard_%s_%s" % [z, st])), "area %s look %s charged its own price once" % [z, st])
 	# Wait out the sparkles, the glow and the message.
 	await create_timer(2.4).timeout
 
@@ -169,16 +168,18 @@ func _flows() -> void:
 	again.load_or_create(app.now())
 	var same := true
 	for z in ZONES:
-		same = same and again.yard_style(z) == p.yard_style(z) and again.yard_owns(z) == p.yard_owns(z)
+		for st in ["A", "B", "C"]:
+			same = same and again.yard_owns(z, st) == p.yard_owns(z, st)
+		same = same and again.yard_style(z) == p.yard_style(z)
 	check(same, "garden read back from the save file")
 	# Not enough coins: nothing paid, nothing owned.
-	p.data.house.yard.owned.erase("play")
+	p.data.house.yard.owned.erase("play_B")
 	p.data.house.yard.style.erase("play")
 	p.data.coins = 100
 	app.goto("yard")
 	await create_timer(0.4).timeout
 	var ok: bool = app.page.apply("play", "B")
-	check(not ok and int(p.data.coins) == 100 and not p.yard_owns("play"), "too few coins: no charge, not owned")
+	check(not ok and int(p.data.coins) == 100 and not p.yard_owns("play", "B"), "too few coins: no charge, not owned")
 	await create_timer(0.5).timeout
 	root.get_texture().get_image().save_png(out + "/flow_too_few_coins.png")
 	app.popups.close_all()
@@ -190,13 +191,13 @@ func _flows() -> void:
 	await create_timer(0.4).timeout
 	app.page.apply("play", "B")
 	app.page.apply("play", "B")
-	check(int(p.data.coins) == 5000 - int(TEST_PRICE.yard_play), "double tap charged once")
-	# Unpriced area: try-on only.
-	Prices.test["yard_tea"] = Prices.NOT_FOR_SALE
-	p.data.house.yard.owned.erase("tea")
+	check(int(p.data.coins) == 5000 - Prices.of("yard_play_B"), "double tap charged once")
+	# Unpriced look: try-on only.
+	Prices.test["yard_tea_A"] = Prices.NOT_FOR_SALE
+	p.data.house.yard.owned.erase("tea_A")
 	p.data.house.yard.style.erase("tea")
 	var before: int = p.data.coins
 	ok = app.page.apply("tea", "A")
-	check(not ok and int(p.data.coins) == before and p.yard_style("tea") == "empty", "unpriced area: not sold, not free")
-	Prices.test = TEST_PRICE.duplicate()
+	check(not ok and int(p.data.coins) == before and p.yard_style("tea") == "empty", "unpriced look: not sold, not free")
+	Prices.test = {}
 	app.save()

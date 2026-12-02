@@ -12,9 +12,10 @@ extends Control
 ##
 ## The house outside follows the living room's wallpaper (no price of its
 ## own): none or strawberry -> strawberry cream house, vanilla -> gingerbread,
-## peach -> ice-cream wafer. Each area is bought whole once (price in
-## data/house_prices.json; unpriced = try-on only), then its three looks and
-## bare ground switch for free; the other areas stay as they are.
+## peach -> ice-cream wafer. Each area's three looks are sold one by one like
+## furniture (prices in data/house_prices.json, yard_<area>_<A/B/C>; unpriced
+## = try-on only); a bought look comes back free, bare ground is always free,
+## and the other areas stay as they are.
 
 const Kit = preload("res://scripts/ui/kit.gd")
 const Art = preload("res://scripts/game/art.gd")
@@ -261,8 +262,6 @@ func open_zone(id: String) -> void:
 	Kit.ribbon_title(panel, String(z.name), Rect2(250, -30, 580, 150))
 	var close := Kit.art_button(panel, "button_close", Rect2(944, 40, 100, 100), "×")
 	close.pressed.connect(func(): _close_panel())
-	var owned: bool = app.profile.yard_owns(id)
-	var price := Prices.of("yard_" + id)
 	var current: String = app.profile.yard_style(id)
 	var confirm := Kit.pill("", "pink", Vector2(600, 112))
 	confirm.position = Vector2(240, PANEL_H - 132)
@@ -289,9 +288,29 @@ func open_zone(id: String) -> void:
 		card.add_child(pic)
 		var name_label := Kit.text_at(card, String(z.styles[st].name), Rect2(8, 180, 222, 44), 30, Kit.BROWN)
 		Kit.shrink_to_fit(name_label, 222)
+		var owned: bool = app.profile.yard_owns(id, st)
+		var price := _price(id, st)
+		var state := ""
 		if st == current:
-			var tag := Kit.text_at(card, "使用中", Rect2(8, 222, 222, 34), 26, Color("#E2457F"))
+			state = "使用中"
+		elif st == "empty":
+			state = "免费"
+		elif owned:
+			state = "已拥有"
+		elif price < 0:
+			state = "即将上架"
+		if state != "":
+			var tag := Kit.text_at(card, state, Rect2(8, 222, 222, 34), 26, Color("#E2457F") if st == current else Kit.BROWN)
 			Kit.shrink_to_fit(tag, 222)
+		else:
+			# Coin and price together, centred under the name.
+			var txt := str(price)
+			var pl := Kit.text_at(card, txt, Rect2(0, 220, 150, 38), 30, Kit.BROWN)
+			var tw: float = pl.get_theme_font("font").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+			var left := (238.0 - 36.0 - 6.0 - tw) / 2.0
+			Kit.art(card, "coin_small", Rect2(left, 221, 36, 36))
+			pl.position.x = left + 42.0
+			pl.size.x = tw
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
 		tap.pressed.connect(func():
 			app.sound.play("tap")
@@ -302,24 +321,23 @@ func open_zone(id: String) -> void:
 			confirm.disabled = false
 			if st == current:
 				confirm.visible = false
-			elif owned or st == "empty":
+			elif owned:
 				_pill_text(confirm, tr("使用"))
 				confirm.visible = true
 			elif price >= 0:
-				_pill_text(confirm, tr("购买整区") + "  " + str(price))
+				_pill_text(confirm, tr("购买") + "  " + str(price))
 				confirm.visible = true
 			else:
-				# Not priced yet (producer to decide): try-on only.
-				confirm.visible = false
-				note.text = tr("这一区即将上架，可以先试摆看看")
-				note.visible = true)
+				# Not priced: try-on only.
+				confirm.visible = false)
 	confirm.pressed.connect(func():
 		# One purchase per tap: the button is off until this one is done.
 		confirm.disabled = true
 		apply(id, String(preview.get("style", current))))
-	if not owned:
-		note.text = tr("买下整区后，三款和空地都能随时免费切换") if price >= 0 else tr("这一区即将上架，可以先试摆看看")
-		note.visible = true
+
+## One look's price (data/house_prices.json), or Prices.NOT_FOR_SALE.
+func _price(id: String, style: String) -> int:
+	return 0 if style == "empty" else Prices.of("yard_%s_%s" % [id, style])
 
 func _pill_text(b: TextureButton, text: String) -> void:
 	for c in b.get_children():
@@ -345,14 +363,14 @@ func _close_panel(restore := true) -> void:
 		preview = {}
 		_redraw(id)
 
-## Shows `style` in an area, buying the whole area first if needed (one
-## charge, then saved together with the look). Returns whether it took.
+## Shows `style` in an area, buying that look first if needed (one charge,
+## saved together with the look). Returns whether it took.
 func apply(id: String, style: String) -> bool:
 	var bought := false
-	if style != "empty" and not app.profile.yard_owns(id):
-		if not app.profile.yard_buy(id, Prices.of("yard_" + id)):
+	if not app.profile.yard_owns(id, style):
+		if not app.profile.yard_buy(id, style, _price(id, style)):
 			app.sound.play("nope")
-			if Prices.of("yard_" + id) >= 0:
+			if _price(id, style) >= 0:
 				# Say why before the coin shop opens over the garden.
 				if app.uses_unified_shop():
 					app.open_shop("coins")
@@ -392,7 +410,7 @@ func _celebrate(id: String, bought: bool) -> void:
 		tw.tween_property(s, "modulate:a", 0.0, 0.3).set_delay(0.5)
 		tw.chain().tween_callback(s.queue_free)
 	if bought:
-		_say(tr("整区已买下，三款随时免费切换"))
+		_say(tr("买好了，以后随时免费换回"))
 
 func _say(text: String) -> void:
 	if is_instance_valid(said):

@@ -259,12 +259,17 @@ func _normalize() -> void:
 	_retire_house_items()
 	_normalize_yard()
 
-## The garden outside the house (1.2.1): four whole areas (tea, garden,
-## falls, play), each bought once, then any of its three looks (A/B/C) or
-## bare ground ("empty") is free to switch. Kept in house.yard, made on
-## first use; a save without it has a bare garden.
+## The garden outside the house (1.2.1): four areas (tea, garden, falls,
+## play), each with three looks (A/B/C) sold one by one like furniture
+## (producer 2026-12-02: "肯定每款单买"); a bought look is free to show
+## again, bare ground ("empty") is always free. Kept in house.yard, made on
+## first use: owned = ["tea_A", ...], style = {zone: A/B/C/empty}. A save
+## without it has a bare garden.
 const YARD_ZONES := ["tea", "garden", "falls", "play"]
 const YARD_STYLES := ["empty", "A", "B", "C"]
+
+static func yard_key(zone: String, style: String) -> String:
+	return "%s_%s" % [zone, style]
 
 func _normalize_yard() -> void:
 	var y: Variant = data.house.get("yard")
@@ -274,20 +279,21 @@ func _normalize_yard() -> void:
 		data.house.erase("yard")
 		return
 	var owned: Array = []
-	for z in y.get("owned", []):
-		if String(z) in YARD_ZONES and not owned.has(String(z)):
-			owned.append(String(z))
+	for k in y.get("owned", []):
+		var parts := String(k).split("_")
+		if parts.size() == 2 and parts[0] in YARD_ZONES and parts[1] in ["A", "B", "C"] and not owned.has(String(k)):
+			owned.append(String(k))
 	var style := {}
 	var old: Variant = y.get("style", {})
 	if old is Dictionary:
 		for z in old:
 			var st := String(old[z])
-			if String(z) in YARD_ZONES and st in YARD_STYLES and (st == "empty" or owned.has(String(z))):
+			if String(z) in YARD_ZONES and st in YARD_STYLES and (st == "empty" or owned.has(yard_key(String(z), st))):
 				style[String(z)] = st
 	data.house.yard = {"owned": owned, "style": style}
 
-func yard_owns(zone: String) -> bool:
-	return data.house.get("yard", {}).get("owned", []).has(zone)
+func yard_owns(zone: String, style: String) -> bool:
+	return style == "empty" or data.house.get("yard", {}).get("owned", []).has(yard_key(zone, style))
 
 ## The look an area shows: "empty" until one is bought and picked.
 func yard_style(zone: String) -> String:
@@ -298,25 +304,25 @@ func _yard() -> Dictionary:
 		data.house["yard"] = {"owned": [], "style": {}}
 	return data.house.yard
 
-## Buys a whole area for `price` coins (once; owning it already costs
-## nothing). A price below zero is not for sale yet. Returns false, paying
-## nothing, if it cannot be bought.
-func yard_buy(zone: String, price: int) -> bool:
-	if not zone in YARD_ZONES:
+## Buys one look of an area for `price` coins (once; owning it already, or
+## bare ground, costs nothing). A price below zero is not for sale yet.
+## Returns false, paying nothing, if it cannot be bought.
+func yard_buy(zone: String, style: String, price: int) -> bool:
+	if not zone in YARD_ZONES or not style in YARD_STYLES:
 		return false
-	if yard_owns(zone):
+	if yard_owns(zone, style):
 		return true
 	if price < 0 or not spend(price):
 		return false
-	_yard().owned.append(zone)
+	_yard().owned.append(yard_key(zone, style))
 	return true
 
-## Shows `style` in an area: bare ground always, a look only once the area
-## is owned. The other areas keep theirs.
+## Shows `style` in an area: bare ground always, a look once it is owned.
+## The other areas keep theirs.
 func yard_set(zone: String, style: String) -> bool:
 	if not zone in YARD_ZONES or not style in YARD_STYLES:
 		return false
-	if style != "empty" and not yard_owns(zone):
+	if not yard_owns(zone, style):
 		return false
 	_yard().style[zone] = style
 	return true

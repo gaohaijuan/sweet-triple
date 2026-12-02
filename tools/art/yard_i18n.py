@@ -158,13 +158,18 @@ T = {
        "粉白大格地板", "淺蜂蜜木地板", "奶油大方磚地板"],
 }
 T["zh"] = K
+# Whole-area buying gave way to one look at a time (producer 2026-12-02).
+RETIRED = ["购买整区", "这一区即将上架，可以先试摆看看", "买下整区后，三款和空地都能随时免费切换", "整区已买下，三款随时免费切换"]
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "i18n")
 for lang, vals in T.items():
     assert len(vals) == len(K), (lang, len(vals))
     p = os.path.join(root, lang + ".json")
     d = json.load(open(p, encoding="utf-8"))
     for k, v in zip(K, vals):
-        d.setdefault(k, v)
+        if k not in RETIRED:
+            d.setdefault(k, v)
+    for k in RETIRED:
+        d.pop(k, None)
     json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     open(p, "a", encoding="utf-8").write("\n")
 print("added", len(K), "strings to", len(T), "tables")
