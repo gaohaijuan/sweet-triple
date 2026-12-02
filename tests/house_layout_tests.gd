@@ -55,8 +55,10 @@ func _outline(img: Image, centre: Vector2) -> PackedVector2Array:
 func _run() -> void:
 	var house: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
 	var room: Dictionary = house.rooms[0]
+	# The floor as drawn: the painted room is cut along art_floor (1.2.1, 69);
+	# layout.floor is only the tap outline now.
 	var floor_pts := PackedVector2Array()
-	for p in room.layout.floor.points:
+	for p in room.layout.get("art_floor", room.layout.floor.points):
 		floor_pts.append(Vector2(p[0], p[1]))
 	var table_slot := _slot(room, "table")
 	var table_at := Vector2(room.layout.slots.table.pos[0], room.layout.slots.table.pos[1])

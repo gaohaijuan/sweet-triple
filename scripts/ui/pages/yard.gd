@@ -22,6 +22,7 @@ const Art = preload("res://scripts/game/art.gd")
 const Lang = preload("res://scripts/core/lang.gd")
 const Prices = preload("res://scripts/house/prices.gd")
 const EDGE_FILL = preload("res://scripts/house/edge_fill.gdshader")
+const YARD_GLOW = preload("res://scripts/house/yard_glow.gdshader")
 
 const ORIGIN := Vector2(0, 150)          # garden top-left on the 1080 x 1920 canvas
 const STYLES := ["A", "B", "C", "empty"] # every look an area can show
@@ -41,6 +42,7 @@ var app
 var yard: Dictionary
 var scene: Control                       # the garden, 1080 x 1620, unscaled
 var house_node: TextureRect
+var enter: TextureButton                 # "decorate inside", hidden while a drawer is open
 var zone_node := {}                      # zone id -> TextureRect
 var overlay: Control                     # highlight on the picked area
 var marks: Control                       # "+" on bare areas (like the living room)
@@ -67,8 +69,10 @@ func setup(owner_app, _args: Dictionary) -> void:
 	balance.set_meta("face_src", "art:coin_pill")
 	var bottom := Kit.band(self, 1.0)
 	hud.append(bottom)
-	var enter := Kit.pill("进屋装修", "pink", Vector2(560, 126))
-	enter.position = Vector2((1080 - 560) / 2.0, 1782)
+	enter = Kit.pill("进屋装修", "pink", Vector2(560, 126))
+	# Off the screen edge, and wholly behind an open drawer (at 1782 its
+	# bottom showed under the drawer: producer 2026-12-02).
+	enter.position = Vector2((1080 - 560) / 2.0, 1758)
 	enter.pressed.connect(_enter_house)
 	bottom.add_child(enter)
 	app.wallet_changed.connect(_refresh_header)
@@ -305,14 +309,25 @@ func _highlight(id: String) -> void:
 		lit_tween.kill()
 		lit_tween = null
 	if lit != "" and zone_node.has(lit):
-		(zone_node[lit] as CanvasItem).modulate = Color.WHITE
+		var was: CanvasItem = zone_node[lit]
+		if was.material:
+			(was.material as ShaderMaterial).set_shader_parameter("glow", 0.0)
 	lit = id
 	if id == "" or not zone_node.has(id):
 		return
+	# Only inside the area's outline, with a soft edge: brightening the whole
+	# picture showed its rectangle-ish edge as a faint dark line over the
+	# walls and paths (producer 2026-12-02). Masks: tools/make_yard_glow.py.
 	var node: CanvasItem = zone_node[id]
+	if node.material == null:
+		var m := ShaderMaterial.new()
+		m.shader = YARD_GLOW
+		m.set_shader_parameter("glow_mask", _tex("glow_" + id))
+		node.material = m
+	var mat := node.material as ShaderMaterial
 	lit_tween = node.create_tween().set_loops()
-	lit_tween.tween_property(node, "modulate", Color(1.22, 1.18, 1.08), 0.55).set_trans(Tween.TRANS_SINE)
-	lit_tween.tween_property(node, "modulate", Color.WHITE, 0.55).set_trans(Tween.TRANS_SINE)
+	lit_tween.tween_method(func(v: float): mat.set_shader_parameter("glow", v), 0.0, 1.0, 0.55).set_trans(Tween.TRANS_SINE)
+	lit_tween.tween_method(func(v: float): mat.set_shader_parameter("glow", v), 1.0, 0.0, 0.55).set_trans(Tween.TRANS_SINE)
 
 func _card_picture(z: Dictionary, st: String) -> Texture2D:
 	var own := "res://assets/yard/icons/%s_%s.png" % [z.id, st]
@@ -332,6 +347,9 @@ func open_zone(id: String) -> void:
 	var centre_y: float = ORIGIN.y + z.at[1] + z.size[1] / 2.0
 	var at_top := centre_y > 960.0
 	panel = Control.new()
+	# The drawer's face is a little see-through: the button behind it showed.
+	if enter:
+		enter.visible = false
 	panel.size = Vector2(1080, PANEL_H)
 	panel.position = Vector2(0, (160.0 + Kit.band_shift(0.0)) if at_top else (1920.0 - PANEL_H - 20.0 + Kit.band_shift(1.0)))
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -448,6 +466,8 @@ func _close_panel(restore := true) -> void:
 	if panel:
 		panel.queue_free()
 		panel = null
+	if enter:
+		enter.visible = true
 	_highlight("")
 	if restore and not preview.is_empty():
 		var id: String = preview.zone
