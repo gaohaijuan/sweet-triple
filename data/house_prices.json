@@ -1,9 +1,9 @@
 {
  "_note": "Prices kept outside data/house.json (1.2.1). null = not on sale: it can be tried on but not bought; never free. Debug builds can test with user://house_test_prices.json (same keys). Set by Claude 2026-12-02 (producer: \"你来定\").",
  "prices": {
-  "yard_tea": 1200,
-  "yard_garden": 1500,
-  "yard_falls": 1800,
-  "yard_play": 2400
+  "yard_tea": 600,
+  "yard_garden": 800,
+  "yard_falls": 1000,
+  "yard_play": 1200
  }
 }

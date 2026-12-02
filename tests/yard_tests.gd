@@ -52,7 +52,7 @@ func _layers(yard: Dictionary) -> void:
 func _prices() -> void:
 	Prices.test = {}
 	# Set 2026-12-02 (producer: "你来定"): one price buys an area's three looks.
-	var want := {"yard_tea": 1200, "yard_garden": 1500, "yard_falls": 1800, "yard_play": 2400}
+	var want := {"yard_tea": 600, "yard_garden": 800, "yard_falls": 1000, "yard_play": 1200}
 	for id in want:
 		check(Prices.of(id) == want[id], "%s costs %d" % [id, want[id]])
 	check(Prices.of("yard_moon") == Prices.NOT_FOR_SALE, "an unknown id is not for sale (not 0)")
