@@ -40,6 +40,7 @@ var loaded := {}
 var texts: Array = []
 var glyphs_done := 0
 var glyph_task := -1
+var settled := false
 var shown := 0.0
 var done := false
 
@@ -78,6 +79,32 @@ func setup(owner_app, _args: Dictionary) -> void:
 		var font := Lang.font()
 		var k := _font_scale()
 		glyph_task = WorkerThreadPool.add_task(func(): _render_glyphs(font, texts, k), false, "splash glyphs")
+	_settle_texts.call_deferred()
+
+## The first label of a script (the Chinese 第 N 关 plaque) entering the tree
+## cost ~0.7 s once on the Redmi, even with its glyphs already rendered
+## (1.1.9 65 QA timings: add_child 674-831 ms, the next labels 0 ms). The
+## next page's texts are put in the tree here, invisible, two frames after
+## this page first shows, so that one-time cost is paid while the pictures
+## still load on their threads, not after the bar is full.
+func _settle_texts() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var t0 := Time.get_ticks_msec()
+	var made: Array[Label] = []
+	for e in texts:
+		var l := Kit.label(String(e[2]), int(e[0]), Kit.BROWN, Kit.CREAM, int(e[1]))
+		l.modulate.a = 0.0
+		l.size = Vector2(1080, int(e[0]) * 2)
+		l.position = Vector2(0, 1920)
+		add_child(l)
+		made.append(l)
+	if OS.has_feature("qa"):
+		print("STARTUP settle texts=%d ms=%d" % [made.size(), Time.get_ticks_msec() - t0])
+	await get_tree().process_frame
+	for l in made:
+		l.queue_free()
+	settled = true
 
 ## The mainland edition keeps its own Chinese logo; every other build shows
 ## the approved English logo in all 17 languages.
@@ -166,6 +193,8 @@ func progress() -> float:
 	if total == 0:
 		return 1.0
 	var sum := float(mini(glyphs_done, texts.size()))
+	if not texts.is_empty() and not settled:
+		sum -= 0.5   # 100% only once the next page's texts have been in the tree
 	for p in paths:
 		if loaded.has(p) or Art.has_cached(p):
 			sum += 1.0
