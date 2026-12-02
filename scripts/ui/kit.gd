@@ -504,6 +504,11 @@ static func set_card_name(l: Label, box: Rect2, fs: int) -> void:
 	var font := l.get_theme_font("font")
 	var text := TranslationServer.translate(l.text)
 	l.add_theme_font_size_override("font_size", fs)
+	# Arabic, Thai and Hindi letters reach below their line: kept 6 px higher
+	# so they clear the price pill under the name (qa-121 on 70: Arabic
+	# touched it by 1 px).
+	if Lang.code in Lang.COMPLEX_SCRIPTS:
+		box.position.y -= 10.0
 	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= box.size.x:
 		l.autowrap_mode = TextServer.AUTOWRAP_OFF
 		l.position = box.position
