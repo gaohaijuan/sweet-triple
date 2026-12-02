@@ -33,6 +33,7 @@ var scene: Control                       # the garden, 1080 x 1620, unscaled
 var house_node: TextureRect
 var zone_node := {}                      # zone id -> TextureRect
 var overlay: Control                     # highlight on the picked area
+var marks: Control                       # "+" on bare areas (like the living room)
 var hud: Array = []                      # everything hidden for a clean frame
 var panel: Control
 var preview := {}                        # {"zone", "style"} shown, not saved
@@ -97,6 +98,12 @@ func _build_scene() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scene.add_child(overlay)
 	hud.append(overlay)
+	marks = Control.new()
+	marks.size = scene.size
+	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.add_child(marks)
+	hud.append(marks)
+	_refresh_marks()
 	fx = Control.new()
 	fx.size = scene.size
 	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -164,6 +171,57 @@ func _shown(id: String) -> String:
 
 func _redraw(id: String) -> void:
 	(zone_node[id] as TextureRect).texture = _tex(_style_art(_zone(id), _shown(id)))
+	_refresh_marks()
+
+## A bare area shows the living room's breathing "+" at its middle, so a
+## new garden says where to tap; it opens that area's drawer.
+func _refresh_marks() -> void:
+	if marks == null:
+		return
+	for c in marks.get_children():
+		c.queue_free()
+	for z in yard.zones:
+		if _shown(String(z.id)) != "empty":
+			continue
+		var at := _middle(z)
+		var size := Vector2(96, 96)
+		if Kit.tex("add_marker_glow"):
+			var glow := Kit.picture("add_marker_glow", Vector2(145, 72))
+			glow.position = at + Vector2(0, 36) - glow.size / 2
+			glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			marks.add_child(glow)
+		var b := TextureButton.new()
+		b.position = at - size / 2
+		b.size = size
+		b.pivot_offset = size / 2
+		var t := Kit.tex("add_marker")
+		if t:
+			b.texture_normal = t
+			b.ignore_texture_size = true
+			b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+		var id := String(z.id)
+		b.pressed.connect(func():
+			app.sound.play("tap")
+			open_zone(id))
+		marks.add_child(b)
+		var tw := b.create_tween().set_loops()
+		tw.tween_property(b, "scale", Vector2(1.08, 1.08), 0.6).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_SINE)
+
+## The middle of an area's tap outline (area-weighted centroid).
+func _middle(z: Dictionary) -> Vector2:
+	var pts: Array = z.mask
+	var a := 0.0
+	var c := Vector2.ZERO
+	for i in pts.size():
+		var p := Vector2(pts[i][0], pts[i][1])
+		var q := Vector2(pts[(i + 1) % pts.size()][0], pts[(i + 1) % pts.size()][1])
+		var cr := p.x * q.y - q.x * p.y
+		a += cr
+		c += (p + q) * cr
+	if absf(a) < 1.0:
+		return Vector2(z.at[0] + z.size[0] / 2.0, z.at[1] + z.size[1] / 2.0)
+	return c / (3.0 * a)
 
 func _refresh_header() -> void:
 	if balance:
