@@ -1020,10 +1020,6 @@
      1500
     ],
     "markers": {
-     "sand": [
-      540,
-      1180
-     ],
      "parasol": [
       628,
       855
@@ -1257,32 +1253,6 @@
    },
    "slots": [
     {
-     "id": "sand",
-     "name": "沙滩地面",
-     "kind": "shell",
-     "default": "beach_sand_1",
-     "items": [
-      {
-       "id": "beach_sand_1",
-       "name": "草莓糖粒沙滩",
-       "price": 0,
-       "main": "#FDCE83"
-      },
-      {
-       "id": "beach_sand_2",
-       "name": "汽水波纹沙滩",
-       "price": 620,
-       "main": "#FED184"
-      },
-      {
-       "id": "beach_sand_3",
-       "name": "心心星星沙滩",
-       "price": 1400,
-       "main": "#FECC7B"
-      }
-     ]
-    },
-    {
      "id": "parasol",
      "name": "遮阳伞",
      "kind": "item",
@@ -1290,35 +1260,13 @@
       {
        "id": "beach_parasol_1",
        "name": "草莓奶油遮阳伞",
-       "price": 290,
+       "price": 820,
        "width": 316,
        "anchor": [
         239.0,
         766.0
        ],
        "main": "#FC806F"
-      },
-      {
-       "id": "beach_parasol_2",
-       "name": "柠檬糖霜遮阳伞",
-       "price": 710,
-       "width": 316,
-       "anchor": [
-        238.0,
-        753.0
-       ],
-       "main": "#FDDA8E"
-      },
-      {
-       "id": "beach_parasol_3",
-       "name": "莓果马卡龙遮阳伞",
-       "price": 1560,
-       "width": 316,
-       "anchor": [
-        238.0,
-        763.0
-       ],
-       "main": "#E686DE"
       }
      ]
     },
@@ -1330,35 +1278,13 @@
       {
        "id": "beach_lounger_1",
        "name": "草莓威化躺椅",
-       "price": 310,
+       "price": 820,
        "width": 281,
        "anchor": [
         184.5,
         410.0
        ],
        "main": "#FFD749"
-      },
-      {
-       "id": "beach_lounger_2",
-       "name": "巧克力饼干躺椅",
-       "price": 780,
-       "width": 281,
-       "anchor": [
-        148.0,
-        423.0
-       ],
-       "main": "#FDCA06"
-      },
-      {
-       "id": "beach_lounger_3",
-       "name": "棉花糖躺椅",
-       "price": 1560,
-       "width": 281,
-       "anchor": [
-        141.0,
-        411.0
-       ],
-       "main": "#FCA8BC"
       }
      ]
     },
@@ -1370,35 +1296,13 @@
       {
        "id": "beach_ring_1",
        "name": "草莓奶油游泳圈",
-       "price": 240,
+       "price": 720,
        "width": 192,
        "anchor": [
         143.5,
         200.0
        ],
        "main": "#FC879D"
-      },
-      {
-       "id": "beach_ring_2",
-       "name": "柠檬片游泳圈",
-       "price": 620,
-       "width": 192,
-       "anchor": [
-        143.0,
-        211.0
-       ],
-       "main": "#FCD82E"
-      },
-      {
-       "id": "beach_ring_3",
-       "name": "薄荷甜甜圈游泳圈",
-       "price": 1400,
-       "width": 192,
-       "anchor": [
-        143.0,
-        195.0
-       ],
-       "main": "#92E7A0"
       }
      ]
     },
@@ -1410,35 +1314,13 @@
       {
        "id": "beach_surf_1",
        "name": "草莓柠檬冲浪板",
-       "price": 290,
+       "price": 820,
        "width": 200,
        "anchor": [
         150.0,
         307.0
        ],
        "main": "#FB747F"
-      },
-      {
-       "id": "beach_surf_2",
-       "name": "薄荷巧克力冲浪板",
-       "price": 710,
-       "width": 200,
-       "anchor": [
-        150.0,
-        312.0
-       ],
-       "main": "#94ECA0"
-      },
-      {
-       "id": "beach_surf_3",
-       "name": "蜜桃雪葩冲浪板",
-       "price": 1560,
-       "width": 200,
-       "anchor": [
-        150.0,
-        317.0
-       ],
-       "main": "#FDBB7D"
       }
      ]
     },
@@ -1450,35 +1332,13 @@
       {
        "id": "beach_kiosk_1",
        "name": "草莓奶油冰沙摊",
-       "price": 400,
+       "price": 930,
        "width": 301,
        "anchor": [
         208.0,
         486.0
        ],
        "main": "#FC7C82"
-      },
-      {
-       "id": "beach_kiosk_2",
-       "name": "柠檬汽水摊",
-       "price": 940,
-       "width": 301,
-       "anchor": [
-        226.0,
-        578.0
-       ],
-       "main": "#F9C754"
-      },
-      {
-       "id": "beach_kiosk_3",
-       "name": "西瓜冰沙摊",
-       "price": 1870,
-       "width": 301,
-       "anchor": [
-        222.5,
-        516.0
-       ],
-       "main": "#FD5A6A"
       }
      ]
     },
@@ -1490,35 +1350,13 @@
       {
        "id": "beach_castle_1",
        "name": "草莓蛋糕沙堡",
-       "price": 240,
+       "price": 720,
        "width": 285,
        "anchor": [
         213.0,
         433.0
        ],
        "main": "#F8BC46"
-      },
-      {
-       "id": "beach_castle_2",
-       "name": "巧克力饼干沙堡",
-       "price": 620,
-       "width": 285,
-       "anchor": [
-        213.0,
-        452.0
-       ],
-       "main": "#CA621D"
-      },
-      {
-       "id": "beach_castle_3",
-       "name": "薄荷蛋白霜沙堡",
-       "price": 1400,
-       "width": 285,
-       "anchor": [
-        213.0,
-        450.0
-       ],
-       "main": "#F3CB8C"
       }
      ]
     },
@@ -1530,35 +1368,13 @@
       {
        "id": "beach_yacht_1",
        "name": "草莓奶油小游艇",
-       "price": 400,
+       "price": 930,
        "width": 257,
        "anchor": [
         195.0,
         567.0
        ],
        "main": "#F1C38F"
-      },
-      {
-       "id": "beach_yacht_2",
-       "name": "柠檬蛋白霜小游艇",
-       "price": 940,
-       "width": 257,
-       "anchor": [
-        198.5,
-        554.0
-       ],
-       "main": "#FDCF94"
-      },
-      {
-       "id": "beach_yacht_3",
-       "name": "莓果圣代小游艇",
-       "price": 1870,
-       "width": 257,
-       "anchor": [
-        195.5,
-        553.0
-       ],
-       "main": "#E7A0C8"
       }
      ]
     },
@@ -1570,35 +1386,13 @@
       {
        "id": "beach_pier_1",
        "name": "威化饼干栈桥",
-       "price": 310,
+       "price": 820,
        "width": 269,
        "anchor": [
         202.0,
         690.0
        ],
        "main": "#FDB954"
-      },
-      {
-       "id": "beach_pier_2",
-       "name": "巧克力排块栈桥",
-       "price": 780,
-       "width": 269,
-       "anchor": [
-        201.5,
-        674.0
-       ],
-       "main": "#C95F27"
-      },
-      {
-       "id": "beach_pier_3",
-       "name": "柠檬酥饼栈桥",
-       "price": 1560,
-       "width": 269,
-       "anchor": [
-        201.5,
-        667.0
-       ],
-       "main": "#FCCA5A"
       }
      ]
     },
@@ -1610,35 +1404,13 @@
       {
        "id": "beach_lighthouse_1",
        "name": "草莓旋纹灯塔",
-       "price": 240,
+       "price": 930,
        "width": 258,
        "anchor": [
         193.5,
         712.0
        ],
        "main": "#FCB799"
-      },
-      {
-       "id": "beach_lighthouse_2",
-       "name": "柠檬糖灯塔",
-       "price": 620,
-       "width": 258,
-       "anchor": [
-        193.5,
-        745.0
-       ],
-       "main": "#FDD669"
-      },
-      {
-       "id": "beach_lighthouse_3",
-       "name": "薄荷巧克力灯塔",
-       "price": 1400,
-       "width": 258,
-       "anchor": [
-        193.5,
-        736.0
-       ],
-       "main": "#D7A261"
       }
      ]
     }

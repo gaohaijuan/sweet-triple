@@ -349,6 +349,10 @@ func _build_scene() -> void:
 	scene.add_child(tools)
 	for s in room.slots:
 		_draw_slot(s.id)
+	# A place whose ground is fixed (Candy Beach since 2026-12-02: one set, no
+	# sand to choose) has no shell spot to lay it: lay the default ground here.
+	if room.has("default_shell") and room.slots.filter(func(s): return String(s.kind) == "shell").is_empty():
+		_set_shell("")
 	_refresh_markers()
 
 func _slot_def(id: String) -> Dictionary:
@@ -1149,10 +1153,13 @@ func _open_drawer(slot_id: String) -> void:
 	# Three cards fill the drawer; a slot with more shrinks them to fit.
 	var n: int = slot.items.size()
 	var fit := minf(1.0, 976.0 / (n * 316.0 + (n - 1) * 14.0))
+	# Fewer cards than fill the row (Candy Beach: one per spot) sit centred.
+	var left := 52.0 + maxf(0.0, 976.0 - (n * 316.0 + (n - 1) * 14.0)) / 2.0
+	var taps: Array = []
 	for i in n:
 		var it: Dictionary = slot.items[i]
 		var card := Control.new()
-		card.position = Vector2(52 + i * 330 * fit, 170 + 330 * (1.0 - fit) / 2.0)
+		card.position = Vector2(left + i * 330 * fit, 170 + 330 * (1.0 - fit) / 2.0)
 		card.size = Vector2(316, 330)
 		card.scale = Vector2(fit, fit)
 		p.add_child(card)
@@ -1190,6 +1197,7 @@ func _open_drawer(slot_id: String) -> void:
 			price_label.position.x = group_left + 52.0 + 8.0
 			price_label.size.x = text_width
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
+		taps.append(tap)
 		tap.pressed.connect(func():
 			app.sound.play("tap")
 			for k in cards.size():
@@ -1198,6 +1206,9 @@ func _open_drawer(slot_id: String) -> void:
 			_set_pill(confirm, "使用" if owned else "购买", "" if owned else str(int(it.price)))
 			confirm.visible = not in_use)
 	confirm.pressed.connect(func(): _buy(slot_id))
+	# A single piece not yet in place is shown straight away with its buy button.
+	if n == 1 and String(current.get("item", "")) != String(slot.items[0].id):
+		taps[0].pressed.emit()
 
 func _set_pill(b: TextureButton, text: String, price: String) -> void:
 	for c in b.get_children():

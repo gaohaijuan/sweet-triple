@@ -8,13 +8,10 @@ extends SceneTree
 ## the frame with its menus (with_hud/) and, from the same viewport a frame
 ## later with the menus hidden, the clean frame; session.json and a log.
 
+## One set since 2026-12-02 (sets 2 and 3 and the sand choice were dropped).
 const STATES := [
 	["01_empty", {}],
 	["02_set1", {"all": 0}],
-	["03_set2", {"all": 1}],
-	["04_set3", {"all": 2}],
-	["05_mixed", {"mix": [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]}],
-	["06_set1_again", {"all": 0}],
 ]
 
 var app

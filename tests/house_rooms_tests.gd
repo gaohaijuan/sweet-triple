@@ -120,14 +120,16 @@ func _seaside_data() -> Dictionary:
 				seen_ids[it.id] = true
 	check(dup.is_empty(), "item ids are unique across houses %s" % [dup])
 	if sea.is_empty(): return sea
-	check(sea.slots.size() == 10, "Candy Beach has ten spots (%d)" % sea.slots.size())
+	check(sea.slots.size() == 9, "Candy Beach has nine spots, its ground fixed (%d)" % sea.slots.size())
 	var dir := "res://assets/house/" + String(sea.art)
 	var missing: Array = []
 	if not ResourceLoader.exists(dir + String(sea.default_shell) + "_base.png"): missing.append(String(sea.default_shell) + "_base")
 	var total := 0
+	var prices: Array = []
 	var names: Array = [String(sea.name)]
 	for s in sea.slots:
-		check(s.items.size() == 3, "%s has three pieces" % s.id)
+		check(s.items.size() == 1, "%s has one piece, the approved set (2026-12-02)" % s.id)
+		check(s.kind != "shell", "%s: no ground to choose" % s.id)
 		names.append(String(s.name))
 		if s.has("default"):
 			var d: Array = s.items.filter(func(it): return it.id == s.default)
@@ -136,13 +138,15 @@ func _seaside_data() -> Dictionary:
 			check(sea.layout.slots.has(s.id) and sea.layout.markers.has(s.id), "%s has a place and a marker" % s.id)
 		for it in s.items:
 			total += int(it.price)
+			prices.append(int(it.price))
 			names.append(String(it.name))
 			var arts: Array = [String(it.id)]
 			if s.kind == "shell": arts = [it.id + "_base", String(it.id)]
 			for a in arts:
 				if not ResourceLoader.exists(dir + a + ".png"): missing.append(a)
 	check(missing.is_empty(), "every Candy Beach picture exists %s" % [missing])
-	check(total >= 22000 and total <= 27000, "Candy Beach costs about 25,000 in all (%d)" % total)
+	check(total == 7510, "Candy Beach costs 7,510 in all (%d)" % total)
+	check(not prices.is_empty() and prices.max() <= prices.min() * 1.3, "the dearest beach piece is at most 30%% above the cheapest %s" % [prices])
 	var untranslated: Array = []
 	var langs := DirAccess.get_files_at("res://data/i18n")
 	for f in langs:
@@ -154,23 +158,18 @@ func _seaside_data() -> Dictionary:
 	_default_rules(sea)
 	return sea
 
-## A free default (the beach's strawberry sand) counts for nothing, costs
-## nothing to put back after buying another, and the progress counts the
-## spot once the player's own choice is in it.
+## The beach's ground is fixed (one set since 2026-12-02): nothing counts
+## until a piece is bought, and nine pieces finish it.
 func _default_rules(sea: Dictionary) -> void:
-	var sand: Dictionary = sea.slots.filter(func(s): return s.id == "sand")[0]
 	var economy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/economy.json"))
 	var p := Profile.new(economy, qa_root.path_join("default-profile.json"))
 	p.load_or_create(1_800_000_000)
-	p.data.coins = 2000
-	check(p.house_progress(sea).x == 0, "a new beach counts nothing done, though the default sand shows")
-	check(p.house_place("beach", "sand", sand.items[0]) and p.data.coins == 2000, "putting the default sand down is free")
-	check(p.house_progress(sea).x == 0, "and the default does not count as decorating")
-	check(p.house_place("beach", "sand", sand.items[1]) and p.data.coins == 2000 - int(sand.items[1].price), "another sand is bought")
-	check(p.house_progress(sea).x == 1, "and that counts")
-	check(p.house_place("beach", "sand", sand.items[0]) and p.data.coins == 2000 - int(sand.items[1].price), "the default comes back for free")
-	check(p.house_progress(sea).x == 0, "and the spot no longer counts")
-	check(p.house_owns(String(sand.items[1].id)), "the bought sand stays owned")
+	p.data.coins = 100000
+	check(p.house_progress(sea) == Vector2i(0, 9), "a new beach counts 0 of 9")
+	for s in sea.slots:
+		p.house_place("beach", s.id, s.items[0])
+	check(p.house_progress(sea) == Vector2i(9, 9) and p.house_reward_ready(sea), "the nine pieces finish it")
+	check(p.data.coins == 100000 - 7510, "and cost 7,510")
 
 func _run() -> void:
 	var rooms := _rooms()
@@ -248,8 +247,8 @@ func _run() -> void:
 	await _wait(1.0)
 	check(app.popups.open.is_empty(), "the new house is announced only once")
 
-	# Candy Beach: empty it shows the default sand and a "+" on every other
-	# spot; with one piece in every spot each is drawn, on the chosen sand.
+	# Candy Beach: empty it shows the approved ground and a "+" on every spot;
+	# with its one piece in every spot each is drawn, on the same ground.
 	if not sea.is_empty():
 		app._house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
 		p.data.house.seen = ["seaside_test", "beach"]
@@ -260,17 +259,16 @@ func _run() -> void:
 		# The default sand is the approved ground layer (layout.exact, 2026-12-02).
 		var ground_art := String(sea.layout.get("exact", {}).get("ground", {}).get("art", String(sea.default_shell) + "_base"))
 		check(app.page.shell_base != null and app.page.shell_base.texture.resource_path.ends_with(ground_art + ".png"), "an empty beach shows the default sand")
-		check(app.page.markers.get_children().filter(func(c): return c is TextureButton).size() == sea.slots.size() - 1, "a + on every spot but the sand")
+		check(app.page.markers.get_children().filter(func(c): return c is TextureButton).size() == sea.slots.size(), "a + on every spot")
 		for s in sea.slots:
-			p.house_place("beach", s.id, s.items[1])
+			p.house_place("beach", s.id, s.items[0])
 		app.goto("house", {"room": "beach"})
 		await _frames()
 		var undrawn: Array = []
 		for s in sea.slots:
 			if s.kind != "shell" and app.page.drawn.get(s.id, []).is_empty(): undrawn.append(s.id)
 		check(undrawn.is_empty(), "every beach piece is drawn %s" % [undrawn])
-		var chosen: String = String(sea.slots.filter(func(s): return s.kind == "shell")[0].items[1].id)
-		check(app.page.shell_base.texture.resource_path.ends_with(chosen + "_base.png"), "the chosen sand is down")
+		check(app.page.shell_base.texture.resource_path.ends_with(ground_art + ".png"), "the approved ground stays down")
 		# Finished (it opened with every spot filled, so the reward plays at once):
 		# the empty beach - its sand, not a blank - wipes away before the reward.
 		var wipe: Array = app.page.get_children().filter(func(c): return c is Control and c.clip_contents)

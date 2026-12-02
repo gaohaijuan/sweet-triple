@@ -1,6 +1,10 @@
 # Writes the Candy Beach room into data/house.json in place of room 2, touching no other bytes.
 # usage: python beach_room.py <repo> <beach_table.json>
 import json, sys
+# RETIRED 2026-12-02: the producer kept only the first set (restored exactly from the final
+# picture, tools/art/beach_exact.py) and dropped sets 2 and 3 and the sand choice. Running this
+# would bring them back, so it refuses; the room now lives in data/house.json as edited by hand.
+sys.exit("beach_room.py is retired (2026-12-02): edit data/house.json, see docs/candy_house_design.md section 10")
 from PIL import Image
 REPO, TABLE = sys.argv[1], sys.argv[2]
 T = json.load(open(TABLE))
