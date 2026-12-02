@@ -528,9 +528,6 @@ func _tint(mat_shader: Shader, item: Dictionary, color: int) -> ShaderMaterial:
 	m.shader = mat_shader
 	m.set_shader_parameter("ref", Color(item.get("main", DEFAULT_MAIN)))
 	m.set_shader_parameter("enabled", color >= 0)
-	# Candy Beach shows its pieces exactly as painted (producer 2026-12-02,
-	# "严格按设计图复原"); the living room keeps its released look.
-	m.set_shader_parameter("texture_in_color", bool(room.get("outdoor", false)))
 	if color >= 0:
 		m.set_shader_parameter("target", Color(house.colors[color].hex))
 		m.set_shader_parameter("tone", _tone(Color(item.get("main", DEFAULT_MAIN))))
