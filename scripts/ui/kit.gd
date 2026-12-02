@@ -452,6 +452,53 @@ static func shrink_to_fit(l: Label, max_w := 0.0, max_h := 0.0) -> void:
 	if fitted < fs:
 		l.add_theme_font_size_override("font_size", maxi(1, fitted))
 
+## Card names (garden and living-room drawers): one line while it stays at
+## SINGLE_MIN or bigger; a longer name wraps onto two lines instead of
+## shrinking (qa-121 on 68: Russian names had dropped to 15 px). Returns the
+## size the name takes; `size_to` forces one size (the drawer's three names
+## share the smallest). `box` is the one-line box; two lines grow it upwards
+## only, into the picture's empty bottom margin, so the price row below keeps
+## its gap (the second line touched the coins when centred).
+const CARD_NAME_MIN := 22
+const SINGLE_MIN := 24
+
+static func card_name_size(l: Label, box: Rect2, base: int) -> int:
+	var font := l.get_theme_font("font")
+	var text := TranslationServer.translate(l.text)
+	var one := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, base).x
+	var single := base if one <= box.size.x else int(base * box.size.x / one)
+	if single >= SINGLE_MIN:
+		return single
+	for fs in range(mini(base, 30), CARD_NAME_MIN - 1, -1):
+		if _wraps_in_two(font, text, box.size.x, fs):
+			return fs
+	return maxi(single, CARD_NAME_MIN)
+
+static func _wraps_in_two(font: Font, text: String, w: float, fs: int) -> bool:
+	# No single word may be wider than the box (it would be cut mid-word).
+	for word in text.split(" ", false):
+		if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w:
+			return false
+	var h := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, w, fs).y
+	return h <= font.get_height(fs) * 2.0 + 1.0
+
+static func set_card_name(l: Label, box: Rect2, fs: int) -> void:
+	var font := l.get_theme_font("font")
+	var text := TranslationServer.translate(l.text)
+	l.add_theme_font_size_override("font_size", fs)
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= box.size.x:
+		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		l.position = box.position
+		l.size = box.size
+		return
+	var line := font.get_height(fs)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.max_lines_visible = 2
+	l.add_theme_constant_override("line_spacing", -6)
+	var h := maxf(box.size.y, line * 2.0 - 6.0)
+	l.position = Vector2(box.position.x, box.position.y + box.size.y - h)
+	l.size = Vector2(box.size.x, h)
+
 ## Caption colours for each candy face, from the approved shop art (A3/B3,
 ## 2026-11-22): cream letters with a dark rim of the face's own hue on
 ## coloured faces, warm brown on cream. Never near-black: the producer finds

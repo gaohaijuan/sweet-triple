@@ -29,6 +29,7 @@ const STYLES := ["A", "B", "C", "empty"] # every look an area can show
 ## (producer, 2026-12-02: bare ground need not be shown).
 const DRAWER_STYLES := ["A", "B", "C"]
 const PANEL_H := 640.0
+const NAME_BOX := Rect2(16, 222, 268, 46)
 const SHOP_AFTER_TOAST := 0.8            # seconds the "too few coins" note shows alone
 ## Card pictures: the look's own centrepiece drawn alone by the art session
 ## (assets/yard/icons/<area>_<look>.png); until one is in, this part of the
@@ -367,8 +368,7 @@ func open_zone(id: String) -> void:
 		pic.size = Vector2(252, 194)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(pic)
-		var name_label := Kit.text_at(card, String(z.styles[st].name), Rect2(16, 222, 268, 46), 32, Kit.BROWN)
-		Kit.shrink_to_fit(name_label, 268)
+		var name_label := Kit.text_at(card, String(z.styles[st].name), NAME_BOX, 32, Kit.BROWN)
 		names.append(name_label)
 		var owned: bool = app.profile.yard_owns(id, st)
 		var price := _price(id, st)
@@ -415,11 +415,12 @@ func open_zone(id: String) -> void:
 				confirm.visible = false)
 	# The three names at one size: the longest one's (no card's name smaller
 	# than its neighbours').
+	# A long name wraps onto two lines rather than going below 22 (qa-121).
 	var least := 999
 	for l in names:
-		least = mini(least, (l as Label).get_theme_font_size("font_size"))
+		least = mini(least, Kit.card_name_size(l, NAME_BOX, 32))
 	for l in names:
-		(l as Label).add_theme_font_size_override("font_size", least)
+		Kit.set_card_name(l, NAME_BOX, least)
 	confirm.pressed.connect(func():
 		# One purchase per tap: the button is off until this one is done.
 		confirm.disabled = true

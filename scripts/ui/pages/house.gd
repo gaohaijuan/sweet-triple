@@ -269,10 +269,10 @@ func _draw_slot(slot_id: String) -> void:
 	var color := -1
 	match String(slot.kind):
 		"wall":
-			for w in layout.walls:
-				_pattern(slot_id, layer.wall, w, item, color, WALL_TILE)
+			for k in layout.walls.size():
+				_pattern(slot_id, layer.wall, layout.walls[k], item, color, WALL_TILE, _art_face("art_walls", k))
 		"floor":
-			_pattern(slot_id, layer.floor, layout.floor, item, color, FLOOR_TILE)
+			_pattern(slot_id, layer.floor, layout.floor, item, color, FLOOR_TILE, _art_face("art_floor", -1))
 		"window":
 			for side in layout.windows:
 				var p: Array = layout.windows[side]
@@ -412,7 +412,19 @@ func _bend(n: Control, axes: Array, at: Vector2) -> void:
 
 ## A wallpaper or floor pattern laid on one surface of the room, multiplied
 ## with the plain surface so the room's own light and shadow stay.
-func _pattern(slot_id: String, parent: Control, face: Dictionary, item: Dictionary, color: int, tile: float) -> void:
+## The painted room's own cut for one face ("art_walls"[k] / "art_floor"):
+## walls and floor meet on one shared line, with no gap between them.
+func _art_face(key: String, k: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var src = layout.get(key)
+	if src == null:
+		return out
+	var pts: Array = src[k] if k >= 0 else src
+	for p in pts:
+		out.append(Vector2(p[0], p[1]))
+	return out
+
+func _pattern(slot_id: String, parent: Control, face: Dictionary, item: Dictionary, color: int, tile: float, art_pts := PackedVector2Array()) -> void:
 	var pts := PackedVector2Array()
 	for p in face.points:
 		pts.append(Vector2(p[0], p[1]))
@@ -421,6 +433,12 @@ func _pattern(slot_id: String, parent: Control, face: Dictionary, item: Dictiona
 	poly.polygon = pts
 	var t := _house_tex(String(item.get("room_art", item.id)))
 	if t and item.has("room_art"):
+		# Cut along the painted room's shared wall/floor line (art_walls /
+		# art_floor): the old face outlines left a 16-22 px strip of the bare
+		# room between wall and floor (house-wall-fit, 2026-12-02).
+		if not art_pts.is_empty():
+			pts = art_pts
+			poly.polygon = pts
 		# 1.2.1: walls and floor are painted on the empty room itself
 		# (art/room_<style>: the room's walls-and-floor box from
 		# "room_art_at", at canvas scale), cut out along this face and drawn
@@ -836,7 +854,10 @@ func _open_drawer(slot_id: String) -> void:
 		var icon := _icon(it)
 		icon.position = Vector2(28, 14)
 		card.add_child(icon)
-		Kit.text_at(card, String(it.name), Rect2(10, 196, 296, 50), 36, Kit.BROWN)
+		# A long name wraps onto two lines rather than going below 22 (qa-121).
+		var name_box := Rect2(10, 196, 296, 50)
+		var name_label := Kit.text_at(card, String(it.name), name_box, 36, Kit.BROWN)
+		Kit.set_card_name(name_label, name_box, Kit.card_name_size(name_label, name_box, 36))
 		var owned: bool = app.profile.house_owns(it.id)
 		var in_use: bool = current.get("item", "") == it.id
 		if in_use or owned:
