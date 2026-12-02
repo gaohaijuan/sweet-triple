@@ -369,6 +369,7 @@ func open_zone(id: String) -> void:
 	note.visible = false
 	var cards: Array = []
 	var names: Array = []
+	var pics: Array = []
 	for i in DRAWER_STYLES.size():
 		var st: String = DRAWER_STYLES[i]
 		var card := Control.new()
@@ -386,6 +387,7 @@ func open_zone(id: String) -> void:
 		pic.size = Vector2(252, 194)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(pic)
+		pics.append(pic)
 		var name_label := Kit.text_at(card, String(z.styles[st].name), NAME_BOX, 32, Kit.BROWN)
 		names.append(name_label)
 		var owned: bool = app.profile.yard_owns(id, st)
@@ -436,9 +438,10 @@ func open_zone(id: String) -> void:
 	# A long name wraps onto two lines rather than going below 22 (qa-121).
 	var least := 999
 	for l in names:
-		least = mini(least, Kit.card_name_size(l, NAME_BOX, 32))
-	for l in names:
-		Kit.set_card_name(l, NAME_BOX, least)
+		least = mini(least, Kit.card_name_size(l, NAME_BOX, 32, NAME_BOX.end.y - (22.0 + 194.0 * 0.75 + 4.0)))
+	for k in names.size():
+		Kit.set_card_name(names[k], NAME_BOX, least)
+		Kit.keep_picture_above(pics[k], names[k])
 	confirm.pressed.connect(func():
 		# One purchase per tap: the button is off until this one is done.
 		confirm.disabled = true
@@ -486,6 +489,7 @@ func apply(id: String, style: String) -> bool:
 				# message first, the shop a moment later (qa-121).
 				if app.uses_unified_shop():
 					app.toast(tr("金币不足"))
+					app.prefetch_page("shop")
 					get_tree().create_timer(SHOP_AFTER_TOAST).timeout.connect(func():
 						if is_instance_valid(self) and is_inside_tree() and app.page == self:
 							app.open_shop("coins"))

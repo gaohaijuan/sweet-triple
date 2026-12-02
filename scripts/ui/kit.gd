@@ -453,26 +453,44 @@ static func shrink_to_fit(l: Label, max_w := 0.0, max_h := 0.0) -> void:
 		l.add_theme_font_size_override("font_size", maxi(1, fitted))
 
 ## Card names (garden and living-room drawers): one line while it stays at
-## SINGLE_MIN or bigger; a longer name wraps onto two lines instead of
-## shrinking (qa-121 on 68: Russian names had dropped to 15 px). Returns the
-## size the name takes; `size_to` forces one size (the drawer's three names
-## share the smallest). `box` is the one-line box; two lines grow it upwards
+## SINGLE_GOOD or bigger; otherwise two lines when they allow bigger letters,
+## never below CARD_NAME_MIN (qa-121 on 68: Russian names had dropped to 15 px). Returns the
+## size the name takes; `max_h` caps a two-line block so the picture above
+## keeps at least 3/4 of its height (the drawer's three names share the
+## smallest size). `box` is the one-line box; two lines grow it upwards
 ## only, into the picture's empty bottom margin, so the price row below keeps
 ## its gap (the second line touched the coins when centred).
 const CARD_NAME_MIN := 22
-const SINGLE_MIN := 24
+const SINGLE_GOOD := 30   # one line at this size or more needs no second line
 
-static func card_name_size(l: Label, box: Rect2, base: int) -> int:
+static func card_name_size(l: Label, box: Rect2, base: int, max_h := INF) -> int:
 	var font := l.get_theme_font("font")
 	var text := TranslationServer.translate(l.text)
 	var one := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, base).x
 	var single := base if one <= box.size.x else int(base * box.size.x / one)
-	if single >= SINGLE_MIN:
+	if single >= SINGLE_GOOD:
 		return single
-	for fs in range(mini(base, 30), CARD_NAME_MIN - 1, -1):
-		if _wraps_in_two(font, text, box.size.x, fs):
+	# Two lines when they give the bigger letters ("Strawberry Milk
+	# Panelling" stood at 24 on one line, its neighbours at 36).
+	for fs in range(base, CARD_NAME_MIN - 1, -1):
+		if fs <= single:
+			break
+		if _wraps_in_two(font, text, box.size.x, fs) and _two_lines(l, fs).y <= max_h:
 			return fs
 	return maxi(single, CARD_NAME_MIN)
+
+## [line spacing, block height] of a name on two lines at `fs`, from the drawn
+## line height (fallback fonts included: Arabic lines stand much taller than
+## the game font's own, so they are drawn closer together).
+static func _two_lines(l: Label, fs: int) -> Vector2:
+	var had := l.get_theme_font_size("font_size")
+	l.add_theme_font_size_override("font_size", fs)
+	var line := maxf(l.get_theme_font("font").get_height(fs), float(l.get_line_height()))
+	l.add_theme_font_size_override("font_size", had)
+	var spacing := -6.0
+	if line > fs * 1.6:
+		spacing = -roundf(line - fs * 1.45)
+	return Vector2(spacing, line * 2.0 + spacing)
 
 static func _wraps_in_two(font: Font, text: String, w: float, fs: int) -> bool:
 	# No single word may be wider than the box (it would be cut mid-word).
@@ -491,13 +509,24 @@ static func set_card_name(l: Label, box: Rect2, fs: int) -> void:
 		l.position = box.position
 		l.size = box.size
 		return
-	var line := font.get_height(fs)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.max_lines_visible = 2
-	l.add_theme_constant_override("line_spacing", -6)
-	var h := maxf(box.size.y, line * 2.0 - 6.0)
+	l.size = Vector2(box.size.x, box.size.y)
+	var two := _two_lines(l, fs)
+	l.add_theme_constant_override("line_spacing", int(two.x))
+	var h := maxf(box.size.y, two.y)
 	l.position = Vector2(box.position.x, box.position.y + box.size.y - h)
 	l.size = Vector2(box.size.x, h)
+
+## A card's picture ends above its name: a name on two lines (taller scripts
+## like Arabic most of all) ran over the picture (qa-121 on 69). The picture
+## keeps its aspect, centred in what is left.
+static func keep_picture_above(pic: Control, name_label: Label, gap := 4.0) -> void:
+	if not pic is TextureRect:
+		return
+	var limit := name_label.position.y - gap
+	if pic.position.y + pic.size.y > limit:
+		pic.size.y = maxf(40.0, limit - pic.position.y)
 
 ## Caption colours for each candy face, from the approved shop art (A3/B3,
 ## 2026-11-22): cream letters with a dark rim of the face's own hue on

@@ -59,6 +59,7 @@ var _preview_back: ColorRect
 const PREVIEW_BAR := 84.0
 var fixed_now := 0             # tests: a clock that stands still
 var debug_args := {}
+var _prefetching: Array[String] = []
 var capture_dir := ""
 var capture_clock := 0.0
 var capture_index := 0
@@ -726,7 +727,32 @@ func _create_page(name: String, args: Dictionary) -> void:
 			popups.purchase_done(id, profile.iap(id))
 		_thanks_due.clear()
 
+## Starts loading the shop's pictures (assets/ui/shop_gp, 35 files) on worker
+## threads, so opening it a moment later does not stall on them: the coin
+## shortfall note shows for 0.8 s before the shop opens, and the shop's first
+## build took 0.8-1.3 s on the QA emulator (qa-121 on 69).
+const PREFETCH_DIRS := {"shop": "res://assets/ui/shop_gp/"}
+
+func prefetch_page(name: String) -> void:
+	var dir: String = PREFETCH_DIRS.get(name, "")
+	if dir == "":
+		return
+	for f in ResourceLoader.list_directory(dir):
+		var p := dir + f
+		if not f.ends_with(".png") or Art.has_cached(p) or p in _prefetching:
+			continue
+		if ResourceLoader.load_threaded_request(p, "", true) == OK:
+			_prefetching.append(p)
+
+## Pictures prefetched and finished join the picture cache.
+func _collect_prefetch() -> void:
+	for p in _prefetching:
+		if ResourceLoader.load_threaded_get_status(p) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			Art.keep(p, ResourceLoader.load_threaded_get(p))
+	_prefetching.clear()
+
 func open_shop(tab := "boosters", product := "") -> void:
+	_collect_prefetch()
 	if not uses_unified_shop():
 		goto("shop")
 		return

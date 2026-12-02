@@ -838,6 +838,9 @@ func _open_drawer(slot_id: String) -> void:
 	confirm.visible = false
 	p.add_child(confirm)
 	var cards: Array = []
+	var names: Array = []
+	var icons: Array = []
+	const NAME_BOX := Rect2(10, 196, 296, 50)
 	# Three cards fill the drawer; a slot with more shrinks them to fit.
 	var n: int = slot.items.size()
 	var fit := minf(1.0, 976.0 / (n * 316.0 + (n - 1) * 14.0))
@@ -854,10 +857,9 @@ func _open_drawer(slot_id: String) -> void:
 		var icon := _icon(it)
 		icon.position = Vector2(28, 14)
 		card.add_child(icon)
+		icons.append(icon)
 		# A long name wraps onto two lines rather than going below 22 (qa-121).
-		var name_box := Rect2(10, 196, 296, 50)
-		var name_label := Kit.text_at(card, String(it.name), name_box, 36, Kit.BROWN)
-		Kit.set_card_name(name_label, name_box, Kit.card_name_size(name_label, name_box, 36))
+		names.append(Kit.text_at(card, String(it.name), NAME_BOX, 36, Kit.BROWN))
 		var owned: bool = app.profile.house_owns(it.id)
 		var in_use: bool = current.get("item", "") == it.id
 		if in_use or owned:
@@ -903,6 +905,14 @@ func _open_drawer(slot_id: String) -> void:
 			_show_preview(slot_id, it.id, color)
 			_set_pill(confirm, "使用" if owned else "购买", "" if owned else str(Prices.item(it)))
 			confirm.visible = current.get("item", "") != it.id and (owned or Prices.item(it) >= 0))
+	# One size for the drawer's names, the longest one's (as in the garden;
+	# qa-121 on 69: 24/36/36 side by side). A long name wraps onto two lines.
+	var least := 999
+	for l in names:
+		least = mini(least, Kit.card_name_size(l, NAME_BOX, 36, NAME_BOX.end.y - (14.0 + 180.0 * 0.75 + 4.0)))
+	for k in names.size():
+		Kit.set_card_name(names[k], NAME_BOX, least)
+		Kit.keep_picture_above(icons[k], names[k])
 	confirm.pressed.connect(func(): _buy(slot_id))
 
 func _set_pill(b: TextureButton, text: String, price: String) -> void:
@@ -939,6 +949,7 @@ func _buy(slot_id: String) -> void:
 		# first, the shop a moment later (qa-121).
 		if app.uses_unified_shop():
 			app.toast(tr("金币不足"))
+			app.prefetch_page("shop")
 			get_tree().create_timer(0.8).timeout.connect(func():
 				if is_instance_valid(self) and is_inside_tree() and app.page == self:
 					app.open_shop("coins"))
