@@ -4,6 +4,7 @@ extends RefCounted
 
 const SAVE_PATH := "user://profile.json"
 const Eligibility = preload("res://scripts/services/eligibility.gd")
+const Prices = preload("res://scripts/house/prices.gd")
 ## The neutral age question (13+ worldwide release): only the band is kept,
 ## on this device; "" = not answered yet, "unknown" = "prefer not to say"
 ## (never asked again, no ads).
@@ -255,6 +256,87 @@ func _normalize() -> void:
 		for slot in data.house.placed[room]:
 			var e: Dictionary = data.house.placed[room][slot]
 			e.color = int(e.get("color", -1))
+	_retire_house_items()
+	_normalize_yard()
+
+## The garden outside the house (1.2.1): four whole areas (tea, garden,
+## falls, play), each bought once, then any of its three looks (A/B/C) or
+## bare ground ("empty") is free to switch. Kept in house.yard, made on
+## first use; a save without it has a bare garden.
+const YARD_ZONES := ["tea", "garden", "falls", "play"]
+const YARD_STYLES := ["empty", "A", "B", "C"]
+
+func _normalize_yard() -> void:
+	var y: Variant = data.house.get("yard")
+	if y == null:
+		return
+	if not y is Dictionary:
+		data.house.erase("yard")
+		return
+	var owned: Array = []
+	for z in y.get("owned", []):
+		if String(z) in YARD_ZONES and not owned.has(String(z)):
+			owned.append(String(z))
+	var style := {}
+	var old: Variant = y.get("style", {})
+	if old is Dictionary:
+		for z in old:
+			var st := String(old[z])
+			if String(z) in YARD_ZONES and st in YARD_STYLES and (st == "empty" or owned.has(String(z))):
+				style[String(z)] = st
+	data.house.yard = {"owned": owned, "style": style}
+
+func yard_owns(zone: String) -> bool:
+	return data.house.get("yard", {}).get("owned", []).has(zone)
+
+## The look an area shows: "empty" until one is bought and picked.
+func yard_style(zone: String) -> String:
+	return String(data.house.get("yard", {}).get("style", {}).get(zone, "empty"))
+
+func _yard() -> Dictionary:
+	if not data.house.has("yard"):
+		data.house["yard"] = {"owned": [], "style": {}}
+	return data.house.yard
+
+## Buys a whole area for `price` coins (once; owning it already costs
+## nothing). A price below zero is not for sale yet. Returns false, paying
+## nothing, if it cannot be bought.
+func yard_buy(zone: String, price: int) -> bool:
+	if not zone in YARD_ZONES:
+		return false
+	if yard_owns(zone):
+		return true
+	if price < 0 or not spend(price):
+		return false
+	_yard().owned.append(zone)
+	return true
+
+## Shows `style` in an area: bare ground always, a look only once the area
+## is owned. The other areas keep theirs.
+func yard_set(zone: String, style: String) -> bool:
+	if not zone in YARD_ZONES or not style in YARD_STYLES:
+		return false
+	if style != "empty" and not yard_owns(zone):
+		return false
+	_yard().style[zone] = style
+	return true
+
+## Pieces taken out of the game, with what they cost: the mint gingham
+## curtain (producer 2026-12-02, 1.2.1: "太丑了，删掉"). A player who
+## bought one gets the price back once, and the piece comes down (placed or
+## put away), leaving the spot empty to fill with another curtain.
+const RETIRED_HOUSE_ITEMS := {"curtain_bow": 160}
+
+func _retire_house_items() -> void:
+	for id in RETIRED_HOUSE_ITEMS:
+		if data.house.owned.has(id):
+			data.house.owned.erase(id)
+			data.coins = int(data.coins) + int(RETIRED_HOUSE_ITEMS[id])
+		for where in [data.house.placed, data.house.get("stowed", {})]:
+			for room in where:
+				for slot in where[room].keys():
+					if String(where[room][slot].get("item", "")) == id:
+						where[room].erase(slot)
 
 ## Calendar day in the player's local time zone (check-in and daily limits
 ## reset at local midnight).
@@ -837,7 +919,9 @@ func house_owns(item: String) -> bool:
 ## Puts `item` in the slot, paying its price unless already owned.
 func house_place(room: String, slot: String, item: Dictionary) -> bool:
 	if not house_owns(item.id):
-		if not spend(int(item.price)):
+		# A piece without a price yet (Prices.NOT_FOR_SALE) cannot be bought.
+		var price := Prices.item(item)
+		if price < 0 or not spend(price):
 			return false
 		data.house.owned.append(item.id)
 	if not data.house.placed.has(room):

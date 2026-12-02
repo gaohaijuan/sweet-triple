@@ -1,0 +1,10 @@
+{
+ "_note": "Prices the producer has not set yet (1.2.1). null = not on sale: it can be tried on but not bought. Fill in whole coins to put it on sale. Debug builds can test with user://house_test_prices.json (same keys).",
+ "prices": {
+  "curtain_mint_garden": null,
+  "yard_tea": null,
+  "yard_garden": null,
+  "yard_falls": null,
+  "yard_play": null
+ }
+}

@@ -59,7 +59,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 		["home_icon_shop", "商店", "店", Rect2(34, 1516, 248, 243), func(): app.goto("shop")],
 		["home_icon_checkin", "签到", "签", Rect2(296, 1516, 244, 243), func(): app.popups.checkin()],
 		["home_icon_map", "选关", "图", Rect2(557, 1516, 245, 243), func(): app.goto("map")],
-		["home_icon_house", "糖果屋", "屋", Rect2(808, 1516, 244, 243), func(): app.goto("house")],
+		["home_icon_house", "糖果屋", "屋", Rect2(808, 1516, 244, 243), func(): app.goto("yard")],
 	]
 	var tabs: Array[Label] = []
 	for e in entries:

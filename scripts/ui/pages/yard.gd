@@ -1,0 +1,408 @@
+extends Control
+## The garden outside the candy house (1.2.1, art version 11, approved by the
+## producer 2026-12-02). The home page's house button opens it; the little
+## house at the top leads into the living room.
+##
+## The garden is drawn 1:1 from the approved layers (data/yard.json, built by
+## tools/art/yard_build.py): a 1080 x 1620 base, the house (z 5) and four
+## areas, tea (10), garden (20), falls (30) and play (40), each one PNG at
+## its original size placed at its crop corner. The garden sits at (0, 150)
+## on the 1080 x 1920 canvas and is never scaled, so a native frame matches
+## the reference pictures (tools/yard_shots.gd + verify_game_frames.py).
+##
+## The house outside follows the living room's wallpaper (no price of its
+## own): none or strawberry -> strawberry cream house, vanilla -> gingerbread,
+## peach -> ice-cream wafer. Each area is bought whole once (price in
+## data/house_prices.json; unpriced = try-on only), then its three looks and
+## bare ground switch for free; the other areas stay as they are.
+
+const Kit = preload("res://scripts/ui/kit.gd")
+const Art = preload("res://scripts/game/art.gd")
+const Lang = preload("res://scripts/core/lang.gd")
+const Prices = preload("res://scripts/house/prices.gd")
+const EDGE_FILL = preload("res://scripts/house/edge_fill.gdshader")
+
+const ORIGIN := Vector2(0, 150)          # garden top-left on the 1080 x 1920 canvas
+const STYLES := ["A", "B", "C", "empty"] # drawer order
+const PANEL_H := 520.0
+
+var app
+var yard: Dictionary
+var scene: Control                       # the garden, 1080 x 1620, unscaled
+var house_node: TextureRect
+var zone_node := {}                      # zone id -> TextureRect
+var overlay: Control                     # highlight on the picked area
+var hud: Array = []                      # everything hidden for a clean frame
+var panel: Control
+var preview := {}                        # {"zone", "style"} shown, not saved
+var balance: Label
+var said: Label
+var fx: Control
+
+func setup(owner_app, _args: Dictionary) -> void:
+	app = owner_app
+	yard = JSON.parse_string(FileAccess.get_file_as_string("res://data/yard.json"))
+	_build_scene()
+	var top := Kit.band(self, 0.0)
+	hud.append(top)
+	var back := Kit.back_button(top, Rect2(18, 10, 131, 132))
+	back.pressed.connect(func(): app.goto("home"))
+	var pill := Kit.flow_rect(Rect2(1080 - 18 - 300, 26, 300, 86))
+	Kit.art(top, "coin_pill", pill)
+	balance = Kit.caption(top, "0", Kit.pill_text_rect("coin_pill", pill), 44, Kit.BROWN)
+	balance.set_meta("face_src", "art:coin_pill")
+	var bottom := Kit.band(self, 1.0)
+	hud.append(bottom)
+	var enter := Kit.pill("进屋装修", "pink", Vector2(560, 126))
+	enter.position = Vector2((1080 - 560) / 2.0, 1782)
+	enter.pressed.connect(_enter_house)
+	bottom.add_child(enter)
+	app.wallet_changed.connect(_refresh_header)
+	_refresh_header()
+
+# ---------------------------------------------------------------- drawing
+
+func _tex(name: String) -> Texture2D:
+	return Art.texture("res://assets/yard/%s.png" % name)
+
+func _build_scene() -> void:
+	var base := _tex(String(yard.base))
+	# Beyond the 1080 x 1620 garden (tall screens and the bands) the base's own
+	# outer rows fade into their average green.
+	var screen := Kit.screen_rect()
+	var above := ORIGIN.y - screen.position.y
+	var below := screen.end.y - (ORIGIN.y + 1620.0)
+	_edge(base, Rect2(0, screen.position.y, 1080, above), true)
+	_edge(base, Rect2(0, ORIGIN.y + 1620.0, 1080, below), false)
+	scene = Control.new()
+	scene.position = ORIGIN
+	scene.size = Vector2(1080, 1620)
+	scene.mouse_filter = Control.MOUSE_FILTER_STOP
+	scene.gui_input.connect(_on_input)
+	add_child(scene)
+	_layer(base, Vector2.ZERO)
+	var parts: Array = [{"z": int(yard.house.z), "id": ""}]
+	for z in yard.zones:
+		parts.append({"z": int(z.z), "id": String(z.id)})
+	parts.sort_custom(func(a, b): return a.z < b.z)
+	for p in parts:
+		if p.id == "":
+			house_node = _layer(_tex(_house_art()), Vector2(yard.house.at[0], yard.house.at[1]))
+		else:
+			var z := _zone(p.id)
+			zone_node[p.id] = _layer(_tex(_style_art(z, app.profile.yard_style(p.id))), Vector2(z.at[0], z.at[1]))
+	overlay = Control.new()
+	overlay.size = scene.size
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.add_child(overlay)
+	hud.append(overlay)
+	fx = Control.new()
+	fx.size = scene.size
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.add_child(fx)
+
+## One approved layer at its original size, corner on its crop corner.
+func _layer(t: Texture2D, at: Vector2) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = t
+	r.position = at
+	r.size = t.get_size() if t else Vector2.ZERO
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.add_child(r)
+	return r
+
+## The area above or below the picture: its outer rows mirrored briefly,
+## fading into their average colour (scripts/house/edge_fill.gdshader).
+func _edge(base: Texture2D, target: Rect2, is_above: bool) -> void:
+	if base == null or target.size.y <= 0.0:
+		return
+	var img := base.get_image()
+	var rows := Rect2i(0, 0 if is_above else 1620 - 24, 1080, 24)
+	var sum := Color(0, 0, 0)
+	var n := 0
+	for y in range(rows.position.y, rows.end.y, 4):
+		for x in range(0, 1080, 12):
+			sum += img.get_pixel(x, y)
+			n += 1
+	var mat := ShaderMaterial.new()
+	mat.shader = EDGE_FILL
+	mat.set_shader_parameter("art", base)
+	mat.set_shader_parameter("art_size", Vector2(1080, 1620))
+	mat.set_shader_parameter("edge_y", 0.0 if is_above else 1619.0)
+	mat.set_shader_parameter("dir", -1.0 if is_above else 1.0)
+	mat.set_shader_parameter("height_px", target.size.y)
+	mat.set_shader_parameter("above", 1.0 if is_above else 0.0)
+	mat.set_shader_parameter("flat_color", sum / maxf(1.0, float(n)))
+	var r := ColorRect.new()
+	r.material = mat
+	r.position = target.position
+	r.size = target.size
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(r)
+
+func _zone(id: String) -> Dictionary:
+	for z in yard.zones:
+		if z.id == id:
+			return z
+	return {}
+
+func _style_art(z: Dictionary, style: String) -> String:
+	return String(z.styles.get(style, z.styles.empty).art)
+
+## The living room's wallpaper (placed, not put away) picks the house.
+func _house_art() -> String:
+	var e: Dictionary = app.profile.house_slot("living", "wallpaper")
+	var by: Dictionary = yard.house.by_wallpaper
+	return String(by.get(String(e.get("item", "")), by.default))
+
+## What an area shows now: the preview if there is one, else the saved look.
+func _shown(id: String) -> String:
+	if preview.get("zone", "") == id:
+		return String(preview.style)
+	return app.profile.yard_style(id)
+
+func _redraw(id: String) -> void:
+	(zone_node[id] as TextureRect).texture = _tex(_style_art(_zone(id), _shown(id)))
+
+func _refresh_header() -> void:
+	if balance:
+		balance.text = str(app.profile.data.coins)
+
+## Hides (or shows again) the menus, the highlight and any open drawer, for a
+## clean frame of the garden alone.
+func set_hud_visible(on: bool) -> void:
+	for n in hud:
+		if is_instance_valid(n):
+			n.visible = on
+	if is_instance_valid(panel):
+		panel.visible = on
+	if is_instance_valid(said):
+		said.visible = on
+
+# ---------------------------------------------------------------- tapping
+
+func _on_input(ev: InputEvent) -> void:
+	var tap: bool = (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed) \
+		or (ev is InputEventScreenTouch and not ev.pressed)
+	if not tap:
+		return
+	var at: Vector2 = ev.position
+	if _on_house(at):
+		_enter_house()
+		return
+	var id := zone_at(at)
+	if id != "":
+		app.sound.play("tap")
+		open_zone(id)
+	elif panel:
+		_close_panel()
+
+## The house is hit on its painted pixels only (its box overlaps the paths).
+func _on_house(at: Vector2) -> bool:
+	var r := Rect2(house_node.position, house_node.size)
+	if not r.has_point(at):
+		return false
+	var img := house_node.texture.get_image()
+	if img == null:
+		return true
+	var p := Vector2i(at - r.position)
+	return img.get_pixelv(p).a > 0.5
+
+## The area under a garden point by its outline (topmost first), or "".
+func zone_at(at: Vector2) -> String:
+	var order: Array = yard.zones.duplicate()
+	order.sort_custom(func(a, b): return int(a.z) > int(b.z))
+	for z in order:
+		var poly := PackedVector2Array()
+		for p in z.mask:
+			poly.append(Vector2(p[0], p[1]))
+		if Geometry2D.is_point_in_polygon(at, poly):
+			return String(z.id)
+	return ""
+
+func _enter_house() -> void:
+	app.sound.play("tap")
+	app.goto("house")
+
+# ---------------------------------------------------------------- the drawer
+
+func _highlight(id: String) -> void:
+	for c in overlay.get_children():
+		c.queue_free()
+	if id == "":
+		return
+	var line := Line2D.new()
+	for p in _zone(id).mask:
+		line.add_point(Vector2(p[0], p[1]))
+	line.closed = true
+	line.width = 10.0
+	line.default_color = Color(1.0, 0.86, 0.35, 0.95)
+	line.joint_mode = Line2D.LINE_JOINT_ROUND
+	overlay.add_child(line)
+	var tw := line.create_tween().set_loops()
+	tw.tween_property(line, "modulate:a", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(line, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+
+## The drawer for one area: its three looks and bare ground. It opens on the
+## side away from the area so the try-on stays in sight.
+func open_zone(id: String) -> void:
+	_close_panel()
+	var z := _zone(id)
+	_highlight(id)
+	var centre_y: float = ORIGIN.y + z.at[1] + z.size[1] / 2.0
+	var at_top := centre_y > 960.0
+	panel = Control.new()
+	panel.size = Vector2(1080, PANEL_H)
+	panel.position = Vector2(0, (160.0 + Kit.band_shift(0.0)) if at_top else (1920.0 - PANEL_H - 20.0 + Kit.band_shift(1.0)))
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(panel)
+	Kit.nine(panel, "card_wide", Rect2(14, 40, 1052, PANEL_H - 40), [90, 90, 90, 90], Color("#FFF4DE"), 0.72)
+	Kit.art(panel, "popup_ribbon", Rect2(250, -30, 580, 150))
+	Kit.ribbon_title(panel, String(z.name), Rect2(250, -30, 580, 150))
+	var close := Kit.art_button(panel, "button_close", Rect2(944, 40, 100, 100), "×")
+	close.pressed.connect(func(): _close_panel())
+	var owned: bool = app.profile.yard_owns(id)
+	var price := Prices.of("yard_" + id)
+	var current: String = app.profile.yard_style(id)
+	var confirm := Kit.pill("", "pink", Vector2(600, 112))
+	confirm.position = Vector2(240, PANEL_H - 132)
+	confirm.visible = false
+	panel.add_child(confirm)
+	var note := Kit.text_at(panel, "", Rect2(60, PANEL_H - 124, 960, 90), 38, Kit.BROWN)
+	note.visible = false
+	var cards: Array = []
+	for i in STYLES.size():
+		var st: String = STYLES[i]
+		var card := Control.new()
+		card.position = Vector2(46 + i * 250, 118)
+		card.size = Vector2(238, 260)
+		panel.add_child(card)
+		cards.append(card)
+		Kit.nine(card, "card_square", Rect2(Vector2.ZERO, card.size), [90, 90, 90, 90], Color("#FFF4DE"), 0.5)
+		var pic := TextureRect.new()
+		pic.texture = _tex(_style_art(z, st))
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.position = Vector2(14, 10)
+		pic.size = Vector2(210, 170)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(pic)
+		var name_label := Kit.text_at(card, String(z.styles[st].name), Rect2(8, 180, 222, 44), 30, Kit.BROWN)
+		Kit.shrink_to_fit(name_label, 222)
+		if st == current:
+			var tag := Kit.text_at(card, "使用中", Rect2(8, 222, 222, 34), 26, Color("#E2457F"))
+			Kit.shrink_to_fit(tag, 222)
+		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
+		tap.pressed.connect(func():
+			app.sound.play("tap")
+			for k in cards.size():
+				(cards[k] as Control).modulate = Color(1.15, 1.15, 1.15) if k == i else Color(0.92, 0.92, 0.92)
+			show_preview(id, st)
+			note.visible = false
+			confirm.disabled = false
+			if st == current:
+				confirm.visible = false
+			elif owned or st == "empty":
+				_pill_text(confirm, tr("使用"))
+				confirm.visible = true
+			elif price >= 0:
+				_pill_text(confirm, tr("购买整区") + "  " + str(price))
+				confirm.visible = true
+			else:
+				# Not priced yet (producer to decide): try-on only.
+				confirm.visible = false
+				note.text = tr("这一区即将上架，可以先试摆看看")
+				note.visible = true)
+	confirm.pressed.connect(func():
+		# One purchase per tap: the button is off until this one is done.
+		confirm.disabled = true
+		apply(id, String(preview.get("style", current))))
+	if not owned:
+		note.text = tr("买下整区后，三款和空地都能随时免费切换") if price >= 0 else tr("这一区即将上架，可以先试摆看看")
+		note.visible = true
+
+func _pill_text(b: TextureButton, text: String) -> void:
+	for c in b.get_children():
+		if c is Label:
+			c.text = text
+			c.add_theme_font_size_override("font_size", 52)
+			Kit.shrink_to_fit(c, b.size.x - 80)
+
+func show_preview(id: String, style: String) -> void:
+	var old: String = preview.get("zone", "")
+	preview = {"zone": id, "style": style}
+	if old != "" and old != id:
+		_redraw(old)
+	_redraw(id)
+
+func _close_panel(restore := true) -> void:
+	if panel:
+		panel.queue_free()
+		panel = null
+	_highlight("")
+	if restore and not preview.is_empty():
+		var id: String = preview.zone
+		preview = {}
+		_redraw(id)
+
+## Shows `style` in an area, buying the whole area first if needed (one
+## charge, then saved together with the look). Returns whether it took.
+func apply(id: String, style: String) -> bool:
+	var bought := false
+	if style != "empty" and not app.profile.yard_owns(id):
+		if not app.profile.yard_buy(id, Prices.of("yard_" + id)):
+			app.sound.play("nope")
+			if Prices.of("yard_" + id) >= 0:
+				# Say why before the coin shop opens over the garden.
+				if app.uses_unified_shop():
+					app.open_shop("coins")
+					app.toast(tr("金币不足"))
+				else:
+					_say(tr("金币不足"))
+			if panel:
+				open_zone(id)
+			return false
+		bought = true
+	app.profile.yard_set(id, style)
+	if app.get("analytics"):
+		app.analytics.house_placed("yard_" + id, style)
+	preview = {}
+	app.save()
+	_close_panel(false)
+	_redraw(id)
+	_refresh_header()
+	_celebrate(id, bought)
+	return true
+
+func _celebrate(id: String, bought: bool) -> void:
+	app.sound.play("unlock")
+	var n: TextureRect = zone_node[id]
+	n.modulate = Color(1.3, 1.3, 1.3)
+	n.create_tween().tween_property(n, "modulate", Color.WHITE, 0.5)
+	var z := _zone(id)
+	var centre := Vector2(z.at[0] + z.size[0] / 2.0, z.at[1] + z.size[1] / 2.0)
+	for i in 12:
+		var s := Kit.picture("fx_sparkle", Vector2(60, 60), "", Color("#FFE58A"))
+		s.position = centre - Vector2(30, 30)
+		s.pivot_offset = Vector2(30, 30)
+		fx.add_child(s)
+		var a := TAU * i / 12.0 + randf() * 0.3
+		var tw := s.create_tween().set_parallel()
+		tw.tween_property(s, "position", s.position + Vector2(cos(a), sin(a)) * randf_range(90, 170), 0.6).set_delay(0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(s, "modulate:a", 0.0, 0.3).set_delay(0.5)
+		tw.chain().tween_callback(s.queue_free)
+	if bought:
+		_say(tr("整区已买下，三款随时免费切换"))
+
+func _say(text: String) -> void:
+	if is_instance_valid(said):
+		said.queue_free()
+	var l := Kit.label(text, 44, Kit.CREAM, Kit.OUTLINE, 10)
+	said = l
+	l.size = Vector2(1080, 70)
+	l.position = Vector2(0, 1680 + Kit.band_shift(1.0))
+	add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", l.position.y - 30, 1.6)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.5).set_delay(1.4)
+	tw.tween_callback(l.queue_free)

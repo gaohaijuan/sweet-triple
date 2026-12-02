@@ -23,6 +23,7 @@ const PAGES := {
 	"shop_coin": preload("res://scripts/ui/pages/shop_coin.gd"),
 	"game": preload("res://scripts/ui/pages/game_page.gd"),
 	"house": preload("res://scripts/ui/pages/house.gd"),
+	"yard": preload("res://scripts/ui/pages/yard.gd"),
 }
 
 var economy: Dictionary
@@ -481,7 +482,7 @@ func enter_preview() -> void:
 		return
 	save()
 	_real_profile = profile
-	var start := page_name if page_name in ["home", "map", "house", "shop"] else "home"
+	var start := page_name if page_name in ["home", "map", "house", "yard", "shop"] else "home"
 	_real_world = {"page": page, "name": page_name, "mode": page.process_mode if is_instance_valid(page) else Node.PROCESS_MODE_INHERIT,
 		"shop": _shop_source, "shop_name": _shop_source_name, "shop_mode": _shop_source_mode,
 		"shop_language": _shop_source_language, "shop_popups": _shop_source_popups,

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cta0iamfk6tbi"
-path="res://.godot/imported/curtain_bow.png-155b5381bee068458899325298799987.ctex"
+uid="uid://61i467nyt8h3"
+path="res://.godot/imported/curtain_mint_garden_B.png-197f66787eff9bd66ed7dfe1e17b0dd7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/house/curtain_bow.png"
-dest_files=["res://.godot/imported/curtain_bow.png-155b5381bee068458899325298799987.ctex"]
+source_file="res://assets/house/curtain_mint_garden_B.png"
+dest_files=["res://.godot/imported/curtain_mint_garden_B.png-197f66787eff9bd66ed7dfe1e17b0dd7.ctex"]
 
 [params]
 

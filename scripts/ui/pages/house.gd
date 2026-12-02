@@ -13,6 +13,7 @@ const Lang = preload("res://scripts/core/lang.gd")
 const TINT = preload("res://scripts/house/tint.gdshader")
 const TINT_MUL = preload("res://scripts/house/tint_mul.gdshader")
 const OUTLINE = preload("res://scripts/house/outline.gdshader")
+const Prices = preload("res://scripts/house/prices.gd")
 const PANEL_Y := 1270.0
 const WALL_TILE := 190.0     # on-screen size of one wallpaper repeat
 const FLOOR_TILE := 230.0
@@ -54,7 +55,8 @@ func setup(owner_app, _args: Dictionary) -> void:
 	var top := Kit.band(self, 0.0)
 	top.position.y = Kit.header_shift(80.0)
 	var back := Kit.back_button(top, Rect2(18, 14, 131, 132))
-	back.pressed.connect(func(): app.goto("home"))
+	# The living room is entered from the garden (1.2.1) and goes back to it.
+	back.pressed.connect(func(): app.goto("yard"))
 	var title_rect := Rect2((1080 - 590) / 2.0, 13, 590, 170)
 	Kit.art(top, "popup_ribbon", title_rect)
 	Kit.ribbon_title(top, "我的糖果屋", title_rect)
@@ -416,17 +418,42 @@ func _pattern(slot_id: String, parent: Control, face: Dictionary, item: Dictiona
 	hit[slot_id].append(pts)
 	var poly := Polygon2D.new()
 	poly.polygon = pts
-	var t := _house_tex(item.id)
+	var t := _house_tex(String(item.get("room_art", item.id)))
+	if t and item.has("room_art"):
+		# 1.2.1: walls and floor are painted on the empty room itself
+		# (art/room_<style>: the room's walls-and-floor box from
+		# "room_art_at", at canvas scale), cut out along this face and drawn
+		# as painted, light and shadow included, not tiled. A wall and a
+		# floor of different styles still meet cleanly: they never overlap.
+		var at := Vector2(item.room_art_at[0], item.room_art_at[1])
+		var uv_room := PackedVector2Array()
+		for p in pts:
+			uv_room.append(p - at)
+		poly.texture = t
+		poly.uv = uv_room
+		parent.add_child(poly)
+		drawn[slot_id].append(poly)
+		return
 	if t:
 		var ax := Vector2(face.ax[0], face.ax[1])
 		var ay := Vector2(face.ay[0], face.ay[1])
 		var base := Vector2(face.base[0], face.base[1])
-		var k := Vector2(t.get_width(), t.get_height()) / tile
+		# An item may set its own repeat on screen ("tile" wide, "tile_h"
+		# high); a wallpaper with a wainscot sets "floor_anchor" so the
+		# picture's bottom edge sits on the floor line and its top on the
+		# ceiling (1.2.1 redesign: calm walls, big repeats).
+		var tw: float = float(item.get("tile", tile))
+		var th: float = float(item.get("tile_h", tw))
+		var k := Vector2(t.get_width() / tw, t.get_height() / th)
+		var flip: bool = item.get("floor_anchor", false)
 		var uv := PackedVector2Array()
 		var det := ax.x * ay.y - ax.y * ay.x
 		for p in pts:
 			var d := p - base
-			uv.append(Vector2((d.x * ay.y - d.y * ay.x) / det, (ax.x * d.y - ax.y * d.x) / det) * k)
+			var q := Vector2((d.x * ay.y - d.y * ay.x) / det, (ax.x * d.y - ax.y * d.x) / det) * k
+			if flip:
+				q.y = t.get_height() - q.y
+			uv.append(q)
 		poly.texture = t
 		poly.uv = uv
 		poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -822,12 +849,22 @@ func _open_drawer(slot_id: String) -> void:
 					child.position = Vector2.ZERO
 					child.size = state.size
 			card.add_child(state)
+		elif Prices.item(it) < 0:
+			# Not priced yet (producer to decide): it can be tried on only.
+			var soon := Kit.pill("即将上架", "cream", Vector2(220, 64))
+			soon.position = Vector2(48, 252)
+			soon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			for child in soon.get_children():
+				if child is Label:
+					child.add_theme_font_size_override("font_size", 34)
+					Kit.shrink_to_fit(child, 180)
+			card.add_child(soon)
 		else:
 			var price_base := Kit.pill("", "cream", Vector2(220, 64))
 			price_base.position = Vector2(48, 252)
 			price_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card.add_child(price_base)
-			var price_text := str(int(it.price))
+			var price_text := str(Prices.item(it))
 			var price_label := Kit.text_at(card, price_text, Rect2(0, 254, 150, 58), 40, Kit.BROWN)
 			var text_width: float = price_label.get_theme_font("font").get_string_size(price_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 			# Keep the coin and three/four-digit amount together in the same pill.
@@ -841,8 +878,8 @@ func _open_drawer(slot_id: String) -> void:
 			for k in cards.size():
 				(cards[k] as Control).modulate = Color(1.15, 1.15, 1.15) if k == i else Color(0.92, 0.92, 0.92)
 			_show_preview(slot_id, it.id, color)
-			_set_pill(confirm, "使用" if owned else "购买", "" if owned else str(int(it.price)))
-			confirm.visible = current.get("item", "") != it.id)
+			_set_pill(confirm, "使用" if owned else "购买", "" if owned else str(Prices.item(it)))
+			confirm.visible = current.get("item", "") != it.id and (owned or Prices.item(it) >= 0))
 	confirm.pressed.connect(func(): _buy(slot_id))
 
 func _set_pill(b: TextureButton, text: String, price: String) -> void:
@@ -875,8 +912,10 @@ func _buy(slot_id: String) -> void:
 	var before: int = app.profile.house_progress(room).x
 	if not app.profile.house_place(room.id, slot_id, it):
 		app.sound.play("nope")
+		# Say why before the coin shop opens over the room.
 		if app.uses_unified_shop():
 			app.open_shop("coins")
+			app.toast(tr("金币不足"))
 		else:
 			_say("金币不足")
 		return

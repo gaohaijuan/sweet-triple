@@ -53,3 +53,14 @@
 - 价格表与完成奖励(500 金币 + 撤回/移出/洗牌各 1)照 2026-11-09 提案,写在 data/house.json。
 - 美术:sweet-house-room(空客厅底图、墙纸/地板花样、界面小件)与 sweet-house-items(27 件家具)两个 Codex 会话并行出图。
 - 实现:scripts/ui/pages/house.gd(房间分层、空位“+”、选中工具、商店抽屉、换色面板、落位动画、完成前后对比+奖励);换色用 scripts/house/tint*.gdshader 按主材质色相替换;存档 profile.data.house。截图走查 tools/house_shots.gd。
+
+## 9. 1.2.1 客厅墙地重做 + 庭院(主人 2026-12-02)
+- **墙纸地板**:旧花纹墙纸和格子太乡村,换成整面画好的三套墙地(room_A/B/C,`room_art` 按墙/地多边形裁,不再平铺):草莓奶护墙板 / 香草素墙 / 蜜桃珍珠墙,粉白大格地板 / 浅蜂蜜木地板 / 奶油大方砖地板。价格沿用 200/520/1170。
+- **窗帘**:绿格子短帘(curtain_bow)删掉,买过的老玩家一次性退 160 金币(profile `RETIRED_HOUSE_ITEMS`)。新增第三款薄荷蝴蝶结窗帘 curtain_mint_garden(L/B 两窗,第 11 版实测挂点)。
+- **庭院**(美术第 11 版,`data/yard.json` 由 `tools/art/yard_build.py` 从 zone_manifest.json 生成,SHA-256 c4b7c382…):
+  - 入口:首页“糖果屋”→ 庭院(scripts/ui/pages/yard.gd)→ 点小屋或“进屋装修”进客厅;客厅返回键回庭院。
+  - 画面:院图 1080×1620 放在 1080×1920 画布 (0,150),不缩放;底板、小屋(z5)、休闲区(10)、小花园区(20)、瀑布假山区(30)、游乐区(40)各一张原尺寸 PNG 放在裁切左上角。贴图无损、无 mipmap、关 fix_alpha_border(assets/yard/*.import)。高屏手机院图外的上下区域用底板最外 56 行来回镜像并淡向平均色(scripts/house/edge_fill.gdshader)。
+  - 小屋外观跟客厅墙纸走,不单独收费:没贴墙纸或草莓墙 → 草莓奶油小屋,香草墙 → 姜饼糖果小屋,蜜桃墙 → 冰淇淋威化小屋。客厅原有“房屋造型”槽位和老玩家已买的房壳不动。
+  - 四个区各**整区买一次**,之后三款和空地随时免费切换,切一区其他区不变;点击按清单多边形判定,中央步道不算任何区。存档 `house.yard = {owned: [...], style: {zone: A/B/C/empty}}`,老存档没有这个字段 = 空院。庭院不计入客厅 10 位装修度和奖励。
+- **未定价格**:四个区和薄荷窗帘的价格还没定,集中在 `data/house_prices.json`(null = 只能试摆,不显示购买,不会变成 0)。调试包可放 `user://house_test_prices.json` 用测试价走购买流程;`scripts/house/prices.gd`。
+- **验收**:`tools/yard_shots.gd` 在真游戏里走首页入口、客厅抽屉买墙、庭院抽屉买区,存五个状态(AAAA 草莓墙 / BBBB 香草墙 / CCCC 蜜桃墙 / EEEE 初始 / ACBA 初始)的带界面帧和无界面帧,再用美术给的 verify_game_frames.py 逐像素比对;`tests/yard_tests.gd` 测买卖规则、老存档、贴图尺寸和导入设置。

@@ -192,7 +192,9 @@ func _fifty_star_house_budget() -> void:
 	var room: Dictionary = house.rooms[0]
 	var total_price := 0
 	for slot in room.slots:
-		var item: Dictionary = slot.items[slot.items.size() - 1]
+		# The dearest style on sale (an unpriced new style is not for sale).
+		var priced: Array = slot.items.filter(func(it): return it.get("price") != null)
+		var item: Dictionary = priced[priced.size() - 1]
 		total_price += int(item.price)
 		check(p.house_place(room.id, slot.id, item), "fifty three-star wins fund highest-price %s without other spending" % slot.id)
 	check(total_price == 12090 and p.data.coins == 42, "highest-price room is just affordable at fifty with a forty-two-coin reserve")
@@ -223,12 +225,16 @@ func _house_budget(doubled: bool) -> void:
 	var before: int = p.data.coins
 	var total_price := 0
 	var room: Dictionary = house.rooms[0]
+	# Everything on sale: 29 pieces since the mint gingham curtain (160) left
+	# in 1.2.1; its unpriced replacement is not for sale yet.
 	for slot in room.slots:
 		for item in slot.items:
+			if item.get("price") == null:
+				continue
 			total_price += int(item.price)
 			check(p.house_place(room.id, slot.id, item), "hundred-level mixed run can collect %s / double=%s" % [item.id, str(doubled)])
-	check(total_price == 19870 and p.data.coins == before - 19870 and p.data.coins == (42744 if doubled else 4787), "collecting all thirty decorations leaves a positive reserve before completion rewards")
-	check(p.data.house.owned.size() == 30 and p.house_progress(room) == Vector2i(10, 10), "hundred-level mixed run owns all thirty items and fills all ten slots")
+	check(total_price == 19710 and p.data.coins == before - 19710 and p.data.coins == (42904 if doubled else 4947), "collecting every decoration on sale leaves a positive reserve before completion rewards")
+	check(p.data.house.owned.size() == 29 and p.house_progress(room) == Vector2i(10, 10), "hundred-level mixed run owns every piece on sale and fills all ten slots")
 	var remaining: int = p.data.coins
 	var reward := p.claim_house_reward(room)
 	check(int(reward.get("coins", 0)) == 500 and p.data.coins == remaining + 500 and p.claim_house_reward(room).is_empty(), "room completion grants its unchanged reward once after all purchases")

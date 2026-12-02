@@ -237,7 +237,14 @@ func _house() -> void:
 	var room: Dictionary = house.rooms[0]
 	check(room.slots.size() == 10 and house.colors.size() == 8, "living room has 10 slots and 8 colours")
 	for s in room.slots:
-		check(s.items.size() == 3 and int(s.items[0].price) < int(s.items[1].price) and int(s.items[1].price) < int(s.items[2].price), "%s: three items, prices rising" % s.id)
+		# Three styles each; the mint bow curtain (1.2.1) replaced the mint
+		# gingham one and waits for its price (data/house_prices.json).
+		var want := 3
+		var rising := true
+		var priced: Array = s.items.filter(func(it): return it.get("price") != null)
+		for i in range(1, priced.size()):
+			rising = rising and int(priced[i - 1].price) < int(priced[i].price)
+		check(s.items.size() == want and rising, "%s: %d items, prices rising" % [s.id, want])
 	var p := fresh()
 	var sofa: Dictionary = room.slots[3]
 	p.data.coins = 1200
@@ -366,6 +373,10 @@ func _early_rewards_and_purchase_compatibility() -> void:
 	for room in house.rooms:
 		for slot in room.slots:
 			for item in slot.items:
+				if not previous_house_prices.has(item.id):
+					# New since the +30% repricing: no price until the producer sets one.
+					check(item.get("price") == null and Profile.Prices.item(item) < 0 and not fresh().house_place(room.id, slot.id, item), "%s waits for its price" % item.id)
+					continue
 				var expected := ceili(float(previous_house_prices[item.id]) * 13.0 / 100.0) * 10
 				check(int(item.price) == expected, "%s furniture price is +30 percent rounded up to ten" % item.id)
 				var p := fresh()
@@ -378,6 +389,26 @@ func _early_rewards_and_purchase_compatibility() -> void:
 				check(not p.house_place(room.id, slot.id, item) and p.data.coins == expected - 1 and not p.house_owns(item.id), "%s unowned furniture cannot be bought below new price" % item.id)
 				p.data.coins = expected
 				check(p.house_place(room.id, slot.id, item) and p.data.coins == 0 and p.house_owns(item.id), "%s newly bought furniture charges new price once" % item.id)
+	# 1.2.1: the mint gingham curtain left the game; its owners get 160 back once.
+	var retired_path := "user://retired_curtain.json"
+	var had := Profile.new(economy, retired_path)
+	had.load_or_create(1_800_000_000)
+	had.data.coins = 500
+	had.data.house = {"placed": {"living": {"curtain": {"item": "curtain_bow", "color": -1}, "sofa": {"item": "sofa_cream", "color": -1}}}, "owned": ["curtain_bow", "sofa_cream"], "rewarded": [], "stowed": {}}
+	had.save()
+	var back := Profile.new(economy, retired_path)
+	back.load_or_create(1_800_000_010)
+	check(back.data.coins == 660, "retired curtain: its 160 coins come back (got %d)" % back.data.coins)
+	check(not back.house_owns("curtain_bow") and back.house_slot("living", "curtain").is_empty(), "retired curtain: no longer owned or hanging")
+	check(back.house_slot("living", "sofa").get("item", "") == "sofa_cream", "retired curtain: the other pieces stay")
+	back.save()
+	var again := Profile.new(economy, retired_path)
+	again.load_or_create(1_800_000_020)
+	check(again.data.coins == 660, "retired curtain: refunded only once")
+	for room in house.rooms:
+		for slot in room.slots:
+			for item in slot.items:
+				check(item.id != "curtain_bow", "retired curtain is gone from data/house.json")
 	var legacy_path := "user://economy_upgrade_legacy.json"
 	var legacy := Profile.new(economy, legacy_path)
 	legacy.load_or_create(1_800_000_000)
