@@ -291,8 +291,14 @@ func _run() -> void:
 		check(rv.rescue_layer != null and rv.state.hold.is_empty(), "taps elsewhere do nothing during the lesson")
 		var tray_before: int = rv.state.tray.size()
 		tap.position = rv.booster_buttons.move_out.button.get_global_rect().get_center() - rv.rescue_layer.global_position
-		rv.rescue_layer.gui_input.emit(tap)
+		var layer: Control = rv.rescue_layer
+		layer.gui_input.emit(tap)
+		var touch := InputEventScreenTouch.new()
+		touch.pressed = false
+		touch.position = tap.position
+		layer.gui_input.emit(touch)
 		check(rv.rescue_layer == null and rv.state.hold.size() == mini(3, tray_before) and int(rv.gifts.get("move_out", 0)) == 0 and app.profile.booster_count("move_out") == stock, "the move-out key works, free, without touching the inventory")
+		check(not app.popups.is_open(), "a tap's second (emulated) event opens no shortage prompt")
 	check(not rv._rescue_due(), "the lesson is taught once per player")
 	await _dispose(app)
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures, "environment": "Actual App, authored level-6 GameState, GameView, Popups and saved Profile; injected ad callbacks; isolated QA profiles only"}

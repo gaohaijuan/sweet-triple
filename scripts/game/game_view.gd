@@ -1373,7 +1373,9 @@ func _refresh_gift_tags() -> void:
 		if gift_tags.has(kind):
 			gift_tags[kind].visible = left
 			var b: Control = booster_buttons[kind].button
-			gift_tags[kind].position = b.position + Vector2(-22, -10)
+			# By the button's place on screen: on Android the buttons sit in
+			# their own fitted band (qa-121 73: the tag was 300 px off).
+			gift_tags[kind].global_position = b.get_global_rect().position + Vector2(-22, -10) * b.get_global_transform().get_scale()
 
 func _animate_back(id: int, to: String) -> void:
 	var v: Control = views[id]
@@ -1852,6 +1854,10 @@ func _teach_rescue() -> void:
 	dim.gui_input.connect(func(ev: InputEvent):
 		var up: bool = (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed) \
 			or (ev is InputEventScreenTouch and not ev.pressed)
+		# Android sends a touch and its emulated click for one tap: the first
+		# ends the lesson, the second must not spend a use (qa-121 73).
+		if rescue_layer != dim:
+			return
 		if up and b.get_global_rect().has_point(dim.get_global_transform() * ev.position):
 			_end_rescue()
 			_on_booster("move_out"))
@@ -2087,7 +2093,9 @@ func _show_lose() -> void:
 			_analytics().level_lost(int(levels[level_index].id), reason)
 		var texts := {"tray": ["托盘满了", "再想想顺序吧"], "candle": ["蜡烛烧完了", "下次早点把蜡烛拿走"], "stuck": ["没有可以拿的了", "冰块和锁挡住了去路"]}
 		var tx: Array = texts.get(reason, texts.tray)
-		var can_revive := revives_left > 0 and (state.can_undo() if reason == "candle" else state.can_move_out())
+		# With the hold row already full (an earlier move-out) the revive takes back
+		# the last pick instead (qa-121 73).
+		var can_revive := revives_left > 0 and (state.can_undo() if reason == "candle" else (state.can_move_out() or state.can_undo()))
 		get_tree().create_timer(0.35).timeout.connect(func():
 			app.popups.lose(level_index, tx[0], tx[1], can_revive, _revive, _give_up,
 				not revived and app.profile.in_protection(int(levels[level_index].id))))
@@ -2130,7 +2138,7 @@ func _revive() -> void:
 	revives_left -= 1
 	if _analytics():
 		_analytics().level_revived(int(levels[level_index].id))
-	if state.lose_reason() == "candle" and state.can_undo():
+	if state.can_undo() and (state.lose_reason() == "candle" or not state.can_move_out()):
 		var u := state.undo()
 		if u.ok:
 			_animate_back(u.id, u.to)
