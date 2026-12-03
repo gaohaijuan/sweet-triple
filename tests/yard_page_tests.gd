@@ -49,10 +49,18 @@ func _open_yard():
 func _run() -> void:
 	var yard: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/yard.json"))
 	var at := Vector2(yard.house.at[0], yard.house.at[1])
-	check(at.y < 0.0, "the house reaches above the garden's top edge")
 	var app = await _open_yard()
 	var page = app.page
 	var roof: Control = page.scene.get_node_or_null("RoofHit")
+	if at.y >= 0.0:
+		# The approved house (art v11) stays inside the garden: no strip needed.
+		check(roof == null, "no roof strip when the house stays inside the garden")
+		await process_frame
+		app.queue_free()
+		await process_frame
+		print(JSON.stringify({"checks": checks, "failures": failures.size(), "errors": failures}))
+		quit(0 if failures.is_empty() else 1)
+		return
 	check(roof != null and roof.position == at and roof.size == Vector2(yard.house.size[0], -at.y) and roof.mouse_filter == Control.MOUSE_FILTER_STOP, "a tap strip covers the house above y = 0")
 	if roof != null:
 		var img: Image = page.house_node.texture.get_image()
