@@ -92,6 +92,9 @@ func _fixture(lives: int, lost := true, coins := 400):
 	root.add_child(app)
 	await process_frame
 	app.popups.close_all()
+	# These cases test paying for and recovering lives on authored level 6;
+	# keep the grace period at its old five levels so level 6 still costs one.
+	app.economy.lives.free_until_level = 5
 	app.profile = Profile.new(app.economy, qa_root.path_join("case-%d-profile.json" % fixture_index))
 	app.profile.data = app.profile._fresh(app.now())
 	app.profile.data.unlocked = 6
@@ -232,6 +235,16 @@ func _run() -> void:
 	start.pressed.emit()
 	check(app.page_name == "home" and app.profile.lives(app.now()) == 0 and _button(app.popup_layer, "+1 体力") != null, "start confirmation rechecks lives instead of bypassing admission")
 	await _dispose(app)
+	# Baseline 61: hidden easing after losing the same level again and again.
+	const GS = preload("res://scripts/core/game_state.gd")
+	for case in [[1, false, GS.TRAY_SIZE, 1], [2, false, GS.TRAY_SIZE + 1, 1], [4, false, GS.TRAY_SIZE + 1, 2], [2, true, GS.TRAY_SIZE + 1, 2]]:
+		app = await _fixture(5, false)
+		app.profile.data.failures = {"level": 6, "count": case[0], "gift_pending": false, "reason": "tray"}
+		app.goto("game", {"level": 5, "start_boosters": {"extra_slot": case[1]}})
+		await process_frame
+		var v = app.page.view
+		check(v.state.tray_size == case[2] and v.revives_left == case[3], "%d losses (extra slot bought: %s) ease to %d slots, %d revives" % case)
+		await _dispose(app)
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures, "environment": "Actual App, authored level-6 GameState, GameView, Popups and saved Profile; injected ad callbacks; isolated QA profiles only"}
 	if report_path != "":
 		var file := FileAccess.open(report_path, FileAccess.WRITE)

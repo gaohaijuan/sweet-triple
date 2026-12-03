@@ -1182,20 +1182,39 @@ func win(index: int, stars: int, coins: int, on_next: Callable) -> void:
 			on_next.call())
 	Kit.finish_popup(info, 87.0)
 
-## Loss: revive by coins or ad once per level, or restart / go home (costs a life).
-func lose(index: int, title: String, subtitle: String, can_revive: bool, revive: Callable, give_up: Callable) -> void:
+## Loss: revive by ad or coins once per level, or restart / go home (costs a
+## life). `free`: the beginner's first revive of an attempt (studio baseline
+## 61) offers only a free revive. Otherwise the ad revive leads (baseline 62),
+## the coin revive below it - first when no ad can be offered today.
+func lose(index: int, title: String, subtitle: String, can_revive: bool, revive: Callable, give_up: Callable, free := false) -> void:
 	# Mockup M12_A: panel 932 wide at (73, 412); body origin (143, 482).
 	var info := _make(title, false, 932.0)
 	var leaving := [false]
 	var o := Vector2(143, 482)
-	var dy := 0.0 if can_revive else -330.0
+	var dy := (-171.0 if free else 0.0) if can_revive else -330.0
 	var box := _abs_body(info, 70, 1030 + dy)
 	Kit.art(box, "macaron_cry", Rect2(Vector2(357, 479) - o, Vector2(352, 296)), "呜呜", Color("#F8BBD0"))
 	var desc := Kit.text_at(box, "移出 3 块甜点,继续挑战!" if can_revive else subtitle, Rect2(Vector2(172, 795) - o, Vector2(736, 66)), 64, Kit.BROWN)
 	desc.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if can_revive:
+	var first := Rect2(Vector2(172, 892) - o, Vector2(720, 154))
+	var second := Rect2(Vector2(171, 1063) - o, Vector2(723, 157))
+	if can_revive and free:
+		_pill_at(box, "免费复活", "pink", first, func():
+			if leaving[0]:
+				return
+			leaving[0] = true
+			close(info)
+			revive.call())
+	elif can_revive:
 		var price := int(app.economy.revive_price)
-		_pill_at(box, Lang.t("%d 金币复活") % price, "pink", Rect2(Vector2(172, 892) - o, Vector2(720, 154)), func():
+		var ad_first: bool = app.ads.can_offer_rewarded("revive")
+		_ad_pill_at(box, "看广告复活", "revive", first if ad_first else second, func():
+			if leaving[0]:
+				return
+			leaving[0] = true
+			close(info)
+			revive.call())
+		_pill_at(box, Lang.t("%d 金币复活") % price, "pink", second if ad_first else first, func():
 			if leaving[0]:
 				return
 			if app.profile.spend(price):
@@ -1207,12 +1226,6 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 				app.open_shop("coins")
 			else:
 				app.toast("金币不足"), "coin_small")
-		_ad_pill_at(box, "看广告复活", "revive", Rect2(Vector2(171, 1063) - o, Vector2(723, 157)), func():
-			if leaving[0]:
-				return
-			leaving[0] = true
-			close(info)
-			revive.call())
 	var y := 1246 + dy
 	_pill_at(box, "重新开始", "cream", Rect2(Vector2(172, y) - o, Vector2(723, 173)), func():
 		if leaving[0]:

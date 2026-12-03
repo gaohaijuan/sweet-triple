@@ -81,7 +81,7 @@
   "max": 5,
   "regen_seconds": 1800,
   "refill_price": 200,
-  "free_until_level": 5
+  "free_until_level": 10
  },
  "checkin": [
   {

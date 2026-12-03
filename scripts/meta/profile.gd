@@ -66,7 +66,7 @@ func _fresh(now: int) -> Dictionary:
 		"daily_coin_ad": {},
 		"first_day": "",
 		"last_interstitial": 0, "levels_since_ad": 0,
-		"failures": {"level": 0, "count": 0, "gift_pending": false}, "perfect_chests": [],
+		"failures": {"level": 0, "count": 0, "gift_pending": false, "reason": ""}, "gifted_levels": {}, "perfect_chests": [],
 		"house": {"placed": {}, "owned": [], "rewarded": []},
 		"offers": {}, "offers_seen": [],
 		"age_band": "",
@@ -220,7 +220,10 @@ func _normalize() -> void:
 		"level": maxi(0, int(failures.get("level", 0))),
 		"count": maxi(0, int(failures.get("count", 0))),
 		"gift_pending": bool(failures.get("gift_pending", false)),
+		"reason": String(failures.get("reason", "")),
 	}
+	var old_gifted: Variant = data.get("gifted_levels", {})
+	data.gifted_levels = old_gifted if old_gifted is Dictionary else {}
 	# Until the player picks a language in settings the game follows the
 	# device ("" = system); saves from before the picker followed "en".
 	if not bool(data.settings.get("lang_chosen", false)):
@@ -415,7 +418,12 @@ func next_life_in(now: int) -> int:
 	return int(economy.lives.regen_seconds) - (now - data.lives_at)
 
 func level_costs_life(level_id: int) -> bool:
-	return level_id > int(economy.lives.free_until_level)
+	return not in_protection(level_id)
+
+## Levels 1..free_until_level are the beginner's grace period (studio baseline
+## 61): no life lost, the first revive of an attempt is free.
+func in_protection(level_id: int) -> bool:
+	return level_id <= int(economy.lives.free_until_level)
 
 ## Called when a level is lost (wins never cost a life).
 func lose_life(now: int, level_id: int) -> void:
@@ -464,22 +472,27 @@ func record_win(level_id: int, stars: int, difficulty := "normal") -> int:
 		data.tutorial_done = true
 	var coins := win_reward(level_id, stars, difficulty)
 	add_coins(coins)
-	data.failures = {"level": 0, "count": 0, "gift_pending": false}
+	data.failures = {"level": 0, "count": 0, "gift_pending": false, "reason": ""}
 	return coins
 
 # ---------------------------------------------------------------- comeback gifts
 
 const GIFT_KINDS := ["undo", "move_out", "shuffle"]
+## The use that answers each way of losing (studio baseline 61).
+const GIFT_FOR_REASON := {"tray": "move_out", "candle": "undo", "stuck": "shuffle"}
 
-## A genuinely failed level grants at most one random use on its next retry.
-## The ticket is consumed when that attempt starts, not when the gift is used.
-## The caller must record only a loss, never a voluntary restart or exit.
-func note_failure(level_id: int) -> void:
+## A genuinely failed level grants one use, matched to how it was lost, on its
+## next retry - once per level ever. The ticket is consumed when that attempt
+## starts, not when the gift is used. The caller must record only a loss,
+## never a voluntary restart or exit.
+func note_failure(level_id: int, reason := "") -> void:
 	if level_id < 1:
 		return
 	var f: Dictionary = data.get("failures", {})
 	var count := int(f.get("count", 0)) if int(f.get("level", 0)) == level_id else 0
-	data.failures = {"level": level_id, "count": count + 1, "gift_pending": true}
+	var gifted: Dictionary = data.get("gifted_levels", {})
+	data.failures = {"level": level_id, "count": count + 1,
+		"gift_pending": not gifted.has(str(level_id)), "reason": reason}
 
 func gift_count(level_id: int) -> int:
 	var f: Dictionary = data.get("failures", {})
@@ -493,6 +506,12 @@ func claim_retry_gift(level_id: int, rng: RandomNumberGenerator) -> Dictionary:
 	if gift_count(level_id) == 0:
 		return {}
 	data.failures.gift_pending = false
+	var gifted: Dictionary = data.get("gifted_levels", {})
+	gifted[str(level_id)] = true
+	data.gifted_levels = gifted
+	var kind := String(GIFT_FOR_REASON.get(String(data.failures.get("reason", "")), ""))
+	if kind != "":
+		return {kind: 1}
 	var picked := pick_gifts(1, rng)
 	return {picked[0]: 1} if not picked.is_empty() else {}
 
@@ -501,6 +520,15 @@ static func pick_gifts(n: int, rng: RandomNumberGenerator) -> Array:
 	if n <= 0:
 		return []
 	return [GIFT_KINDS[rng.randi_range(0, GIFT_KINDS.size() - 1)]]
+
+## Hidden easing after repeated losses on one level (studio baseline 61):
+## 0 normally, 1 after 2 losses in a row, 2 after 4. A win clears it.
+func easing_tier(level_id: int) -> int:
+	var f: Dictionary = data.get("failures", {})
+	if int(f.get("level", 0)) != level_id:
+		return 0
+	var count := int(f.get("count", 0))
+	return 2 if count >= 4 else (1 if count >= 2 else 0)
 
 ## The chest at the end of each chapter: granted once, on the first win of
 ## levels 10, 20, ... Returns the reward, or {} when there is none.

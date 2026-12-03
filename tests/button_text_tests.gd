@@ -181,6 +181,7 @@ func _tour(lang: String) -> void:
 		"reward": func(): app.popups.reward({"coins": 120, "boosters": {"shuffle": 2}}),
 		"win": func(): app.popups.win(11, 3, 230, func(): pass),
 		"lose": func(): app.popups.lose(11, "托盘满了", "再想想顺序吧", true, func(): pass, func(): pass),
+		"lose_free": func(): app.popups.lose(2, "托盘满了", "再想想顺序吧", true, func(): pass, func(): pass, true),
 		"pause": func(): app.popups.pause(true, func(): pass, func(): pass, func(): pass),
 		"shortage": func(): app.popups.booster_shortage("shuffle", func(): pass),
 		"age": func(): app.popups.age_question(func(_b = null): pass),

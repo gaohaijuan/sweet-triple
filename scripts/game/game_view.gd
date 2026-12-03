@@ -43,6 +43,8 @@ var retry_failure_recorded := false
 var life_loss_recorded := false
 var gift_tags := {}           # booster kind -> "送" tag shown on the button
 var revived := false
+## Revives this attempt may still take (1, or 2 after repeated losses).
+var revives_left := 1
 var sound: Node
 var box_nodes: Array = []
 var jam_nodes: Array = []      # jammed tray slots, left to right
@@ -548,6 +550,7 @@ func start_level(index: int) -> void:
 	level_index = index
 	state = GameState.new(levels[index])
 	revived = false
+	revives_left = 1
 	retry_failure_recorded = false
 	life_loss_recorded = false
 	if _analytics():
@@ -557,6 +560,17 @@ func start_level(index: int) -> void:
 		state.boosters = {"undo": 9999, "move_out": 9999, "shuffle": 9999, "magnet": 1 if start_boosters.get("magnet", false) else 0}
 		if start_boosters.get("extra_slot", false):
 			state.tray_size = GameState.TRAY_SIZE + 1
+		# Hidden easing after losing this level again and again (studio
+		# baseline 61): tier 1 adds the eighth slot (or, when it was bought,
+		# a second revive); tier 2 also allows the second revive.
+		var ease: int = app.profile.easing_tier(int(levels[index].id)) if debug_demo == "" else 0
+		if ease >= 1:
+			if state.tray_size == GameState.TRAY_SIZE:
+				state.tray_size = GameState.TRAY_SIZE + 1
+			else:
+				revives_left = 2
+		if ease >= 2:
+			revives_left = 2
 	gifts = {}
 	if app and debug_demo == "":
 		var grng := RandomNumberGenerator.new()
@@ -1960,9 +1974,10 @@ func _show_lose() -> void:
 			_analytics().level_lost(int(levels[level_index].id), reason)
 		var texts := {"tray": ["托盘满了", "再想想顺序吧"], "candle": ["蜡烛烧完了", "下次早点把蜡烛拿走"], "stuck": ["没有可以拿的了", "冰块和锁挡住了去路"]}
 		var tx: Array = texts.get(reason, texts.tray)
-		var can_revive := not revived and (state.can_undo() if reason == "candle" else state.can_move_out())
+		var can_revive := revives_left > 0 and (state.can_undo() if reason == "candle" else state.can_move_out())
 		get_tree().create_timer(0.35).timeout.connect(func():
-			app.popups.lose(level_index, tx[0], tx[1], can_revive, _revive, _give_up))
+			app.popups.lose(level_index, tx[0], tx[1], can_revive, _revive, _give_up,
+				not revived and app.profile.in_protection(int(levels[level_index].id))))
 		return
 	var tw := create_tween()
 	var rest_x: float = hud.tray.position.x
@@ -1999,6 +2014,7 @@ func _show_lose() -> void:
 ## Revive after a loss: undo the burned-out candle pick, or park three tray tiles.
 func _revive() -> void:
 	revived = true
+	revives_left -= 1
 	if _analytics():
 		_analytics().level_revived(int(levels[level_index].id))
 	if state.lose_reason() == "candle" and state.can_undo():
@@ -2033,7 +2049,7 @@ func _give_up(where: String) -> void:
 		# Life settlement and retry gifts each belong to this attempt, not to
 		# every later press on the same failed board after cancelling a popup.
 		if state.is_lost() and not retry_failure_recorded:
-			app.profile.note_failure(int(levels[level_index].id))
+			app.profile.note_failure(int(levels[level_index].id), state.lose_reason())
 			retry_failure_recorded = true
 			changed = true
 		if changed:

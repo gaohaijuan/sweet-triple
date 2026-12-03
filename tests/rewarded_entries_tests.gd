@@ -277,12 +277,31 @@ func _coin_skip_case() -> void:
 	check(saved.data.no_ads and saved.daily_coin_ads_left(day) == 0 and saved.data.coins == before + task.amount(), "free_coins: after a restart Permanent Ad Skip, the coins and the used try are kept")
 	await _dispose(app)
 
+## Baseline 61/62: a beginner's first loss offers only the free revive; later
+## the ad revive leads, above the coin revive.
+func _free_revive_case() -> void:
+	var app = await _fixture(false)
+	var got := [0]
+	app.popups.lose(2, "托盘满了", "", true, func(): got[0] += 1, func(_why: String): pass, true)
+	var free := _button(app.popup_layer, Lang.t("免费复活"))
+	check(free != null and _button(app.popup_layer, app.popups._ad_label(OFFERS.revive)) == null, "grace period: only the free revive is offered")
+	if free != null:
+		free.pressed.emit()
+		check(got[0] == 1 and app.ads.calls == 0, "the free revive plays no video")
+	app.popups.close_all()
+	app.popups.lose(20, "托盘满了", "", true, func(): pass, func(_why: String): pass)
+	var ad := _button(app.popup_layer, app.popups._ad_label(OFFERS.revive))
+	var coin := _button(app.popup_layer, Lang.t("%d 金币复活") % int(app.economy.revive_price))
+	check(ad != null and coin != null and ad.position.y < coin.position.y, "after the grace period the ad revive is the top button")
+	await _dispose(app)
+
 func _run() -> void:
 	for kind in OFFERS:
 		await _video_case(kind)
 		await _skip_case(kind)
 	await _coin_video_case()
 	await _coin_skip_case()
+	await _free_revive_case()
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures}
 	print(JSON.stringify(report))
 	quit(0 if failures.is_empty() else 1)
