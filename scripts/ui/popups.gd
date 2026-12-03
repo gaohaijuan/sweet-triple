@@ -1245,7 +1245,8 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 			revive.call())
 	elif can_revive:
 		var price := int(app.economy.revive_price)
-		var ad_first: bool = app.ads.can_offer_rewarded("revive")
+		# Today's ad tries used up: the greyed ad pill drops below the coins.
+		var ad_first: bool = app.ads.can_offer_rewarded("revive") and app.profile.ads_left("revive", app.now()) > 0
 		_ad_pill_at(box, "看广告复活", "revive", first if ad_first else second, func():
 			if leaving[0]:
 				return

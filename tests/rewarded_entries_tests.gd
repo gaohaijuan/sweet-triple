@@ -317,6 +317,14 @@ func _free_revive_case() -> void:
 	var ad := _button(app.popup_layer, app.popups._ad_label(OFFERS.revive))
 	var coin := _button(app.popup_layer, Lang.t("%d 金币复活") % int(app.economy.revive_price))
 	check(ad != null and coin != null and ad.position.y < coin.position.y, "after the grace period the ad revive is the top button")
+	app.popups.close_all()
+	await process_frame
+	for i in int(app.economy.ad_limits.revive):
+		app.profile.note_ad("revive", app.now())
+	app.popups.lose(20, "托盘满了", "", true, func(): pass, func(_why: String): pass)
+	ad = _button(app.popup_layer, app.popups._ad_label(OFFERS.revive))
+	coin = _button(app.popup_layer, Lang.t("%d 金币复活") % int(app.economy.revive_price))
+	check(coin != null and (ad == null or coin.position.y < ad.position.y), "with today's ad tries used up the coin revive moves to the top")
 	await _dispose(app)
 
 func _run() -> void:
