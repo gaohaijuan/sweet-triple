@@ -122,6 +122,29 @@ func _fixture(lives: int, lost := true, coins := 400):
 		await process_frame
 	return app
 
+## Picks takeable desserts of kinds not yet in the tray until one slot is
+## left (so no pair can be finished). False when the board runs out first.
+func _fill_distinct(view) -> bool:
+	for step in 40:
+		var st = view.state
+		if st.capacity() - st.tray.size() == 1:
+			await create_timer(0.05).timeout
+			return true
+		var kinds := {}
+		for id in st.tray:
+			kinds[int(st.tiles[id].type)] = true
+		var pick := -1
+		for id in st.tiles:
+			var t: Dictionary = st.tiles[id]
+			if t.place == "board" and int(t.get("twin", -1)) < 0 and not kinds.has(int(t.type)) and st.can_pick(id):
+				pick = id
+				break
+		if pick < 0:
+			return false
+		view._pick(pick)
+		await create_timer(0.02).timeout
+	return false
+
 func _restart(app) -> BaseButton:
 	var restart := _button(app.popup_layer, "重新开始")
 	check(restart != null, "actual failure/pause restart button exists")
@@ -245,6 +268,33 @@ func _run() -> void:
 		var v = app.page.view
 		check(v.state.tray_size == case[2] and v.revives_left == case[3], "%d losses (extra slot bought: %s) ease to %d slots, %d revives" % case)
 		await _dispose(app)
+	# Baseline 61, our own way: the one-time rescue lesson on move-out.
+	app = await _fixture(5, false)
+	app.goto("game", {"level": 1})
+	await process_frame
+	check(await _fill_distinct(app.page.view) and app.page.view.rescue_layer == null, "level 2 never shows the rescue lesson")
+	await _dispose(app)
+	app = await _fixture(5, false)
+	app.goto("game", {"level": 2})
+	await process_frame
+	var rv = app.page.view
+	var stock: int = app.profile.booster_count("move_out")
+	check(await _fill_distinct(rv), "level 3 reaches one free slot with no pair to finish")
+	await create_timer(0.9).timeout
+	check(rv.rescue_layer != null and int(rv.gifts.get("move_out", 0)) == 1 and bool(app.profile.data.get("rescue_taught", false)), "about to be stuck: the screen dims around a free move-out")
+	if rv.rescue_layer != null:
+		var tap := InputEventMouseButton.new()
+		tap.button_index = MOUSE_BUTTON_LEFT
+		tap.pressed = false
+		tap.position = Vector2(540, 700) - rv.rescue_layer.global_position
+		rv.rescue_layer.gui_input.emit(tap)
+		check(rv.rescue_layer != null and rv.state.hold.is_empty(), "taps elsewhere do nothing during the lesson")
+		var tray_before: int = rv.state.tray.size()
+		tap.position = rv.booster_buttons.move_out.button.get_global_rect().get_center() - rv.rescue_layer.global_position
+		rv.rescue_layer.gui_input.emit(tap)
+		check(rv.rescue_layer == null and rv.state.hold.size() == mini(3, tray_before) and int(rv.gifts.get("move_out", 0)) == 0 and app.profile.booster_count("move_out") == stock, "the move-out key works, free, without touching the inventory")
+	check(not rv._rescue_due(), "the lesson is taught once per player")
+	await _dispose(app)
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures, "environment": "Actual App, authored level-6 GameState, GameView, Popups and saved Profile; injected ad callbacks; isolated QA profiles only"}
 	if report_path != "":
 		var file := FileAccess.open(report_path, FileAccess.WRITE)

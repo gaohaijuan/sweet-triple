@@ -45,6 +45,10 @@ var gift_tags := {}           # booster kind -> "送" tag shown on the button
 var revived := false
 ## Revives this attempt may still take (1, or 2 after repeated losses).
 var revives_left := 1
+## The one-time rescue lesson's dimmer (null when not showing) and the move-out
+## controls raised above it, with their old z_index.
+var rescue_layer: Control
+var rescue_raised: Array = []
 var sound: Node
 var box_nodes: Array = []
 var jam_nodes: Array = []      # jammed tray slots, left to right
@@ -551,6 +555,7 @@ func start_level(index: int) -> void:
 	state = GameState.new(levels[index])
 	revived = false
 	revives_left = 1
+	_end_rescue()
 	retry_failure_recorded = false
 	life_loss_recorded = false
 	if _analytics():
@@ -1059,6 +1064,8 @@ func _pick(id: int) -> void:
 		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.3 + later).timeout.connect(_show_win)
 	elif r.lost:
 		get_tree().create_timer(FLY_TIME + 0.05 + later).timeout.connect(_show_lose)
+	elif _rescue_due():
+		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.2 + later).timeout.connect(_teach_rescue)
 	elif levels[level_index].get("tutorial", false) and tutorial_picks < 3:
 		get_tree().create_timer(FLY_TIME + 0.4).timeout.connect(_show_hand)
 
@@ -1751,6 +1758,112 @@ func _set_star_lit(star: TextureRect, lit: bool) -> void:
 		star.texture = Art.ui("star_off") if Art.ui("star_off") else Art.ui("star")
 		star.material = null if Art.ui("star_off") else _unlit_star_material()
 		star.scale = Vector2.ONE
+
+# ---------------------------------------------------------------- rescue lesson
+
+## Studio baseline 61 done our own way (producer 2026-12-03: no new rules or
+## art, code only). From level 3 on, the first time the player is truly about
+## to be stuck - one free tray slot, no pair in the tray that a takeable
+## dessert completes, and move-out usable - the screen dims around the
+## move-out key, which is free this once. Taught once per player.
+func _rescue_due() -> bool:
+	if app == null or autoplay or debug_demo != "" or state == null or state.is_finished():
+		return false
+	if int(levels[level_index].id) < 3 or bool(app.profile.data.get("rescue_taught", false)):
+		return false
+	if state.capacity() - state.tray.size() != 1 or not state.can_move_out():
+		return false
+	var counts := {}
+	for id in state.tray:
+		var t := int(state.tiles[id].type)
+		counts[t] = int(counts.get(t, 0)) + 1
+	for id in state.tiles:
+		if int(counts.get(int(state.tiles[id].type), 0)) >= 2 and state.tiles[id].place != "tray" and state.can_pick(id):
+			return false
+	return true
+
+func _teach_rescue() -> void:
+	if _blocked() or rescue_layer != null or not _rescue_due():
+		return
+	app.profile.data.rescue_taught = true
+	gifts["move_out"] = int(gifts.get("move_out", 0)) + 1
+	app.save()
+	_hide_hand()
+	_refresh_gift_tags()
+	_refresh_hud()
+	var e: Dictionary = booster_buttons.move_out
+	var b: Control = e.button
+	var dim := ColorRect.new()
+	dim.color = Color(0.25, 0.12, 0.1, 0.62)
+	dim.size = Vector2(1080, 1920 + 2 * Kit.extra)
+	dim.position = Vector2(0, -Kit.extra)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.z_index = 50
+	add_child(dim)
+	rescue_layer = dim
+	for c in [b, e.badge, e.label, gift_tags.get("move_out")]:
+		if c is CanvasItem:
+			rescue_raised.append([c, c.z_index])
+			c.z_index = 51
+	var key := b.get_global_rect()
+	var center: Vector2 = key.get_center() - dim.global_position
+	var tip := Label.new()
+	tip.text = "用“移出”继续"
+	tip.add_theme_font_size_override("font_size", 56)
+	tip.add_theme_color_override("font_color", Color.WHITE)
+	tip.add_theme_color_override("font_outline_color", Color("#C2185B"))
+	tip.add_theme_constant_override("outline_size", 12)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tip.size = Vector2(1000, 90)
+	# In the open strip above the tray, clear of the desserts in it.
+	tip.position = Vector2(40, hud.tray.get_global_rect().position.y - dim.global_position.y - 120)
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.add_child(tip)
+	var tex := Art.ui("tutorial_hand")
+	if tex:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_SCALE
+		var side: float = layout.get("hand_size", 170)
+		pic.size = Vector2(side, side)
+		var tip_px: Array = layout.get("hand_tip", [48, 28])
+		var at := Vector2(tip_px[0], tip_px[1]) * side / tex.get_width()
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pic.z_index = 2
+		var rest := center + Vector2(40, 46) - at
+		pic.position = rest
+		dim.add_child(pic)
+		var tw := pic.create_tween().set_loops()
+		tw.tween_property(pic, "position", center - at, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.3)
+		tw.tween_property(pic, "position", rest, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_interval(0.2)
+	else:
+		var ring := PulseRing.new()
+		ring.size = key.size
+		ring.position = key.position - dim.global_position
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.z_index = 2
+		dim.add_child(ring)
+	sound.play("booster")
+	# Only the move-out key answers while the lesson shows.
+	dim.gui_input.connect(func(ev: InputEvent):
+		var up: bool = (ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed) \
+			or (ev is InputEventScreenTouch and not ev.pressed)
+		if up and b.get_global_rect().has_point(dim.get_global_transform() * ev.position):
+			_end_rescue()
+			_on_booster("move_out"))
+
+func _end_rescue() -> void:
+	for pair in rescue_raised:
+		if is_instance_valid(pair[0]):
+			pair[0].z_index = pair[1]
+	rescue_raised.clear()
+	if rescue_layer:
+		rescue_layer.queue_free()
+		rescue_layer = null
 
 # ---------------------------------------------------------------- tutorial hand
 
