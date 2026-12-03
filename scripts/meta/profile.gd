@@ -521,6 +521,25 @@ static func pick_gifts(n: int, rng: RandomNumberGenerator) -> Array:
 		return []
 	return [GIFT_KINDS[rng.randi_range(0, GIFT_KINDS.size() - 1)]]
 
+## The "+1 slot" start booster on the start prompt (producer 2026-12-03,
+## code only): "gift" the first time level 4 (the mystery tiles' first level)
+## opens - one free use, pointed at; "hint" right after this level was lost
+## to a full tray - pointed at, bought as usual; "" otherwise.
+func slot_guide(level_id: int) -> String:
+	if level_id == 4 and not bool(data.get("slot_gift_given", false)):
+		return "gift"
+	var f: Dictionary = data.get("failures", {})
+	if int(f.get("level", 0)) == level_id and String(f.get("reason", "")) == "tray":
+		return "hint"
+	return ""
+
+## Gives level 4's one free "+1 slot" (into the inventory, once per player).
+func give_slot_gift() -> void:
+	if bool(data.get("slot_gift_given", false)):
+		return
+	data.slot_gift_given = true
+	add_booster("extra_slot", 1)
+
 ## Hidden easing after repeated losses on one level (studio baseline 61):
 ## 0 normally, 1 after 2 losses in a row, 2 after 4. A win clears it.
 func easing_tier(level_id: int) -> int:

@@ -211,6 +211,17 @@ func _comeback_gifts() -> void:
 	check(p.easing_tier(40) == 2 and p.easing_tier(41) == 0, "four losses ease two tiers, on that level only")
 	p.record_win(40, 1)
 	check(p.easing_tier(40) == 0, "a win clears the easing")
+	# The "+1 slot" guide: level 4 gives one once; a full-tray loss points at it.
+	var q := fresh()
+	var slots := q.booster_count("extra_slot")
+	check(q.slot_guide(4) == "gift" and q.slot_guide(3) == "", "level 4's start prompt gifts a +1 slot")
+	q.give_slot_gift()
+	q.give_slot_gift()
+	check(q.booster_count("extra_slot") == slots + 1 and q.slot_guide(4) == "", "the +1 slot gift comes once per player")
+	q.note_failure(7, "candle")
+	check(q.slot_guide(7) == "", "a candle loss does not point at +1 slot")
+	q.note_failure(7, "tray")
+	check(q.slot_guide(7) == "hint" and q.slot_guide(8) == "", "a full-tray loss points at +1 slot on that level")
 	check(not p.level_costs_life(10) and p.level_costs_life(11) and p.in_protection(10) and not p.in_protection(11), "levels 1-10 are the grace period")
 	var rng := RandomNumberGenerator.new()
 	for n in 3:

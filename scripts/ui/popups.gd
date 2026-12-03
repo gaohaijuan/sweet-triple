@@ -647,8 +647,14 @@ func level_start(index: int) -> void:
 		Kit.text_at(box, "困难" if tag == "hard" else "超难", Rect2(Vector2(459, 571) - o, Vector2(166, 64)), 60, Kit.CREAM, Color("#A9171C") if tag == "hard" else Color("#5E1A78"), 8)
 	Kit.text_at(box, "选择开局道具", Rect2(Vector2(286, 716) - o, Vector2(515, 72)), 62, Kit.BROWN)
 	var chosen := {}
-	_booster_card(box, Rect2(Vector2(104, 810) - o, Vector2(420, 485)), "extra_slot", "多一格", "icon_extra_slot", Rect2(45, 101, 337, 177), chosen)
+	var guide: String = app.profile.slot_guide(level_id)
+	if guide == "gift":
+		app.profile.give_slot_gift()
+		app.save()
+	var slot_card := _booster_card(box, Rect2(Vector2(104, 810) - o, Vector2(420, 485)), "extra_slot", "多一格", "icon_extra_slot", Rect2(45, 101, 337, 177), chosen)
 	_booster_card(box, Rect2(Vector2(546, 811) - o, Vector2(420, 485)), "magnet", "磁铁", "icon_magnet", Rect2(39, 33, 339, 279), chosen)
+	if guide != "":
+		_point_at_card(slot_card)
 	var cost_life: bool = app.profile.level_costs_life(level_id)
 	var start := Kit.pill("开始", "pink", Vector2(624, 194))
 	start.position = Vector2(218, 1354) - o
@@ -686,7 +692,7 @@ func level_start(index: int) -> void:
 	Kit.finish_popup(info, 80.0)
 
 ## A start-booster card: owned count badge, or the coin price when none left.
-func _booster_card(parent: Control, rect: Rect2, kind: String, title: String, icon: String, icon_rect: Rect2, chosen: Dictionary) -> void:
+func _booster_card(parent: Control, rect: Rect2, kind: String, title: String, icon: String, icon_rect: Rect2, chosen: Dictionary) -> Button:
 	var card := Button.new()
 	card.toggle_mode = true
 	card.flat = true
@@ -724,6 +730,38 @@ func _booster_card(parent: Control, rect: Rect2, kind: String, title: String, ic
 			chosen[kind] = true
 		else:
 			chosen.erase(kind))
+	return card
+
+## The tutorial hand taps a start-booster card until it is picked (the
+## "+1 slot" guide, producer 2026-12-03).
+func _point_at_card(card: Button) -> void:
+	var tex := Kit.tex("tutorial_hand")
+	if tex == null:
+		return
+	var game_layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/layout.json"))
+	var side: float = game_layout.get("hand_size", 170)
+	var tip_px: Array = game_layout.get("hand_tip", [48, 28])
+	var tip := Vector2(tip_px[0], tip_px[1]) * side / tex.get_width()
+	var pic := TextureRect.new()
+	pic.name = "CardHand"
+	pic.texture = tex
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.size = Vector2(side, side)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.get_parent().add_child(pic)
+	var target := card.position + Vector2(card.size.x * 0.62, card.size.y * 0.42) - tip
+	var rest := target + Vector2(40, 46)
+	pic.position = rest
+	var tw := pic.create_tween().set_loops()
+	tw.tween_property(pic, "position", target, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.3)
+	tw.tween_property(pic, "position", rest, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(0.2)
+	# After the card's own handler: a pick it refused (no coins) keeps the hand.
+	card.toggled.connect(func(_on):
+		if card.button_pressed and is_instance_valid(pic):
+			pic.queue_free())
 
 # ---------------------------------------------------------------- lives
 

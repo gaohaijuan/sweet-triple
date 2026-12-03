@@ -277,6 +277,30 @@ func _coin_skip_case() -> void:
 	check(saved.data.no_ads and saved.daily_coin_ads_left(day) == 0 and saved.data.coins == before + task.amount(), "free_coins: after a restart Permanent Ad Skip, the coins and the used try are kept")
 	await _dispose(app)
 
+func _find(node: Node, wanted: String) -> Node:
+	if node.name == wanted and not node.is_queued_for_deletion(): return node
+	for child in node.get_children():
+		var r := _find(child, wanted)
+		if r != null: return r
+	return null
+
+## The "+1 slot" guide on the start prompt (producer 2026-12-03).
+func _slot_guide_case() -> void:
+	var app = await _fixture(false)
+	var before: int = app.profile.booster_count("extra_slot")
+	app.popups.level_start(3)
+	check(app.profile.booster_count("extra_slot") == before + 1 and _find(app.popup_layer, "CardHand") != null, "level 4's start prompt gives one +1 slot and points at it")
+	app.popups.close_all()
+	await process_frame
+	app.popups.level_start(3)
+	check(app.profile.booster_count("extra_slot") == before + 1 and _find(app.popup_layer, "CardHand") == null, "the gift and its hand come once")
+	app.popups.close_all()
+	await process_frame
+	app.profile.note_failure(12, "tray")
+	app.popups.level_start(11)
+	check(_find(app.popup_layer, "CardHand") != null, "after a full-tray loss the hand points at +1 slot")
+	await _dispose(app)
+
 ## Baseline 61/62: a beginner's first loss offers only the free revive; later
 ## the ad revive leads, above the coin revive.
 func _free_revive_case() -> void:
@@ -302,6 +326,7 @@ func _run() -> void:
 	await _coin_video_case()
 	await _coin_skip_case()
 	await _free_revive_case()
+	await _slot_guide_case()
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures}
 	print(JSON.stringify(report))
 	quit(0 if failures.is_empty() else 1)
