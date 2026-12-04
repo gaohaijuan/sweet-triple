@@ -106,6 +106,7 @@ func _build_scene() -> void:
 	for p in parts:
 		if p.id == "":
 			house_node = _layer(_tex(_house_art()), Vector2(yard.house.at[0], yard.house.at[1]))
+			_roof_hit()
 		else:
 			var z := _zone(p.id)
 			zone_node[p.id] = _layer(_tex(_style_art(z, app.profile.yard_style(p.id))), Vector2(z.at[0], z.at[1]))
@@ -271,6 +272,25 @@ func _on_input(ev: InputEvent) -> void:
 		open_zone(id)
 	elif panel:
 		_close_panel()
+
+## A house taller than the garden's top edge pokes its roof above y = 0,
+## where the scene gets no input: a strip over that part forwards taps to the
+## same handler (painted pixels only). The menus are added later, so they
+## still win where they overlap.
+func _roof_hit() -> void:
+	if float(yard.house.at[1]) >= 0.0:
+		return
+	var roof := Control.new()
+	roof.name = "RoofHit"
+	roof.position = house_node.position
+	roof.size = Vector2(house_node.size.x, -house_node.position.y)
+	roof.mouse_filter = Control.MOUSE_FILTER_STOP
+	roof.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton or ev is InputEventScreenTouch:
+			var moved: InputEvent = ev.duplicate()
+			moved.position = ev.position + roof.position
+			_on_input(moved))
+	scene.add_child(roof)
 
 ## The house is hit on its painted pixels only (its box overlaps the paths).
 func _on_house(at: Vector2) -> bool:
