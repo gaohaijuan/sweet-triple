@@ -281,7 +281,14 @@ func _run() -> void:
 	var stock: int = app.profile.booster_count("move_out")
 	check(await _fill_distinct(rv), "level 3 reaches one free slot with no pair to finish")
 	await create_timer(0.9).timeout
-	check(rv.rescue_layer != null and int(rv.gifts.get("move_out", 0)) == 1 and bool(app.profile.data.get("rescue_taught", false)), "about to be stuck: the screen dims around a free move-out")
+	check(rv.rescue_layer != null and int(rv.gifts.get("move_out", 0)) == 1 and not bool(app.profile.data.get("rescue_taught", false)), "about to be stuck: the screen dims around a free move-out (not yet counted as taught)")
+	# #3: leaving before the move-out keeps the lesson for next time.
+	rv.start_level(2)
+	await process_frame
+	check(rv.rescue_layer == null and int(rv.gifts.get("move_out", 0)) == 0, "restarting drops the unused lesson and its free use")
+	check(await _fill_distinct(rv), "level 3 again reaches one free slot")
+	await create_timer(0.9).timeout
+	check(rv.rescue_layer != null and int(rv.gifts.get("move_out", 0)) == 1, "an unfinished lesson is taught again, with its free use")
 	if rv.rescue_layer != null:
 		var tap := InputEventMouseButton.new()
 		tap.button_index = MOUSE_BUTTON_LEFT
@@ -299,7 +306,27 @@ func _run() -> void:
 		layer.gui_input.emit(touch)
 		check(rv.rescue_layer == null and rv.state.hold.size() == mini(3, tray_before) and int(rv.gifts.get("move_out", 0)) == 0 and app.profile.booster_count("move_out") == stock, "the move-out key works, free, without touching the inventory")
 		check(not app.popups.is_open(), "a tap's second (emulated) event opens no shortage prompt")
-	check(not rv._rescue_due(), "the lesson is taught once per player")
+	check(bool(app.profile.data.get("rescue_taught", false)) and not rv._rescue_due(), "a finished lesson is taught once per player")
+	await _dispose(app)
+	# #2: level 1's hand stays until a triple really clears.
+	app = await _fixture(5, false)
+	app.profile.data.tutorial_done = false
+	app.goto("game", {"level": 0})
+	await process_frame
+	var tv = app.page.view
+	var wrong := 0
+	for step in 3:
+		var kinds := {}
+		for id in tv.state.tray:
+			kinds[int(tv.state.tiles[id].type)] = true
+		for id in tv.state.tiles:
+			var t: Dictionary = tv.state.tiles[id]
+			if t.place == "board" and not kinds.has(int(t.type)) and tv.state.can_pick(id):
+				tv._pick(id)
+				wrong += 1
+				break
+		await create_timer(0.8).timeout
+	check(wrong == 3 and tv.hand != null and not tv.tutorial_matched, "three unmatched picks on level 1 keep the hand showing the next step")
 	await _dispose(app)
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures, "environment": "Actual App, authored level-6 GameState, GameView, Popups and saved Profile; injected ad callbacks; isolated QA profiles only"}
 	if report_path != "":

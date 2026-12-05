@@ -56,6 +56,8 @@ var box_badges: Array = []
 var combo := 0
 var last_match_time := -100.0
 var tutorial_picks := 0
+## Level 1's hand stays until the first triple really clears (#2).
+var tutorial_matched := false
 var busy_until := 0.0
 var magnet_armed := false     # magnet chosen: the next dessert tapped is pulled
 var debug_demo := ""
@@ -593,6 +595,7 @@ func start_level(index: int) -> void:
 	display_tray.clear()
 	combo = 0
 	tutorial_picks = 0
+	tutorial_matched = false
 	if popup:
 		popup.queue_free()
 		popup = null
@@ -1030,6 +1033,8 @@ func _pick(id: int) -> void:
 		return
 	_hide_hand()
 	tutorial_picks += 1
+	if not r.matched.is_empty() or not r.get("twin", {}).get("matched", []).is_empty():
+		tutorial_matched = true
 	sound.play("tap", randf_range(0.95, 1.08))
 	var twin: Dictionary = r.get("twin", {})
 	if twin.is_empty():
@@ -1066,7 +1071,7 @@ func _pick(id: int) -> void:
 		get_tree().create_timer(FLY_TIME + 0.05 + later).timeout.connect(_show_lose)
 	elif _rescue_due():
 		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.2 + later).timeout.connect(_teach_rescue)
-	elif levels[level_index].get("tutorial", false) and tutorial_picks < 3:
+	elif levels[level_index].get("tutorial", false) and not tutorial_matched:
 		get_tree().create_timer(FLY_TIME + 0.4).timeout.connect(_show_hand)
 
 ## One tile flies into its tray slot. `tray_now` is the tray right after it
@@ -1787,9 +1792,9 @@ func _rescue_due() -> bool:
 func _teach_rescue() -> void:
 	if _blocked() or rescue_layer != null or not _rescue_due():
 		return
-	app.profile.data.rescue_taught = true
+	# Taught only once the player really moves out (#3): leaving now means
+	# the lesson and its free use come back at the next near-stuck moment.
 	gifts["move_out"] = int(gifts.get("move_out", 0)) + 1
-	app.save()
 	_hide_hand()
 	_refresh_gift_tags()
 	_refresh_hud()
@@ -1859,6 +1864,7 @@ func _teach_rescue() -> void:
 		if rescue_layer != dim:
 			return
 		if up and b.get_global_rect().has_point(dim.get_global_transform() * ev.position):
+			app.profile.data.rescue_taught = true
 			_end_rescue()
 			_on_booster("move_out"))
 
