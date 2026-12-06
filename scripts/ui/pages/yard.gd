@@ -32,6 +32,7 @@ const DRAWER_STYLES := ["A", "B", "C"]
 const PANEL_H := 640.0
 const NAME_BOX := Rect2(16, 222, 268, 46)
 const SHOP_AFTER_TOAST := 0.8            # seconds the "too few coins" note shows alone
+var _shop_jump := 0                       # bumped to call off a pending coin-shop jump (#12)
 ## Card pictures: the look's own centrepiece drawn alone by the art session
 ## (assets/yard/icons/<area>_<look>.png); until one is in, this part of the
 ## area art (inside its border) stands in.
@@ -486,6 +487,7 @@ func show_preview(id: String, style: String) -> void:
 	_redraw(id)
 
 func _close_panel(restore := true) -> void:
+	_shop_jump += 1
 	if panel:
 		panel.queue_free()
 		panel = null
@@ -507,16 +509,20 @@ func apply(id: String, style: String) -> bool:
 			if _price(id, style) >= 0:
 				# Say why before the coin shop opens over the garden: the
 				# message first, the shop a moment later (qa-121).
-				if app.uses_unified_shop():
-					app.toast(tr("金币不足"))
-					app.prefetch_page("shop")
-					get_tree().create_timer(SHOP_AFTER_TOAST).timeout.connect(func():
-						if is_instance_valid(self) and is_inside_tree() and app.page == self:
-							app.open_shop("coins"))
-				else:
+				if not app.uses_unified_shop():
 					_say(tr("金币不足"))
 			if panel:
 				open_zone(id)
+			if _price(id, style) >= 0 and app.uses_unified_shop():
+				app.toast(tr("金币不足"))
+				app.prefetch_page("shop")
+				# Closing the panel in the meantime calls the jump off (#12);
+				# taken after open_zone, which rebuilds the panel.
+				_shop_jump += 1
+				var ticket := _shop_jump
+				get_tree().create_timer(SHOP_AFTER_TOAST).timeout.connect(func():
+					if is_instance_valid(self) and is_inside_tree() and app.page == self and ticket == _shop_jump:
+						app.open_shop("coins"))
 			return false
 		bought = true
 	app.profile.yard_set(id, style)
