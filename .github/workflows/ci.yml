@@ -41,12 +41,13 @@ jobs:
       # 经济、存档、版本号、关卡进度、庭院和客厅布局：都是秒级的逻辑检查
       - name: 单元测试
         run: |
+          set +e
           fail=0
           for t in meta_tests purchase_ledger_tests release_version_tests save_recovery_tests zh_punctuation_tests progression_economy_tests yard_tests house_layout_tests; do
             mkdir -p /tmp/qa/$t
             out=$(timeout 120 ~/godot/$GODOT --headless --path . --script res://tests/$t.gd -- --qa-root=/tmp/qa/$t 2>&1); ec=$?
             se=$(echo "$out" | grep -c "SCRIPT ERROR")
             echo "$t exit=$ec script_errors=$se"
-            if [ $ec -ne 0 ] || [ $se -ne 0 ]; then fail=1; echo "$out" | grep -E "FAIL|SCRIPT ERROR" | head -20; fi
+            if [ $ec -ne 0 ] || [ $se -ne 0 ]; then fail=1; echo "$out" | grep -E "FAIL|SCRIPT ERROR|ERROR" | head -20; echo "$out" | tail -5; fi
           done
           exit $fail
