@@ -257,6 +257,29 @@ func _run() -> void:
 	# with its one piece in every spot each is drawn, on the same ground.
 	if not sea.is_empty():
 		app._house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
+		# #30: straight from the garden's arrow, before the home popup, the
+		# first visit still pays the unlock gift once and counts as announced.
+		app.popups.close_all()
+		p.data.house.seen = ["seaside_test"]
+		var before_gift: int = p.data.coins
+		app.goto("yard")
+		await _frames()
+		var arrow: BaseButton = app.page.find_child("RoomNext", true, false)
+		if arrow: arrow.pressed.emit()
+		await _frames()
+		var paid := int(sea.get("unlock_gift", {}).get("coins", 0))
+		check(app.page_name == "house" and String(app.page.room.id) == "beach" and p.data.house.seen.has("beach") and p.data.coins == before_gift + paid, "the garden arrow's first visit pays the beach gift (%d coins)" % paid)
+		app.popups.close_all()
+		app.goto("yard")
+		await _frames()
+		var again: BaseButton = app.page.find_child("RoomNext", true, false)
+		if again: again.pressed.emit()
+		await _frames()
+		check(p.data.coins == before_gift + paid, "a second visit pays nothing more")
+		app.popups.close_all()
+		app.goto("home")
+		await _wait(1.0)
+		check(app.popups.open.is_empty(), "and home no longer announces the beach")
 		p.data.house.seen = ["seaside_test", "beach"]
 		p.data.coins = 100000
 		app.goto("house", {"room": "beach"})
