@@ -284,6 +284,23 @@ func _find(node: Node, wanted: String) -> Node:
 		if r != null: return r
 	return null
 
+func _has_label(node: Node, text: String) -> bool:
+	if node is Label and node.text == text and not node.is_queued_for_deletion(): return true
+	for child in node.get_children():
+		if _has_label(child, text): return true
+	return false
+
+## #7: the revive prompt names the action the revive really takes.
+func _revive_text_case() -> void:
+	var app = await _fixture(false)
+	app.popups.lose(20, "蜡烛烧完了", "", true, func(): pass, func(_why: String): pass, false, true)
+	check(_has_label(app.popup_layer, Lang.t("撤回上次未消除的拿取")) and not _has_label(app.popup_layer, Lang.t("移出 3 块甜点,继续挑战!")), "an undo revive says it takes back the last pick")
+	app.popups.close_all()
+	await process_frame
+	app.popups.lose(20, "托盘满了", "", true, func(): pass, func(_why: String): pass)
+	check(_has_label(app.popup_layer, Lang.t("移出 3 块甜点,继续挑战!")), "a move-out revive still says move out 3")
+	await _dispose(app)
+
 ## The "+1 slot" guide on the start prompt (producer 2026-12-03).
 func _slot_guide_case() -> void:
 	var app = await _fixture(false)
@@ -335,6 +352,7 @@ func _run() -> void:
 	await _coin_skip_case()
 	await _free_revive_case()
 	await _slot_guide_case()
+	await _revive_text_case()
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures}
 	print(JSON.stringify(report))
 	quit(0 if failures.is_empty() else 1)

@@ -1072,7 +1072,7 @@ func _pick(id: int) -> void:
 	elif _rescue_due():
 		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.2 + later).timeout.connect(_teach_rescue)
 	elif levels[level_index].get("tutorial", false) and not tutorial_matched:
-		get_tree().create_timer(FLY_TIME + 0.4).timeout.connect(_show_hand)
+		get_tree().create_timer(FLY_TIME + 0.4).timeout.connect(_tutorial_hint.bind(state))
 
 ## One tile flies into its tray slot. `tray_now` is the tray right after it
 ## landed (its own triple, if any, already gone): the triple is drawn there
@@ -1879,6 +1879,17 @@ func _end_rescue() -> void:
 
 # ---------------------------------------------------------------- tutorial hand
 
+## A delayed level-1 hint checks again when it fires (#5): same attempt, first
+## triple still not cleared, nothing open on top.
+func _tutorial_hint(attempt) -> void:
+	if attempt != state or tutorial_matched or not levels[level_index].get("tutorial", false):
+		return
+	_show_hand()
+
+## Back from a popup (pause): the unfinished level-1 lesson shows its hand again.
+func _resume_hint() -> void:
+	get_tree().create_timer(0.15).timeout.connect(_tutorial_hint.bind(state))
+
 func _show_hand() -> void:
 	if _blocked() or state.is_finished() or state.solution.is_empty():
 		return
@@ -1976,7 +1987,7 @@ func _on_pause() -> void:
 		return
 	if app:
 		var spends: bool = app.profile.level_costs_life(level_index + 1) and state.started() and not state.is_won()
-		app.popups.pause(spends, func(): pass, func(): _give_up("restart"), func(): _give_up("home"))
+		app.popups.pause(spends, _resume_hint, func(): _give_up("restart"), func(): _give_up("home"))
 		return
 	var sound_label := "声音:开" if sound.enabled else "声音:关"
 	_open_popup("暂停", "", [["继续", _close_popup], ["重新开始", func(): start_level(level_index), "cream"], ["选择关卡", _open_level_select, "cream"], [sound_label, _toggle_sound, "cream"]])
@@ -2069,10 +2080,8 @@ func _show_win() -> void:
 		# the next level's start (13+ release; once only).
 		var go_on := func():
 			app.ask_age(func():
-				if last:
-					app.goto("home")
-				else:
-					app.popups.level_start(idx + 1))
+				# The last level's button says "play again" (#6): replay it.
+				app.popups.level_start(idx if last else idx + 1))
 		app.popups.win(level_index, stars, coins, func():
 			if chapter.is_empty():
 				go_on.call()
@@ -2102,9 +2111,11 @@ func _show_lose() -> void:
 		# With the hold row already full (an earlier move-out) the revive takes back
 		# the last pick instead (qa-121 73).
 		var can_revive := revives_left > 0 and (state.can_undo() if reason == "candle" else (state.can_move_out() or state.can_undo()))
+		# The same choice _revive() makes, so the prompt names the real action (#7).
+		var by_undo: bool = state.can_undo() and (reason == "candle" or not state.can_move_out())
 		get_tree().create_timer(0.35).timeout.connect(func():
 			app.popups.lose(level_index, tx[0], tx[1], can_revive, _revive, _give_up,
-				not revived and app.profile.in_protection(int(levels[level_index].id))))
+				not revived and app.profile.in_protection(int(levels[level_index].id)), by_undo))
 		return
 	var tw := create_tween()
 	var rest_x: float = hud.tray.position.x

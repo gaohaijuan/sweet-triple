@@ -328,6 +328,28 @@ func _run() -> void:
 		await create_timer(0.8).timeout
 	check(wrong == 3 and tv.hand != null and not tv.tutorial_matched, "three unmatched picks on level 1 keep the hand showing the next step")
 	await _dispose(app)
+	# #5: a quick first triple must not bring the hand back from an old timer.
+	app = await _fixture(5, false)
+	app.profile.data.tutorial_done = false
+	app.goto("game", {"level": 0})
+	await process_frame
+	tv = app.page.view
+	var by_type := {}
+	for id in tv.state.tiles:
+		var t: Dictionary = tv.state.tiles[id]
+		if t.place == "board" and tv.state.can_pick(id):
+			by_type[int(t.type)] = by_type.get(int(t.type), []) + [id]
+	var triple: Array = []
+	for k in by_type:
+		if by_type[k].size() >= 3:
+			triple = by_type[k].slice(0, 3)
+			break
+	for id in triple:
+		tv._pick(id)
+		await create_timer(0.1).timeout
+	await create_timer(1.2).timeout
+	check(triple.size() == 3 and tv.tutorial_matched and tv.hand == null, "after a quick first triple the hand stays gone")
+	await _dispose(app)
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures, "environment": "Actual App, authored level-6 GameState, GameView, Popups and saved Profile; injected ad callbacks; isolated QA profiles only"}
 	if report_path != "":
 		var file := FileAccess.open(report_path, FileAccess.WRITE)
