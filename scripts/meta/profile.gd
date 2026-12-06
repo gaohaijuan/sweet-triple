@@ -521,13 +521,10 @@ static func pick_gifts(n: int, rng: RandomNumberGenerator) -> Array:
 		return []
 	return [GIFT_KINDS[rng.randi_range(0, GIFT_KINDS.size() - 1)]]
 
-## The "+1 slot" start booster on the start prompt (producer 2026-12-03,
-## code only): "gift" the first time level 4 (the mystery tiles' first level)
-## opens - one free use, pointed at; "hint" right after this level was lost
-## to a full tray - pointed at, bought as usual; "" otherwise.
+## The "+1 slot" card on the start prompt: "hint" right after this level was
+## lost to a full tray - pointed at, bought as usual; "" otherwise. (Level 4's
+## free use moved into the round, on the in-game key: #8.)
 func slot_guide(level_id: int) -> String:
-	if level_id == 4 and not bool(data.get("slot_gift_given", false)):
-		return "gift"
 	var f: Dictionary = data.get("failures", {})
 	if int(f.get("level", 0)) == level_id and String(f.get("reason", "")) == "tray":
 		return "hint"
