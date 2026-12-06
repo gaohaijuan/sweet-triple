@@ -301,21 +301,24 @@ func _revive_text_case() -> void:
 	check(_has_label(app.popup_layer, Lang.t("移出 3 块甜点,继续挑战!")), "a move-out revive still says move out 3")
 	await _dispose(app)
 
-## The "+1 slot" guide on the start prompt (producer 2026-12-03).
+## The "+1 slot" card hint on the start prompt, and the in-game key's
+## shortage prompt where watching an ad leads (#8).
 func _slot_guide_case() -> void:
 	var app = await _fixture(false)
 	var before: int = app.profile.booster_count("extra_slot")
 	app.popups.level_start(3)
-	check(app.profile.booster_count("extra_slot") == before + 1 and _find(app.popup_layer, "CardHand") != null, "level 4's start prompt gives one +1 slot and points at it")
-	app.popups.close_all()
-	await process_frame
-	app.popups.level_start(3)
-	check(app.profile.booster_count("extra_slot") == before + 1 and _find(app.popup_layer, "CardHand") == null, "the gift and its hand come once")
+	check(app.profile.booster_count("extra_slot") == before and _find(app.popup_layer, "CardHand") == null, "level 4's start prompt no longer gives a +1 slot (moved in-game)")
 	app.popups.close_all()
 	await process_frame
 	app.profile.note_failure(12, "tray")
 	app.popups.level_start(11)
 	check(_find(app.popup_layer, "CardHand") != null, "after a full-tray loss the hand points at +1 slot")
+	app.popups.close_all()
+	await process_frame
+	app.popups.booster_shortage("extra_slot", func(): pass)
+	var ad := _button(app.popup_layer, app.popups._ad_label("看广告 免费获得"))
+	var coin := _button(app.popup_layer, Lang.t("%d 金币购买") % int(app.economy.booster_price.extra_slot))
+	check(ad != null and coin != null and ad.position.y < coin.position.y, "+1 slot shortage: watching an ad is the top button")
 	await _dispose(app)
 
 ## Baseline 61/62: a beginner's first loss offers only the free revive; later

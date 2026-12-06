@@ -350,6 +350,31 @@ func _run() -> void:
 	await create_timer(1.2).timeout
 	check(triple.size() == 3 and tv.tutorial_matched and tv.hand == null, "after a quick first triple the hand stays gone")
 	await _dispose(app)
+	# #8: the in-game "+1 slot" key. Level 4, first near-stuck: hand + one free use.
+	const GS2 = preload("res://scripts/core/game_state.gd")
+	app = await _fixture(5, false)
+	app.profile.data.rescue_taught = true
+	app.goto("game", {"level": 3})
+	await process_frame
+	var sv = app.page.view
+	var slot_stock: int = app.profile.booster_count("extra_slot")
+	check(sv.booster_buttons.has("extra_slot") and sv.booster_buttons.extra_slot.button.visible, "the booster row has a +1 slot key")
+	check(await _fill_distinct(sv), "level 4 reaches one free slot with no pair to finish")
+	await create_timer(0.9).timeout
+	check(sv.slot_hand != null and int(sv.gifts.get("extra_slot", 0)) == 1, "near-stuck on level 4: the hand points at +1 slot, one use free")
+	sv._on_booster("extra_slot")
+	check(sv.state.tray_size == GS2.TRAY_SIZE + 1 and sv.slot_hand == null and int(sv.gifts.get("extra_slot", 0)) == 0 and app.profile.booster_count("extra_slot") == slot_stock and bool(app.profile.data.get("slot_gift_given", false)), "the free +1 slot adds the eighth slot without touching the inventory")
+	sv._on_booster("extra_slot")
+	check(sv.state.tray_size == GS2.TRAY_SIZE + 1 and not app.popups.is_open(), "one +1 slot per round")
+	await _dispose(app)
+	# No stock and no gift: the shortage prompt opens.
+	app = await _fixture(5, false)
+	app.profile.data.boosters.extra_slot = 0
+	app.goto("game", {"level": 7})
+	await process_frame
+	app.page.view._on_booster("extra_slot")
+	check(app.popups.is_open() and app.page.view.state.tray_size == GS2.TRAY_SIZE, "+1 slot with no stock opens the shortage prompt")
+	await _dispose(app)
 	var report := {"checks": checks, "failures": failures.size(), "errors": failures, "environment": "Actual App, authored level-6 GameState, GameView, Popups and saved Profile; injected ad callbacks; isolated QA profiles only"}
 	if report_path != "":
 		var file := FileAccess.open(report_path, FileAccess.WRITE)

@@ -48,6 +48,9 @@ var revives_left := 1
 ## The one-time rescue lesson's dimmer (null when not showing) and the move-out
 ## controls raised above it, with their old z_index.
 var rescue_layer: Control
+## The "+1 slot" hint hand (#8) and whether this attempt already showed it.
+var slot_hand: Control
+var slot_hinted := false
 var rescue_raised: Array = []
 var sound: Node
 var box_nodes: Array = []
@@ -301,10 +304,10 @@ func _build_static() -> void:
 		slot.modulate.a = 0.7
 
 	var first_booster_child := get_child_count()
-	for i in 4:
-		var key: String = ["undo", "move_out", "shuffle", "magnet"][i]
-		var label: String = ["撤回", "移出", "洗牌", "磁铁"][i]
-		var glyph: String = ["↶", "⇪", "⟲", "U"][i]
+	for i in 5:
+		var key: String = ["undo", "move_out", "shuffle", "extra_slot", "magnet"][i]
+		var label: String = ["撤回", "移出", "洗牌", "多一格", "磁铁"][i]
+		var glyph: String = ["↶", "⇪", "⟲", "+", "U"][i]
 		var c := Vector2(layout.booster_x[mini(i, 2)], layout.boosters_y + _band("boosters"))
 		var side: float = layout.booster_size
 		var b: BaseButton
@@ -558,6 +561,8 @@ func start_level(index: int) -> void:
 	revived = false
 	revives_left = 1
 	_end_rescue()
+	_hide_slot_hint()
+	slot_hinted = false
 	retry_failure_recorded = false
 	life_loss_recorded = false
 	if _analytics():
@@ -1032,6 +1037,7 @@ func _pick(id: int) -> void:
 	if not r.ok:
 		return
 	_hide_hand()
+	_hide_slot_hint()
 	tutorial_picks += 1
 	if not r.matched.is_empty() or not r.get("twin", {}).get("matched", []).is_empty():
 		tutorial_matched = true
@@ -1071,6 +1077,8 @@ func _pick(id: int) -> void:
 		get_tree().create_timer(FLY_TIME + 0.05 + later).timeout.connect(_show_lose)
 	elif _rescue_due():
 		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.2 + later).timeout.connect(_teach_rescue)
+	elif _slot_hint_due():
+		get_tree().create_timer(FLY_TIME + MERGE_GATHER + MERGE_VANISH + 0.2 + later).timeout.connect(_show_slot_hint.bind(state))
 	elif levels[level_index].get("tutorial", false) and not tutorial_matched:
 		get_tree().create_timer(FLY_TIME + 0.4).timeout.connect(_tutorial_hint.bind(state))
 
@@ -1226,6 +1234,9 @@ func _on_booster(kind: String) -> void:
 		_arm_magnet(not magnet_armed and int(state.boosters.get("magnet", 0)) > 0)
 		return
 	_arm_magnet(false)
+	if kind == "extra_slot":
+		_use_extra_slot()
+		return
 	if app and app.profile.booster_count(kind) + int(gifts.get(kind, 0)) <= 0:
 		app.popups.booster_shortage(kind, func():
 			app.save()
@@ -1367,7 +1378,7 @@ func _present_gifts() -> void:
 
 ## A small pink "送" tag on each button whose gift is still unused.
 func _refresh_gift_tags() -> void:
-	for kind in ["undo", "move_out", "shuffle"]:
+	for kind in ["undo", "move_out", "shuffle", "extra_slot"]:
 		var left := int(gifts.get(kind, 0)) > 0
 		if left and not gift_tags.has(kind):
 			var tag := _plaque(Rect2(Vector2.ZERO, Vector2(84, 58)), Color("#FF5C93"), Color.WHITE, 38)
@@ -1478,15 +1489,16 @@ func _reveal(v: Control, animate: bool) -> void:
 ## Three booster buttons, or four when the magnet was chosen for this level.
 func _place_boosters() -> void:
 	var with_magnet := state != null and int(state.boosters.get("magnet", 0)) > 0
-	var keys := ["undo", "move_out", "shuffle", "magnet"] if with_magnet else ["undo", "move_out", "shuffle"]
-	var side: float = layout.booster_size * (0.86 if with_magnet else 1.0)
+	# The "+1 slot" key (#8) joins the row: four keys, five with the magnet.
+	var keys := ["undo", "move_out", "shuffle", "extra_slot", "magnet"] if with_magnet else ["undo", "move_out", "shuffle", "extra_slot"]
+	var side: float = layout.booster_size * (0.72 if with_magnet else 0.86)
 	var y: float = layout.boosters_y + _band("boosters")
 	booster_buttons.magnet.button.visible = with_magnet
 	booster_buttons.magnet.badge.visible = with_magnet
 	booster_buttons.magnet.label.visible = with_magnet
 	for i in keys.size():
 		var e: Dictionary = booster_buttons[keys[i]]
-		var x: float = layout.booster_x[i] if not with_magnet else 1080.0 * (2 * i + 1) / 8.0
+		var x: float = 1080.0 * (2 * i + 1) / (2.0 * keys.size())
 		var c := Vector2(x, y)
 		var k: float = side / float(layout.booster_size)
 		var b: Control = e.button
@@ -1702,7 +1714,7 @@ func _refresh_hud() -> void:
 		elif lit != bool(star.get_meta("lit", false)):
 			star.set_meta("lit", lit)
 			_set_star_lit(star, lit)
-	var enabled := {"undo": state.can_undo(), "move_out": state.can_move_out(), "shuffle": state.can_shuffle()}
+	var enabled := {"undo": state.can_undo(), "move_out": state.can_move_out(), "shuffle": state.can_shuffle(), "extra_slot": _can_add_slot()}
 	for key in booster_buttons:
 		var entry: Dictionary = booster_buttons[key]
 		if key == "magnet":
@@ -1721,8 +1733,8 @@ func _refresh_hud() -> void:
 			entry.button.disabled = not enabled[key] and have > 0
 			entry.button.modulate.a = 1.0 if (enabled[key] or have <= 0) else 0.55
 		else:
-			_set_badge(entry.badge, str(state.boosters[key]))
-			entry.badge.visible = state.boosters[key] > 0
+			_set_badge(entry.badge, str(int(state.boosters.get(key, 0))))
+			entry.badge.visible = int(state.boosters.get(key, 0)) > 0
 	if app and is_instance_valid(hud.get("coins")):
 		var cl: Label = hud.coins.get_child(0)
 		Kit.set_number(cl, str(app.profile.data.coins))
@@ -1766,6 +1778,92 @@ func _set_star_lit(star: TextureRect, lit: bool) -> void:
 		star.material = null if Art.ui("star_off") else _unlit_star_material()
 		star.scale = Vector2.ONE
 
+# ---------------------------------------------------------------- "+1 slot" key (#8)
+
+## Usable while the tray still has its seven slots and the round is on.
+func _can_add_slot() -> bool:
+	return state != null and not state.is_finished() and state.tray_size == GameState.TRAY_SIZE
+
+## The key: a gifted or stocked use adds the eighth slot for this round; with
+## none, the shortage prompt (watching an ad leads).
+func _use_extra_slot() -> void:
+	if not _can_add_slot():
+		return
+	var gifted := int(gifts.get("extra_slot", 0)) > 0
+	if app and not gifted and app.profile.booster_count("extra_slot") <= 0:
+		app.popups.booster_shortage("extra_slot", func():
+			app.save()
+			_refresh_hud())
+		return
+	_hide_slot_hint()
+	state.tray_size = GameState.TRAY_SIZE + 1
+	_apply_tray_art()
+	for i in display_tray.size():
+		var v: Control = views[display_tray[i]]
+		var side := _tray_tile()
+		var tw := create_tween().set_parallel()
+		tw.tween_property(v, "size", Vector2(side, side), REFLOW_TIME)
+		tw.tween_property(v, "global_position", global_position + _tray_slot(i) - _tile_anchor(side), REFLOW_TIME)
+	sound.play("booster")
+	sound.haptic("booster")
+	if app:
+		if _analytics():
+			_analytics().booster_used("extra_slot", gifted)
+		if gifted:
+			gifts["extra_slot"] = int(gifts["extra_slot"]) - 1
+			if int(levels[level_index].id) == 4:
+				app.profile.data.slot_gift_given = true
+			_refresh_gift_tags()
+		else:
+			app.profile.use_booster("extra_slot")
+		app.save()
+	_refresh_hud()
+
+## First near-stuck moment of each attempt, once the move-out lesson is done.
+func _slot_hint_due() -> bool:
+	if app == null or autoplay or debug_demo != "" or slot_hinted or not _can_add_slot():
+		return false
+	return _near_stuck()
+
+## The hand taps the "+1 slot" key (no dimmer, play goes on). Level 4's first
+## time brings one free use (#8; counted as given once it is used).
+func _show_slot_hint(attempt) -> void:
+	if attempt != state or _blocked() or rescue_layer != null or not _slot_hint_due():
+		return
+	slot_hinted = true
+	if int(levels[level_index].id) == 4 and not bool(app.profile.data.get("slot_gift_given", false)) and int(gifts.get("extra_slot", 0)) == 0:
+		gifts["extra_slot"] = 1
+		_refresh_gift_tags()
+		_refresh_hud()
+	var tex := Art.ui("tutorial_hand")
+	if tex == null:
+		return
+	var b: Control = booster_buttons.extra_slot.button
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	var side: float = layout.get("hand_size", 170)
+	pic.size = Vector2(side, side)
+	var tip_px: Array = layout.get("hand_tip", [48, 28])
+	var at := Vector2(tip_px[0], tip_px[1]) * side / tex.get_width()
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fly_layer.add_child(pic)
+	var center := b.get_global_rect().get_center() - fly_layer.global_position
+	var rest := center + Vector2(40, 46) - at
+	pic.position = rest
+	var tw := pic.create_tween().set_loops()
+	tw.tween_property(pic, "position", center - at, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.3)
+	tw.tween_property(pic, "position", rest, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(0.2)
+	slot_hand = pic
+
+func _hide_slot_hint() -> void:
+	if slot_hand:
+		slot_hand.queue_free()
+		slot_hand = null
+
 # ---------------------------------------------------------------- rescue lesson
 
 ## Studio baseline 61 done our own way (producer 2026-12-03: no new rules or
@@ -1778,7 +1876,11 @@ func _rescue_due() -> bool:
 		return false
 	if int(levels[level_index].id) < 3 or bool(app.profile.data.get("rescue_taught", false)):
 		return false
-	if state.capacity() - state.tray.size() != 1 or not state.can_move_out():
+	return _near_stuck() and state.can_move_out()
+
+## One free tray slot and no pair in the tray that a takeable dessert finishes.
+func _near_stuck() -> bool:
+	if state.capacity() - state.tray.size() != 1:
 		return false
 	var counts := {}
 	for id in state.tray:

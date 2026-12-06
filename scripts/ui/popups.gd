@@ -648,9 +648,6 @@ func level_start(index: int) -> void:
 	Kit.text_at(box, "选择开局道具", Rect2(Vector2(286, 716) - o, Vector2(515, 72)), 62, Kit.BROWN)
 	var chosen := {}
 	var guide: String = app.profile.slot_guide(level_id)
-	if guide == "gift":
-		app.profile.give_slot_gift()
-		app.save()
 	var slot_card := _booster_card(box, Rect2(Vector2(104, 810) - o, Vector2(420, 485)), "extra_slot", "多一格", "icon_extra_slot", Rect2(45, 101, 337, 177), chosen)
 	_booster_card(box, Rect2(Vector2(546, 811) - o, Vector2(420, 485)), "magnet", "磁铁", "icon_magnet", Rect2(39, 33, 339, 279), chosen)
 	if guide != "":
@@ -826,14 +823,18 @@ func lives(on_recovered := Callable()) -> void:
 ## Shown when a booster runs out mid-level; `got` runs after one is obtained.
 func booster_shortage(kind: String, got: Callable) -> void:
 	# Mockup M9: panel 966 wide at (53, 472); body origin (123, 582).
-	var names := {"undo": "撤回", "move_out": "移出", "shuffle": "洗牌"}
+	var names := {"undo": "撤回", "move_out": "移出", "shuffle": "洗牌", "extra_slot": "多一格"}
+	# "+1 slot" (#8): watching an ad leads, the coin price below it.
+	var ad_first: bool = kind == "extra_slot"
 	var info := _make("道具不足", true, 966.0)
 	var o := Vector2(123, 582)
 	var box := _abs_body(info, 110, 866)
 	Kit.art(box, "booster_disc", Rect2(Vector2(365, 565) - o, Vector2(343, 325)), "", Color("#FDE0EA"))
 	Kit.art(box, "icon_" + kind, Rect2(Vector2(409, 616) - o, Vector2(255, 220)), names[kind], Color("#FDE0EA"))
 	Kit.text_at(box, "%s ×1" % Lang.t(names[kind]), Rect2(Vector2(343, 893) - o, Vector2(403, 87)), 72, Kit.BROWN, Kit.CREAM, 6)
-	_pill_at(box, Lang.t("%d 金币购买") % int(app.economy.booster_price[kind]), "pink", Rect2(Vector2(164, 993) - o, Vector2(748, 185)), func():
+	var row1 := Rect2(Vector2(164, 993) - o, Vector2(748, 185))
+	var row2 := Rect2(Vector2(164, 1189) - o, Vector2(748, 183))
+	_pill_at(box, Lang.t("%d 金币购买") % int(app.economy.booster_price[kind]), "pink", row2 if ad_first else row1, func():
 		if app.profile.buy_booster(kind):
 			app.save()
 			close(info)
@@ -844,7 +845,7 @@ func booster_shortage(kind: String, got: Callable) -> void:
 			else:
 				close(info)
 				app.toast("金币不足,去商店看看吧"), "coin_small")
-	_ad_pill_at(box, "看广告 免费获得", "booster", Rect2(Vector2(164, 1189) - o, Vector2(748, 183)), func():
+	_ad_pill_at(box, "看广告 免费获得", "booster", row1 if ad_first else row2, func():
 		app.profile.add_booster(kind)
 		close(info)
 		got.call())
