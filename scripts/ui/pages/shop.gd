@@ -270,7 +270,9 @@ func _wallet_line(face: Rect2, coins: int) -> void:
 		w1 = font.get_string_size(tr("我的金币"), HORIZONTAL_ALIGNMENT_LEFT, -1, words.get_theme_font_size("font_size")).x
 		total = w1 + gap + coin + gap + w2
 	var x := face.get_center().x - total / 2.0
-	var pic := _picture(_wallet, "BalanceCoin", "coin", Rect2(x + w1 + gap, face.get_center().y - coin / 2.0, coin, coin))
+	# The coin follows whichever part reads first: the balance in RTL (#18).
+	var lead := w2 if Lang.is_rtl() else w1
+	var pic := _picture(_wallet, "BalanceCoin", "coin", Rect2(x + lead + gap, face.get_center().y - coin / 2.0, coin, coin))
 	var first := words if not Lang.is_rtl() else amount
 	var last := amount if not Lang.is_rtl() else words
 	first.size.x = w1 if first == words else w2

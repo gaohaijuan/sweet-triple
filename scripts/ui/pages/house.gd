@@ -738,6 +738,7 @@ func _new_panel(title: String) -> Control:
 
 ## Closes the panel; an unbought preview goes back to what was there.
 func _close_panel(restore := true) -> void:
+	_shop_jump += 1
 	if panel:
 		panel.queue_free()
 		panel = null
@@ -936,6 +937,9 @@ func _icon(it: Dictionary) -> Control:
 		return r
 	return Kit.picture("", Vector2(260, 180), String(it.name), Color(it.get("main", DEFAULT_MAIN)).lerp(Color.WHITE, 0.35))
 
+## Bumped to call off a pending "too few coins" jump to the coin shop (#12).
+var _shop_jump := 0
+
 func _buy(slot_id: String) -> void:
 	if preview.is_empty():
 		return
@@ -950,8 +954,11 @@ func _buy(slot_id: String) -> void:
 		if app.uses_unified_shop():
 			app.toast(tr("金币不足"))
 			app.prefetch_page("shop")
+			# Closing the drawer in the meantime calls the jump off (#12).
+			_shop_jump += 1
+			var ticket := _shop_jump
 			get_tree().create_timer(0.8).timeout.connect(func():
-				if is_instance_valid(self) and is_inside_tree() and app.page == self:
+				if is_instance_valid(self) and is_inside_tree() and app.page == self and ticket == _shop_jump:
 					app.open_shop("coins"))
 		else:
 			_say("金币不足")

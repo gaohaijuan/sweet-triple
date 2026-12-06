@@ -359,6 +359,26 @@ func _run() -> void:
 	hp._stow("sofa")
 	await _frames()
 	check(_in_frame(app) and trial.house_slot(room.id, "rug").get("item", "") == rug.id and trial.data.coins == coins_house - int(rug.price) and trial.house_stowed(room.id, "sofa"), "the house is decorated in the preview")
+	# #12: too few coins, then the drawer closed at once: no late jump to the
+	# coin shop. Left open, the shop still follows the note.
+	if app.uses_unified_shop():
+		var coins_kept: int = trial.data.coins
+		trial.data.coins = 0
+		var dear: Dictionary = room.slots[7].items[1]
+		hp._show_preview("rug", String(dear.id), -1)
+		hp._buy("rug")
+		await create_timer(0.08).timeout
+		hp._close_panel()
+		await create_timer(1.0).timeout
+		check(app.page_name == "house", "closing the drawer calls off the coin-shop jump (%s)" % app.page_name)
+		hp._show_preview("rug", String(dear.id), -1)
+		hp._buy("rug")
+		await create_timer(1.0).timeout
+		check(app.page_name == "shop", "with the drawer left open the coin shop still follows (%s)" % app.page_name)
+		trial.data.coins = coins_kept
+		app.goto("house")
+		await _frames(3)
+		hp = app.page
 
 	# The map and the shop stay in the preview too; the shop sells nothing.
 	app.goto("map")
