@@ -1224,7 +1224,7 @@ func win(index: int, stars: int, coins: int, on_next: Callable) -> void:
 ## life). `free`: the beginner's first revive of an attempt (studio baseline
 ## 61) offers only a free revive. Otherwise the ad revive leads (baseline 62),
 ## the coin revive below it - first when no ad can be offered today.
-func lose(index: int, title: String, subtitle: String, can_revive: bool, revive: Callable, give_up: Callable, free := false) -> void:
+func lose(index: int, title: String, subtitle: String, can_revive: bool, revive: Callable, give_up: Callable, free := false, by_undo := false) -> void:
 	# Mockup M12_A: panel 932 wide at (73, 412); body origin (143, 482).
 	var info := _make(title, false, 932.0)
 	var leaving := [false]
@@ -1232,7 +1232,8 @@ func lose(index: int, title: String, subtitle: String, can_revive: bool, revive:
 	var dy := (-171.0 if free else 0.0) if can_revive else -330.0
 	var box := _abs_body(info, 70, 1030 + dy)
 	Kit.art(box, "macaron_cry", Rect2(Vector2(357, 479) - o, Vector2(352, 296)), "呜呜", Color("#F8BBD0"))
-	var desc := Kit.text_at(box, "移出 3 块甜点,继续挑战!" if can_revive else subtitle, Rect2(Vector2(172, 795) - o, Vector2(736, 66)), 64, Kit.BROWN)
+	var revive_text := "撤回上次未消除的拿取" if by_undo else "移出 3 块甜点,继续挑战!"
+	var desc := Kit.text_at(box, revive_text if can_revive else subtitle, Rect2(Vector2(172, 795) - o, Vector2(736, 66)), 64, Kit.BROWN)
 	desc.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var first := Rect2(Vector2(172, 892) - o, Vector2(720, 154))
 	var second := Rect2(Vector2(171, 1063) - o, Vector2(723, 157))
