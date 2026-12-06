@@ -1,0 +1,52 @@
+name: CI
+
+# 只在向 master 提 PR 时跑一条检查，3 分钟内。规则见 docs/dev_process.md 第 3 节，不要往这里加 job。
+on:
+  pull_request:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GODOT: Godot_v4.7.2-stable_linux.x86_64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 缓存 Godot 和导入结果
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            .godot
+          key: godot-4.7.2-${{ hashFiles('assets/**/*.import', 'project.godot') }}
+          restore-keys: godot-4.7.2-
+
+      - name: 安装 Godot 4.7.2
+        run: |
+          mkdir -p ~/godot
+          if [ ! -x ~/godot/$GODOT ]; then
+            curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$GODOT.zip
+            unzip -q -o /tmp/godot.zip -d ~/godot
+          fi
+
+      - name: 导入资源
+        run: timeout 150 ~/godot/$GODOT --headless --path . --import || true
+
+      # 经济、存档、版本号、关卡进度、庭院和客厅布局：都是秒级的逻辑检查
+      - name: 单元测试
+        run: |
+          fail=0
+          for t in meta_tests purchase_ledger_tests release_version_tests save_recovery_tests zh_punctuation_tests progression_economy_tests yard_tests house_layout_tests; do
+            mkdir -p /tmp/qa/$t
+            out=$(timeout 120 ~/godot/$GODOT --headless --path . --script res://tests/$t.gd -- --qa-root=/tmp/qa/$t 2>&1); ec=$?
+            se=$(echo "$out" | grep -c "SCRIPT ERROR")
+            echo "$t exit=$ec script_errors=$se"
+            if [ $ec -ne 0 ] || [ $se -ne 0 ]; then fail=1; echo "$out" | grep -E "FAIL|SCRIPT ERROR" | head -20; fi
+          done
+          exit $fail
