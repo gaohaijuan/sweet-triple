@@ -366,6 +366,11 @@ func _run() -> void:
 	check(sv.state.tray_size == GS2.TRAY_SIZE + 1 and sv.slot_hand == null and int(sv.gifts.get("extra_slot", 0)) == 0 and app.profile.booster_count("extra_slot") == slot_stock and bool(app.profile.data.get("slot_gift_given", false)), "the free +1 slot adds the eighth slot without touching the inventory")
 	sv._on_booster("extra_slot")
 	check(sv.state.tray_size == GS2.TRAY_SIZE + 1 and not app.popups.is_open(), "one +1 slot per round")
+	# #17: once used, the key greys out without the restock "+", even at zero stock.
+	app.profile.data.boosters.extra_slot = 0
+	sv._refresh_hud()
+	var slot_entry: Dictionary = sv.booster_buttons.extra_slot
+	check(slot_entry.button.disabled and not slot_entry.badge.visible and slot_entry.button.modulate.a < 0.9, "used +1 slot is greyed with no + badge")
 	await _dispose(app)
 	# No stock and no gift: the shortage prompt opens.
 	app = await _fixture(5, false)
