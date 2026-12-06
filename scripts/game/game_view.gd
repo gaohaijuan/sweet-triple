@@ -1511,7 +1511,12 @@ func _place_boosters() -> void:
 				ic.position = b.size * 0.2
 				ic.size = b.size * 0.6
 		e.badge.position = c + e.badge_at * k
-		e.label.position = c + Vector2(e.label_at.x, e.label_at.y * k)
+		# Each name gets its own cell (#19: German names ran into each other).
+		var cell: float = 1080.0 / keys.size() - 36.0  # room for the outline
+		e.label.add_theme_font_size_override("font_size", int(_text_style("booster_text").get("size", 40)))
+		_shrink_to_width(e.label, cell)
+		e.label.size = Vector2(cell, 50)
+		e.label.position = c + Vector2(-cell / 2.0, e.label_at.y * k)
 	_fit_android_boosters()
 
 func _fit_android_boosters() -> void:
@@ -1683,6 +1688,7 @@ func _thaw(ids: Array) -> void:
 func refresh_language() -> void:
 	theme.default_font = Art.font
 	_show_level_title(int(levels[level_index].id))
+	_place_boosters()
 	_refresh_hud()
 
 func _refresh_hud() -> void:
@@ -1726,6 +1732,12 @@ func _refresh_hud() -> void:
 			continue
 		entry.button.disabled = not enabled[key]
 		entry.button.modulate.a = 1.0 if enabled[key] else 0.55
+		if key == "extra_slot" and not _can_add_slot():
+			# Used this round (#17): grey and no "+", whatever the stock.
+			entry.badge.visible = false
+			entry.button.disabled = true
+			entry.button.modulate.a = 0.55
+			continue
 		if app:
 			var have: int = app.profile.booster_count(key) + int(gifts.get(key, 0))
 			_set_badge(entry.badge, str(have) if have > 0 else "+")
@@ -2576,6 +2588,21 @@ static func _wrap_greedy(sentence: String, font: Font, fs: int, width: float) ->
 	if cur != "":
 		out.append(cur)
 	return out
+
+## Shrinks a label's font until its widest line (outline included) fits
+## `w`; the label's own size can't be trusted, it grows to fit its text.
+func _shrink_to_width(l: Label, w: float) -> void:
+	if Lang.code in Lang.COMPLEX_SCRIPTS:
+		Kit.shrink_to_fit(l, w - float(l.get_theme_constant("outline_size")))
+		return
+	var fs := l.get_theme_font_size("font_size")
+	var font := l.get_theme_font("font")
+	var widest := 0.0
+	for line in tr(l.text).split("\n"):
+		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	widest += float(l.get_theme_constant("outline_size"))
+	if widest > w and widest > 0:
+		l.add_theme_font_size_override("font_size", int(fs * w / widest))
 
 func _shrink_to_fit(l: Label) -> void:
 	if Lang.code in Lang.COMPLEX_SCRIPTS:

@@ -48,8 +48,12 @@ func _ink(l: Label) -> Rect2:
 	var fs := l.get_theme_font_size("font_size")
 	var font := l.get_theme_font("font")
 	var outline := float(l.get_theme_constant("outline_size"))
-	var w := font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + outline
-	var h := font.get_height(fs) + outline
+	var lines: PackedStringArray = tr(l.text).split("\n")
+	var w := 0.0
+	for line in lines:
+		w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	w += outline
+	var h := font.get_height(fs) * lines.size() + outline
 	var local := Rect2((l.size.x - w) / 2.0, (l.size.y - h) / 2.0, w, h)
 	return l.get_global_transform() * local
 
@@ -121,6 +125,23 @@ func _run() -> void:
 						var b: Rect2 = parts[names[j]]
 						check(not a.intersects(b), "%s: %s and %s do not overlap (%s / %s)" % [tag, names[i], names[j], a, b])
 				check(absf(ink.get_center().x - (band.get_global_transform() * Vector2(540, 0)).x) < 1.0, "%s: title centred" % tag)
+				# Booster names stay apart with four keys and with the magnet's five (#19).
+				for with_magnet in [false, true]:
+					view.state.boosters["magnet"] = 1 if with_magnet else 0
+					view._place_boosters()
+					var inks := []
+					for key in ["undo", "move_out", "shuffle", "extra_slot", "magnet"]:
+						var nl: Label = view.booster_buttons[key].label
+						if nl.visible:
+							inks.append(_ink(nl))
+					check(inks.size() == (5 if with_magnet else 4), "%s: %d booster names" % [tag, inks.size()])
+					for i in inks.size():
+						var r: Rect2 = inks[i]
+						check(r.position.x >= safe.position.x - 0.5 and r.end.x <= safe.end.x + 0.5, "%s magnet=%s: booster name %d on screen (%s)" % [tag, with_magnet, i, r])
+						if i > 0:
+							check(r.position.x >= inks[i - 1].end.x, "%s magnet=%s: booster names %d and %d apart (%s / %s)" % [tag, with_magnet, i - 1, i, inks[i - 1], r])
+				view.state.boosters["magnet"] = 0
+				view._place_boosters()
 				# The plus at the pill's right end (art x 462..553 of 594) opens the coin shop.
 				var wallet: Button = coins.get_node_or_null("GameShopCoins")
 				check(wallet != null, "%s: wallet is a button" % tag)
