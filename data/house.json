@@ -1249,6 +1249,438 @@
      ]
     ]
    }
+  },
+  {
+   "id": "beach",
+   "name": "糖果海滩",
+   "unlock_level": 101,
+   "art": "beach/",
+   "sky": "#58B9FB",
+   "default_shell": "beach_sand_1",
+   "outdoor": true,
+   "unlock_gift": {
+    "coins": 500,
+    "boosters": {
+     "undo": 1,
+     "move_out": 1,
+     "shuffle": 1
+    }
+   },
+   "reward": {
+    "coins": 600,
+    "boosters": {
+     "undo": 2,
+     "move_out": 1,
+     "shuffle": 1
+    }
+   },
+   "layout": {
+    "view": [
+     0,
+     300,
+     1080,
+     1500
+    ],
+    "markers": {
+     "parasol": [
+      628,
+      855
+     ],
+     "lounger": [
+      873,
+      962
+     ],
+     "ring": [
+      284,
+      1298
+     ],
+     "surf": [
+      504,
+      616
+     ],
+     "kiosk": [
+      218,
+      669
+     ],
+     "castle": [
+      217,
+      1029
+     ],
+     "yacht": [
+      841,
+      1322
+     ],
+     "pier": [
+      540,
+      1355
+     ],
+     "lighthouse": [
+      875,
+      513
+     ]
+    },
+    "slots": {
+     "parasol": {
+      "pos": [
+       627.5,
+       1085.5
+      ],
+      "width": 316
+     },
+     "lounger": {
+      "pos": [
+       873.3,
+       1086.6
+      ],
+      "width": 281
+     },
+     "ring": {
+      "pos": [
+       283.7,
+       1358.7
+      ],
+      "width": 192
+     },
+     "surf": {
+      "pos": [
+       504.1,
+       709.0
+      ],
+      "width": 200
+     },
+     "kiosk": {
+      "pos": [
+       218.3,
+       816.6
+      ],
+      "width": 301
+     },
+     "castle": {
+      "pos": [
+       217.3,
+       1160.4
+      ],
+      "width": 285
+     },
+     "yacht": {
+      "pos": [
+       840.6,
+       1492.6
+      ],
+      "width": 257
+     },
+     "pier": {
+      "pos": [
+       540.0,
+       1563.3
+      ],
+      "width": 269
+     },
+     "lighthouse": {
+      "pos": [
+       875.4,
+       728.0
+      ],
+      "width": 258
+     }
+    },
+    "marker_glow": [
+     "parasol",
+     "lounger",
+     "ring",
+     "surf",
+     "kiosk",
+     "castle",
+     "yacht",
+     "pier",
+     "lighthouse"
+    ],
+    "gifts": [],
+    "exact": {
+     "source": "ref_beach_final.png sha256 99c6df30fa6806c088398fed0214669a57f3f7b7c2fb687658c35ad0d549352a",
+     "scale": 1.0546875,
+     "origin": [
+      0,
+      150
+     ],
+     "pad": [
+      512,
+      512
+     ],
+     "ground": {
+      "item": "beach_sand_1",
+      "art": "exact/ground_tall"
+     },
+     "items": {
+      "beach_lighthouse_1": {
+       "art": "exact/lighthouse",
+       "xy": [
+        635,
+        4
+       ],
+       "pick": "exact/pick/lighthouse"
+      },
+      "beach_surf_1": {
+       "art": "exact/surf",
+       "xy": [
+        352,
+        247
+       ],
+       "pick": "exact/pick/surf"
+      },
+      "beach_kiosk_1": {
+       "art": "exact/kiosk",
+       "xy": [
+        0,
+        248
+       ],
+       "pick": "exact/pick/kiosk"
+      },
+      "beach_parasol_1": {
+       "art": "exact/parasol",
+       "xy": [
+        375,
+        411
+       ],
+       "pick": "exact/pick/parasol"
+      },
+      "beach_lounger_1": {
+       "art": "exact/lounger",
+       "xy": [
+        652,
+        595
+       ],
+       "pick": "exact/pick/lounger"
+      },
+      "beach_castle_1": {
+       "art": "exact/castle",
+       "xy": [
+        0,
+        672
+       ],
+       "pick": "exact/pick/castle"
+      },
+      "beach_ring_1": {
+       "art": "exact/ring",
+       "xy": [
+        71,
+        992
+       ],
+       "pick": "exact/pick/ring"
+      },
+      "beach_yacht_1": {
+       "art": "exact/yacht",
+       "xy": [
+        621,
+        899
+       ],
+       "pick": "exact/pick/yacht"
+      },
+      "beach_pier_1": {
+       "art": "exact/pier",
+       "xy": [
+        273,
+        811
+       ],
+       "pick": "exact/pick/pier"
+      }
+     },
+     "extras": [
+      {
+       "art": "exact/mooring_rope",
+       "xy": [
+        635,
+        1189
+       ],
+       "when": [
+        [
+         "pier",
+         "beach_pier_1"
+        ],
+        [
+         "yacht",
+         "beach_yacht_1"
+        ]
+       ]
+      }
+     ],
+     "order": [
+      "lighthouse",
+      "surf",
+      "kiosk",
+      "parasol",
+      "lounger",
+      "castle",
+      "ring",
+      "yacht",
+      "pier"
+     ]
+    }
+   },
+   "slots": [
+    {
+     "id": "parasol",
+     "name": "遮阳伞",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_parasol_1",
+       "name": "草莓奶油遮阳伞",
+       "price": 820,
+       "width": 316,
+       "anchor": [
+        239.0,
+        766.0
+       ],
+       "main": "#FC806F"
+      }
+     ]
+    },
+    {
+     "id": "lounger",
+     "name": "躺椅",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_lounger_1",
+       "name": "草莓威化躺椅",
+       "price": 820,
+       "width": 281,
+       "anchor": [
+        184.5,
+        410.0
+       ],
+       "main": "#FFD749"
+      }
+     ]
+    },
+    {
+     "id": "ring",
+     "name": "游泳圈",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_ring_1",
+       "name": "草莓奶油游泳圈",
+       "price": 720,
+       "width": 192,
+       "anchor": [
+        143.5,
+        200.0
+       ],
+       "main": "#FC879D"
+      }
+     ]
+    },
+    {
+     "id": "surf",
+     "name": "冲浪板架",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_surf_1",
+       "name": "草莓柠檬冲浪板",
+       "price": 820,
+       "width": 200,
+       "anchor": [
+        150.0,
+        307.0
+       ],
+       "main": "#FB747F"
+      }
+     ]
+    },
+    {
+     "id": "kiosk",
+     "name": "冰沙小摊",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_kiosk_1",
+       "name": "草莓奶油冰沙摊",
+       "price": 930,
+       "width": 301,
+       "anchor": [
+        208.0,
+        486.0
+       ],
+       "main": "#FC7C82"
+      }
+     ]
+    },
+    {
+     "id": "castle",
+     "name": "沙堡",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_castle_1",
+       "name": "草莓蛋糕沙堡",
+       "price": 720,
+       "width": 285,
+       "anchor": [
+        213.0,
+        433.0
+       ],
+       "main": "#F8BC46"
+      }
+     ]
+    },
+    {
+     "id": "yacht",
+     "name": "小游艇",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_yacht_1",
+       "name": "草莓奶油小游艇",
+       "price": 930,
+       "width": 257,
+       "anchor": [
+        195.0,
+        567.0
+       ],
+       "main": "#F1C38F"
+      }
+     ]
+    },
+    {
+     "id": "pier",
+     "name": "栈桥",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_pier_1",
+       "name": "威化饼干栈桥",
+       "price": 820,
+       "width": 269,
+       "anchor": [
+        202.0,
+        690.0
+       ],
+       "main": "#FDB954"
+      }
+     ]
+    },
+    {
+     "id": "lighthouse",
+     "name": "灯塔",
+     "kind": "item",
+     "items": [
+      {
+       "id": "beach_lighthouse_1",
+       "name": "草莓旋纹灯塔",
+       "price": 930,
+       "width": 258,
+       "anchor": [
+        193.5,
+        712.0
+       ],
+       "main": "#FCB799"
+      }
+     ]
+    }
+   ]
   }
  ]
 }
