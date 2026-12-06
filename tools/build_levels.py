@@ -54,6 +54,45 @@ PAIRS = {
     "grand": (["0111110", "1111111", "1111111", "1111111", "0111110"], ["111111"] * 4),
 }
 
+# Big hollow outlines from the store art (#9, producer 2026-12-05): a star,
+# a butterfly and a heart that read at a glance. The half-offset layer only
+# keeps cells resting on four base tiles, so the holes stay open.
+OUTLINES = {
+    "star_o": ["000010000",
+               "000111000",
+               "111111111",
+               "011101110",
+               "001101100",
+               "011111110",
+               "011000110",
+               "110000011"],
+    "butterfly_o": ["110000011",
+                    "111101111",
+                    "101111101",
+                    "011111110",
+                    "101111101",
+                    "111101111",
+                    "110000011"],
+    "heart_o": ["011000110",
+                "111101111",
+                "110000011",
+                "110000011",
+                "011000110",
+                "001101100",
+                "000111000"],
+}
+
+def _inner(a):
+    return ["".join("1" if a[r][c] == a[r][c + 1] == a[r + 1][c] == a[r + 1][c + 1] == "1" else "0"
+                    for c in range(len(a[0]) - 1)) for r in range(len(a) - 1)]
+
+for _name, _a in OUTLINES.items():
+    PAIRS[_name] = (_a, _inner(_a))
+    SHAPES[_name] = [rect(len(_a[0]), len(_a), 0, 0, _a), rect(len(_a[0]) - 1, len(_a) - 1, 1, 1, _inner(_a))]
+
+# Levels whose look-alike blob gives way to an outline (#9).
+RESHAPE = {}  # trial on 26/36/37/53/58/67/69/72/81 missed the targets, see #9
+
 def dense(shape, depth, airy=False):
     """`airy`: the top copy of the base keeps a checkerboard of its tiles, so
     lower tiles peek through (needed where candles must be covered yet seen)."""
@@ -85,6 +124,8 @@ def trim(layers, stacks):
             top["mask"] = ["1" * top["cols"] for _ in range(top["rows"])]
         rows = top["mask"]
         r = len(rows) // 2
+        if "1" not in rows[r]:  # hollow outlines: the nearest row that still has tiles
+            r = min((i for i in range(len(rows)) if "1" in rows[i]), key=lambda i: abs(i - len(rows) // 2))
         c = rows[r].find("1", len(rows[r]) // 2) if "1" in rows[r][len(rows[r]) // 2:] else rows[r].find("1")
         rows[r] = rows[r][:c] + "0" + rows[r][c + 1:]
     return layers
@@ -237,6 +278,7 @@ def build(overrides=None):
         lid = i + 1
         o = overrides.get(lid, {})
         shape = o.get("shape", shape)
+        shape = RESHAPE.get(lid, shape)
         types = o.get("types", types)
         mech = {**mech, **o.get("mech", {})}
         stacks = mech.get("stacks", [])
