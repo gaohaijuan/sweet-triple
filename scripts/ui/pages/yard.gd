@@ -78,6 +78,20 @@ func setup(owner_app, _args: Dictionary) -> void:
 	bottom.add_child(enter)
 	app.wallet_changed.connect(_refresh_header)
 	_refresh_header()
+	# The garden is the first house's place: the home page comes back here.
+	var rooms: Array = app.house_data().rooms
+	if not rooms.is_empty():
+		app.profile.set_house_current(String(rooms[0].id))
+	# Candy Beach open: a blinking arrow on the right goes there (§11); none
+	# before it opens, not even a locked one.
+	for r in app.profile.house_rooms_open(rooms):
+		if bool(r.get("outdoor", false)):
+			var beach_id := String(r.id)
+			Kit.scene_switch(self, 1, 2, 0, 1890.0, func():
+				app.profile.set_house_current(beach_id)
+				app.save()
+				app.goto("house", {"room": beach_id}))
+			break
 
 # ---------------------------------------------------------------- drawing
 

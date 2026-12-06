@@ -14,6 +14,7 @@ const TINT = preload("res://scripts/house/tint.gdshader")
 const TINT_MUL = preload("res://scripts/house/tint_mul.gdshader")
 const OUTLINE = preload("res://scripts/house/outline.gdshader")
 const Prices = preload("res://scripts/house/prices.gd")
+const EDGE_FILL = preload("res://scripts/house/edge_fill.gdshader")
 const PANEL_Y := 1270.0
 const WALL_TILE := 190.0     # on-screen size of one wallpaper repeat
 const FLOOR_TILE := 230.0
@@ -21,11 +22,14 @@ const DEFAULT_MAIN := "#F06A9E"
 const BALANCE_FONT_SIZE := 48
 const ROOM_ROOF_Y := 198.0
 const ROOM_FOOT_Y := 1275.0
+const MAX_ROOM_ZOOM := 1.15
+const OPEN_TOOLS_DROP := 1802.0 - 1262.0   # open air: the tools strip moves under the picture
 const DEFAULT_SHELL := "house_chocolate"
 
 var app
 var house: Dictionary
 var room: Dictionary
+var open_rooms: Array        # rooms the player may visit (unlock_level reached)
 var layout: Dictionary
 var scene: Control
 var layer := {}              # name -> Control, bottom to top
@@ -44,34 +48,102 @@ var glow: Array = []               # highlight nodes on the picked piece
 var alpha_cache := {}        # texture -> Image, for pixel-exact tapping
 var shell_base: TextureRect  # the house itself: room art and front wall,
 var shell_front: TextureRect # swapped whole by the House Style slot
+var edge_nodes: Array = []   # screen margins drawn from the base art's edges
+var list_open := false       # open air: the furniture list is a drawer of its own
+var list_pill: TextureButton
+var panel_top := false       # open air: this drawer docks at the top (piece below)
+var extras: Array = []       # open air: pieces shown only with others (mooring rope)
+## Candy Beach (layout.exact): the ground and every piece are put together
+## at the design's own pixels (1024 x 1536, plus the tall ground's bleed) in `design_view`, and that one
+## picture is scaled onto the canvas once, as the approved picture would be.
+## Laying each layer out scaled on its own softened their see-through edges.
+var design_view: SubViewport
+var design: Control          # room coordinates -> design pixels
 
-func setup(owner_app, _args: Dictionary) -> void:
+func setup(owner_app, args: Dictionary) -> void:
 	app = owner_app
-	house = JSON.parse_string(FileAccess.get_file_as_string("res://data/house.json"))
-	room = house.rooms[0]
+	house = app.house_data()
+	open_rooms = app.profile.house_rooms_open(house.rooms)
+	room = app.profile.house_current(house.rooms)
+	for r in open_rooms:
+		if String(r.id) == String(args.get("room", "")):
+			room = r
+	app.profile.set_house_current(String(room.id))
 	layout = room.layout
 	_adopt_wall_art()
 	_build_scene()
 	var top := Kit.band(self, 0.0)
 	top.position.y = Kit.header_shift(80.0)
-	var back := Kit.back_button(top, Rect2(18, 14, 131, 132))
-	# The living room is entered from the garden (1.2.1) and goes back to it.
-	back.pressed.connect(func(): app.goto("yard"))
-	var title_rect := Rect2((1080 - 590) / 2.0, 13, 590, 170)
-	Kit.art(top, "popup_ribbon", title_rect)
-	Kit.ribbon_title(top, "我的糖果屋", title_rect)
-	# Keep the original wallet picture centred below the title.
-	var pill := Rect2((1080 - 330) / 2.0, 182, 330, 94)
-	Kit.art(top, "coin_pill", pill)
-	balance = Kit.caption(top, "0", Kit.pill_text_rect("coin_pill", pill), BALANCE_FONT_SIZE, Kit.BROWN)
+	var back := Kit.back_button(top, Rect2(18, 14 if not _open_air() else 10, 131, 132))
+	# The living room is entered from the garden (1.2.1) and goes back to it;
+	# Candy Beach is a place of its own, entered from the home page.
+	back.pressed.connect(func(): app.goto("home" if _open_air() else "yard"))
+	if _open_air():
+		# Open air (producer 2026-12-02, "严格按设计图复原"): the picture is
+		# shown whole at full width, 150..1770 on the canvas; the menus keep
+		# to the bands above and below it, nothing lies over a piece.
+		var wallet := Kit.flow_rect(Rect2(1080 - 18 - 300, 26, 300, 86))
+		Kit.art(top, "coin_pill", wallet)
+		balance = Kit.caption(top, "0", Kit.pill_text_rect("coin_pill", wallet), 44, Kit.BROWN)
+	else:
+		var title_rect := Rect2((1080 - 590) / 2.0, 13, 590, 170)
+		Kit.art(top, "popup_ribbon", title_rect)
+		Kit.ribbon_title(top, "我的糖果屋", title_rect)
+		# Keep the original wallet picture centred below the title.
+		var pill := Rect2((1080 - 330) / 2.0, 182, 330, 94)
+		Kit.art(top, "coin_pill", pill)
+		balance = Kit.caption(top, "0", Kit.pill_text_rect("coin_pill", pill), BALANCE_FONT_SIZE, Kit.BROWN)
 	balance.set_meta("face_src", "art:coin_pill")
 	bar = Kit.band(self, 0.8)
 	tools = Kit.band(self, 0.8)
+	if _open_air():
+		# The picked piece's name and tools sit in the band under the picture.
+		tools.position.y = Kit.band_shift(1.0) + OPEN_TOOLS_DROP
+		var low := Kit.band(self, 1.0)
+		list_pill = Kit.pill("装修清单", "pink", Vector2(480, 100))
+		list_pill.name = "ListToggle"
+		list_pill.position = Vector2(300, 1806)
+		list_pill.pressed.connect(func():
+			app.sound.play("tap")
+			_close_panel()
+			list_open = not list_open
+			_refresh_bar())
+		low.add_child(list_pill)
 	_refresh_bar()
 	app.wallet_changed.connect(_refresh_header)
 	_refresh_header()
-	if app.profile.house_reward_ready(room):
+	if _open_air():
+		# Back to the garden (§11); the living room has no arrows.
+		Kit.scene_switch(self, -1, 2, 1, 1776.0, func():
+			app.profile.set_house_current(String(open_rooms[0].id))
+			app.save()
+			app.goto("yard"))
+	if args.get("intro", false):
+		_intro(args.get("gift", {}))
+	elif app.profile.house_reward_ready(room):
 		_room_done.call_deferred()
+
+## Candy Beach and other open-air places: no room art around the picture.
+func _open_air() -> bool:
+	return bool(room.get("outdoor", false))
+
+## First visit to a newly opened house: the room slides in and sparkles,
+## then the unlock gift.
+func _intro(gift: Dictionary) -> void:
+	# Fades in with a small zoom about the room's middle (a sideways slide
+	# showed the sky strip beside it on a real phone: the room's extended
+	# background does not move with the scene).
+	var full := scene.scale
+	scene.pivot_offset = Vector2(540, 760)
+	scene.scale = full * 0.9
+	scene.modulate.a = 0.0
+	var t := create_tween().set_parallel(true)
+	t.tween_property(scene, "scale", full, 1.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(scene, "modulate:a", 1.0, 0.8)
+	t.chain().tween_callback(func():
+		_sparkles(Vector2(540, 760))
+		if not gift.is_empty():
+			app.popups.reward(gift))
 
 ## Wall Art became House Style (2026-11-23). A room that had wall art keeps
 ## its count: it gets the first style (same price as the cheapest wall art),
@@ -91,11 +163,23 @@ func _adopt_wall_art() -> void:
 
 ## Keep the original room and every interactive child in the same uniform
 ## transform. The header and the fixed-width category cards remain independent.
+## Where the room art sits on screen. The room's "view" (layout.view: the
+## art rectangle that must stay whole, x0 y0 x1 y1; the first house's roof
+## line to its foot by default) is scaled as large as the screen width and
+## the space between the header and the item bar allow, at most 15% above
+## the art's own size, and centred in that space (2026-12-01: on a tall
+## phone the house sat high with a strip of empty sand under it).
 func _room_rect() -> Rect2:
+	if _open_air():
+		return Rect2(0, 0, 1080, 1920)
 	var roof := Kit.header_shift(80.0) + 276.0 + 24.0
 	var foot := 1384.0 + Kit.band_shift(0.8) - 24.0
-	var k := minf(1.0, maxf(0.1, (foot - roof) / (ROOM_FOOT_Y - ROOM_ROOF_Y)))
-	return Rect2(Vector2((1080.0 - 1080.0 * k) / 2.0, roof - ROOM_ROOF_Y * k), Vector2(1080, 1920) * k)
+	var v: Array = room.get("layout", {}).get("view", [0.0, ROOM_ROOF_Y, 1080.0, ROOM_FOOT_Y])
+	var view := Rect2(float(v[0]), float(v[1]), float(v[2]) - float(v[0]), float(v[3]) - float(v[1]))
+	var k := minf(MAX_ROOM_ZOOM, minf(1080.0 / view.size.x, (foot - roof) / view.size.y))
+	k = maxf(0.1, k)
+	var centre := Vector2(540.0, (roof + foot) / 2.0)
+	return Rect2(centre - view.get_center() * k, Vector2(1080, 1920) * k)
 
 ## Extend only the existing artwork's sky, grass and outer edge pixels. A
 ## second full-room cover image would duplicate the roof behind the real room.
@@ -116,6 +200,7 @@ func _room_edge(base: Texture2D, source: Rect2, target: Rect2, flip_x := false, 
 	picture.flip_v = flip_y
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(picture)
+	edge_nodes.append(picture)
 
 func _extend_room_background(base: Texture2D, fitted: Rect2) -> void:
 	var screen := Kit.screen_rect()
@@ -147,13 +232,16 @@ func _extend_room_background(base: Texture2D, fitted: Rect2) -> void:
 
 func _build_scene() -> void:
 	var sky := ColorRect.new()
-	sky.color = Color("#BFE6F5")
+	sky.color = Color(String(room.get("sky", "#BFE6F5")))
 	sky.position = Kit.screen_rect().position
 	sky.size = Kit.screen_rect().size
 	add_child(sky)
 	var base := _house_tex("room_base")
+	# An open-air place (Candy Beach) has no room art: its ground is the base.
+	if base == null and room.has("default_shell"):
+		base = _house_tex(String(room.default_shell) + "_base")
 	var fitted := _room_rect()
-	if base:
+	if base and not _open_air():
 		_extend_room_background(base, fitted)
 	scene = Control.new()
 	scene.size = Vector2(1080, 1920)
@@ -162,15 +250,50 @@ func _build_scene() -> void:
 	scene.mouse_filter = Control.MOUSE_FILTER_STOP
 	scene.gui_input.connect(_on_scene_input)
 	add_child(scene)
+	var holder: Control = scene
+	if not _exact().is_empty():
+		var e := _exact()
+		var k := float(e.scale)
+		var o := Vector2(e.origin[0], e.origin[1])
+		# The tall ground's bleed (rows above and below the design) is put
+		# together in the same picture, so tall screens see real sky and sea.
+		var canvas := _exact_canvas()
+		design_view = SubViewport.new()
+		design_view.size = Vector2i(canvas.size)
+		design_view.transparent_bg = false
+		design_view.disable_3d = true
+		design_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		# Room coordinates map to design pixels through fractions (x 1024/1080):
+		# no rounding of control positions here, or every layer moved ~0.25 px.
+		design_view.gui_snap_controls_to_pixels = false
+		design_view.snap_2d_transforms_to_pixel = false
+		add_child(design_view)
+		design = Control.new()
+		design.size = Vector2(1080, 1920)
+		design.scale = Vector2.ONE / k
+		design.position = -o / k - canvas.position
+		design.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		design_view.add_child(design)
+		var shown := TextureRect.new()
+		shown.name = "DesignPicture"
+		shown.texture = design_view.get_texture()
+		shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shown.position = o + canvas.position * k
+		shown.size = canvas.size * k
+		shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		scene.add_child(shown)
+		holder = design
 	if base:
-		shell_base = _sprite(scene, "room_base", Vector2.ZERO)
+		shell_base = _sprite(holder, "room_base", Vector2.ZERO)
+		if shell_base == null:
+			shell_base = _sprite(holder, String(room.default_shell) + "_base", Vector2.ZERO)
 	else:
 		Common.background(scene, "home_bg")
 	for name in ["floor", "wall", "wall_gifts", "fixtures", "curtain", "items", "front", "fx"]:
 		var c := Control.new()
 		c.size = Vector2(1080, 1920)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		scene.add_child(c)
+		(holder if name == "items" else scene).add_child(c)
 		layer[name] = c
 	# Room parts cut from room_base at its own scale, placed at their corners.
 	for f in layout.get("fixtures", {}):
@@ -186,6 +309,10 @@ func _build_scene() -> void:
 	scene.add_child(tools)
 	for s in room.slots:
 		_draw_slot(s.id)
+	# A place whose ground is fixed (Candy Beach since 2026-12-02: one set, no
+	# sand to choose) has no shell spot to lay it: lay the default ground here.
+	if room.has("default_shell") and room.slots.filter(func(s): return String(s.kind) == "shell").is_empty():
+		_set_shell("")
 	_refresh_markers()
 
 func _slot_def(id: String) -> Dictionary:
@@ -204,10 +331,22 @@ func _item_def(slot: Dictionary, id: String) -> Dictionary:
 func _shown(slot_id: String) -> Dictionary:
 	if preview.get("slot", "") == slot_id:
 		return preview
-	return app.profile.house_slot(room.id, slot_id)
+	var e: Dictionary = app.profile.house_slot(room.id, slot_id)
+	if e.is_empty() and not app.profile.house_stowed(room.id, slot_id):
+		var free := String(_slot_def(slot_id).get("default", ""))
+		if free != "":
+			return {"item": free, "color": -1}
+	return e
 
+## A slot's free default piece (data/house.json "default", price 0): shown while
+## the slot is empty, always owned, and one tap in the drawer brings it back.
+func _is_default(slot: Dictionary, item_id: String) -> bool:
+	return item_id != "" and String(slot.get("default", "")) == item_id
+
+## House art lives in assets/house/ (the first house) or in the room's own
+## sub-folder (room "art": "seaside/").
 func _house_tex(name: String) -> Texture2D:
-	return Art.texture("res://assets/house/%s.png" % name)
+	return Art.texture("res://assets/house/%s%s.png" % [String(room.get("art", "")), name])
 
 ## Room art drawn 1:1 on the 1080-wide canvas (room_base is exported at that width).
 func _sprite(parent: Control, art: String, at: Vector2) -> TextureRect:
@@ -228,13 +367,133 @@ func _sprite(parent: Control, art: String, at: Vector2) -> TextureRect:
 ## strawberry house is the original room art (room_base / room_front).
 func _set_shell(item_id: String) -> void:
 	if item_id == "":
-		item_id = DEFAULT_SHELL
+		item_id = String(room.get("default_shell", DEFAULT_SHELL))
 	var base := _house_tex(item_id + "_base")
 	var front := _house_tex(item_id + "_front")
 	if shell_base:
 		shell_base.texture = base if base else _house_tex("room_base")
+		var picture := Rect2(Vector2.ZERO, shell_base.texture.get_size() if shell_base.texture else Vector2(1080, 1920))
+		var ground := _exact_ground(item_id)
+		if ground:
+			# The approved ground at its own pixels, mapped like every exact layer.
+			shell_base.texture = ground
+			picture = _exact_rect(_exact_canvas().position, ground.get_size())
+		shell_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shell_base.position = picture.position
+		shell_base.size = picture.size
+		# Open air: the margins beyond the picture follow the new ground too.
+		if _open_air() and shell_base.texture and is_instance_valid(scene):
+			if design_view:
+				# Only the composited picture is shown; a screen taller still
+				# (beyond the bleed, past 9:22.5) continues its edge rows.
+				var shown_rect := _exact_rect(_exact_canvas().position, _exact_canvas().size)
+				var px := shell_base.texture.get_width() / picture.size.x
+				var top_row := (shown_rect.position.y - picture.position.y) * px
+				_open_air_edges(shell_base.texture, shown_rect, top_row, top_row + shown_rect.size.y * px - 1.0)
+			else:
+				_open_air_edges(shell_base.texture, picture, 0.0, float(shell_base.texture.get_height() - 1))
 	if shell_front:
 		shell_front.texture = front if front else _house_tex("room_front")
+
+## The approved Candy Beach layers (layout.exact, tools/art/beach_exact.py):
+## each at its own pixels, top-left on the 1024 x 1536 design, all mapped
+## the same way onto the canvas (x * 1080/1024, 150 + y * 1080/1024).
+func _exact() -> Dictionary:
+	return layout.get("exact", {})
+
+func _exact_rect(xy: Vector2, size: Vector2) -> Rect2:
+	var e := _exact()
+	var k := float(e.get("scale", 1.0))
+	var o: Array = e.get("origin", [0, 0])
+	return Rect2(Vector2(o[0], o[1]) + xy * k, size * k)
+
+## The composited picture in design pixels: the design (1024 x 1536 at 0,0)
+## plus the tall ground's bleed, layout.exact.pad = [rows above, rows below]
+## (studio baseline 60: full-screen art is drawn for 9:22.5, short screens crop).
+func _exact_canvas() -> Rect2:
+	var pad: Array = _exact().get("pad", [0, 0])
+	return Rect2(0, -float(pad[0]), 1024, 1536 + float(pad[0]) + float(pad[1]))
+
+func _exact_ground(item_id: String) -> Texture2D:
+	var g: Dictionary = _exact().get("ground", {})
+	if String(g.get("item", "")) != item_id:
+		return null
+	return _house_tex(String(g.art))
+
+## Above and below the picture (the bands, tall screens): its outer rows
+## mirrored back and forth, softened towards their average colour.
+func _open_air_edges(tex: Texture2D, picture: Rect2, top_row: float, bottom_row: float) -> void:
+	for n in edge_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	edge_nodes = []
+	var screen := Kit.screen_rect()
+	var img := tex.get_image()
+	if img and img.is_compressed():
+		img.decompress()
+	for above in [true, false]:
+		var target := Rect2(0, screen.position.y, 1080, picture.position.y - screen.position.y) if above \
+			else Rect2(0, picture.end.y, 1080, screen.end.y - picture.end.y)
+		if target.size.y <= 0.5:
+			continue
+		var edge := int(top_row) if above else int(bottom_row)
+		var sum := Color(0, 0, 0)
+		var count := 0
+		if img:
+			for y in range(edge if above else edge - 23, edge + 24 if above else edge + 1, 4):
+				for x in range(0, tex.get_width(), 12):
+					sum += img.get_pixel(x, y)
+					count += 1
+		var mat := ShaderMaterial.new()
+		mat.shader = EDGE_FILL
+		mat.set_shader_parameter("art", tex)
+		mat.set_shader_parameter("art_size", tex.get_size())
+		mat.set_shader_parameter("edge_y", top_row if above else bottom_row)
+		mat.set_shader_parameter("dir", -1.0 if above else 1.0)
+		mat.set_shader_parameter("depth", 56.0)
+		mat.set_shader_parameter("height_px", target.size.y * tex.get_width() / 1080.0)
+		mat.set_shader_parameter("above", 1.0 if above else 0.0)
+		mat.set_shader_parameter("flat_color", sum / maxf(1.0, float(count)))
+		# Sky above and sea below: a short mirror, then their plain colour.
+		mat.set_shader_parameter("fade_to", 1.0)
+		mat.set_shader_parameter("fade_len", 1.6)
+		var r := ColorRect.new()
+		r.material = mat
+		r.position = target.position
+		r.size = target.size
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(r)
+		move_child(r, scene.get_index())
+		edge_nodes.append(r)
+
+## Pieces shown only together with others (the yacht's mooring rope to the
+## first pier): redrawn whenever a piece changes.
+func _draw_extras() -> void:
+	for n in extras:
+		if is_instance_valid(n):
+			n.queue_free()
+	extras = []
+	for x in _exact().get("extras", []):
+		var ok := true
+		for need in x.when:
+			var slot_id := String(need[0])
+			ok = ok and String(_shown(slot_id).get("item", "")) == String(need[1])
+		if not ok:
+			continue
+		var t := _house_tex(String(x.art))
+		if t == null:
+			continue
+		var r := TextureRect.new()
+		r.texture = t
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		var rect := _exact_rect(Vector2(x.xy[0], x.xy[1]), t.get_size())
+		r.position = rect.position
+		r.size = rect.size
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.set_meta("depth", 1.0e9)
+		layer.items.add_child(r)
+		extras.append(r)
+	_sort_items()
 
 func _tint(mat_shader: Shader, item: Dictionary, color: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -255,6 +514,8 @@ func _draw_slot(slot_id: String) -> void:
 	hit[slot_id] = []
 	var e := _shown(slot_id)
 	var slot := _slot_def(slot_id)
+	if not _exact().is_empty():
+		_draw_extras.call_deferred()
 	if String(slot.kind) == "shell":
 		_set_shell(String(e.get("item", "")))
 		return
@@ -296,6 +557,10 @@ func _draw_slot(slot_id: String) -> void:
 				_bend(n, bend, at)
 			# Furniture is drawn back to front; the rug always lies under it.
 			n.set_meta("depth", -1.0 if slot_id == "rug" else at.y)
+			# Candy Beach: the approved picture's own order, whatever the style.
+			var order: Array = _exact().get("order", [])
+			if order.has(slot_id):
+				n.set_meta("depth", float(order.find(slot_id)))
 			hit[slot_id].append(Rect2(n.position + n.size * 0.12, n.size * 0.76))
 			_draw_gifts()
 
@@ -373,6 +638,24 @@ func _pos(cfg: Dictionary, item: Dictionary) -> Vector2:
 	return Vector2(p[0], p[1])
 
 func _item_sprite(slot_id: String, parent: Control, art: String, item: Dictionary, color: int, at: Vector2, width: float, centred: bool) -> Control:
+	var exact: Dictionary = _exact().get("items", {}).get(art, {})
+	if not exact.is_empty():
+		var et := _house_tex(String(exact.art))
+		if et:
+			var er := TextureRect.new()
+			er.texture = et
+			er.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			var rect := _exact_rect(Vector2(exact.xy[0], exact.xy[1]), et.get_size())
+			er.position = rect.position
+			er.size = rect.size
+			er.material = _tint(TINT, item, color)
+			er.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var pick := _house_tex(String(exact.get("pick", "")))
+			if pick and pick.get_size() == et.get_size():
+				er.set_meta("pick", pick)
+			parent.add_child(er)
+			drawn[slot_id].append(er)
+			return er
 	var t := _house_tex(art)
 	var n: Control
 	if t:
@@ -453,6 +736,17 @@ func _pattern(slot_id: String, parent: Control, face: Dictionary, item: Dictiona
 		parent.add_child(poly)
 		drawn[slot_id].append(poly)
 		return
+	# A room whose plain walls are coloured (the seaside house is aqua) lays
+	# its own light and shadow on a neutral surface first, so a pattern keeps
+	# its colours instead of being multiplied with the room's paint.
+	var shade := _house_tex(String(layout.get("shade", ""))) if t and layout.has("shade") else null
+	if shade:
+		var under := Polygon2D.new()
+		under.polygon = pts
+		under.texture = shade
+		under.uv = pts
+		parent.add_child(under)
+		drawn[slot_id].append(under)
 	if t:
 		var ax := Vector2(face.ax[0], face.ax[1])
 		var ay := Vector2(face.ay[0], face.ay[1])
@@ -593,12 +887,15 @@ func _opaque_at(n: Node, at: Vector2) -> bool:
 	var local := p / r.size
 	if local.x < 0 or local.y < 0 or local.x >= 1 or local.y >= 1:
 		return false
-	var img: Image = alpha_cache.get(r.texture)
+	# An approved beach layer is tapped on its solid-body mask: its contact
+	# shading is see-through paint (alpha 0.25 inside a counter).
+	var shape: Texture2D = r.get_meta("pick") if r.has_meta("pick") else r.texture
+	var img: Image = alpha_cache.get(shape)
 	if img == null:
-		img = r.texture.get_image()
+		img = shape.get_image()
 		if img.is_compressed():
 			img.decompress()
-		alpha_cache[r.texture] = img
+		alpha_cache[shape] = img
 	if r.flip_h:
 		local.x = 1.0 - local.x
 	var px := Vector2i(local * Vector2(img.get_size()))
@@ -661,7 +958,8 @@ func _highlight(id: String) -> void:
 		if n is TextureRect:
 			var r: TextureRect = n
 			var ring := TextureRect.new()
-			ring.texture = r.texture
+			# Outline the solid body, not the see-through shading around it.
+			ring.texture = r.get_meta("pick") if r.has_meta("pick") else r.texture
 			ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ring.size = r.size
 			# Mirrored art (the cabinets) needs a mirrored outline too.
@@ -727,13 +1025,19 @@ func _new_panel(title: String) -> Control:
 	panel.size = Vector2(1080, 1920 - PANEL_Y)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
-	Kit.nine(panel, "card_wide", Rect2(14, 40, 1052, 1920 - PANEL_Y + Kit.extra), [90, 90, 90, 90], Color("#FFF4DE"), 0.72)
+	var deep := 1920 - PANEL_Y + Kit.extra
+	if _open_air():
+		# Open air: the drawer covers only the part away from the piece tried on.
+		panel.position.y = (190.0 + Kit.band_shift(0.0)) if panel_top else (1920.0 - 670.0 + Kit.band_shift(1.0))
+		deep = 650.0
+	Kit.nine(panel, "card_wide", Rect2(14, 40, 1052, deep), [90, 90, 90, 90], Color("#FFF4DE"), 0.72)
 	Kit.art(panel, "popup_ribbon", Rect2(250, -40, 580, 168))
 	Kit.ribbon_title(panel, title, Rect2(250, -40, 580, 168))
 	var close := Kit.art_button(panel, "button_close", Rect2(944, 34, 110, 110), "×")
 	close.pressed.connect(func(): _close_panel())
-	panel.position.y += 300
-	panel.create_tween().tween_property(panel, "position:y", panel.position.y - 300, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var slide := -300.0 if (_open_air() and panel_top) else 300.0
+	panel.position.y += slide
+	panel.create_tween().tween_property(panel, "position:y", panel.position.y - slide, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	return panel
 
 ## Closes the panel; an unbought preview goes back to what was there.
@@ -758,6 +1062,18 @@ func _refresh_bar() -> void:
 		return
 	for c in bar.get_children():
 		c.queue_free()
+	if _open_air():
+		if is_instance_valid(list_pill):
+			list_pill.visible = selected == ""
+			_set_pill(list_pill, "收起清单" if list_open else "装修清单", "")
+		if not list_open:
+			return
+		var back_card := Control.new()
+		back_card.mouse_filter = Control.MOUSE_FILTER_STOP
+		back_card.position = Vector2(0, 1340)
+		back_card.size = Vector2(1080, 470)
+		bar.add_child(back_card)
+		Kit.nine(back_card, "card_wide", Rect2(14, 0, 1052, 470), [90, 90, 90, 90], Color("#FFF4DE"), 0.72)
 	var cw := 192.0
 	var gap := 12.0
 	var x0 := (1080 - 5 * cw - 4 * gap) / 2
@@ -799,6 +1115,8 @@ func _refresh_bar() -> void:
 			var tw := halo.create_tween().set_loops()
 			tw.tween_property(halo, "modulate:a", 0.5, 0.6).set_trans(Tween.TRANS_SINE)
 			tw.tween_property(halo, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+		if e.is_empty() and s.has("default") and not app.profile.house_stowed(room.id, s.id):
+			e = {"item": String(s.default)}
 		if e.is_empty():
 			Kit.art(card, "add_marker", Rect2(56, 30, 80, 80), "+", Color("#F7C6D6"))
 		else:
@@ -813,6 +1131,8 @@ func _refresh_bar() -> void:
 			app.sound.play("tap")
 			if panel:
 				_close_panel()
+			if _open_air():
+				list_open = false
 			if app.profile.house_slot(room.id, id).is_empty():
 				_open_drawer(id)
 			else:
@@ -829,6 +1149,10 @@ func _show_preview(slot_id: String, item_id: String, color: int) -> void:
 ## Item drawer for one slot: its three styles with price or "owned".
 func _open_drawer(slot_id: String) -> void:
 	_select("")
+	if _open_air():
+		list_open = false
+		_refresh_bar()
+		panel_top = slot_id != "sand" and _marker_at(slot_id).y > 960.0
 	var slot := _slot_def(slot_id)
 	var p := _new_panel(String(slot.name))
 	var current: Dictionary = app.profile.house_slot(room.id, slot_id)
@@ -845,11 +1169,15 @@ func _open_drawer(slot_id: String) -> void:
 	# Three cards fill the drawer; a slot with more shrinks them to fit.
 	var n: int = slot.items.size()
 	var fit := minf(1.0, 976.0 / (n * 316.0 + (n - 1) * 14.0))
+	# Fewer cards than fill the row (Candy Beach: one per spot) sit centred.
+	var left := 52.0 + maxf(0.0, 976.0 - (n * 316.0 + (n - 1) * 14.0)) / 2.0
+	var taps: Array = []
 	for i in n:
 		var it: Dictionary = slot.items[i]
 		var card := Control.new()
-		# Arabic reads right to left: the first style on the right (qa-121).
-		card.position = Kit.flow_rect(Rect2(52 + i * 330 * fit, 170 + 330 * (1.0 - fit) / 2.0, 316 * fit, 330 * fit)).position
+		# Arabic reads right to left: the first style on the right (qa-121);
+		# a drawer with fewer styles is centred (Candy Beach).
+		card.position = Kit.flow_rect(Rect2(left + i * 330 * fit, 170 + 330 * (1.0 - fit) / 2.0, 316 * fit, 330 * fit)).position
 		card.size = Vector2(316, 330)
 		card.scale = Vector2(fit, fit)
 		p.add_child(card)
@@ -861,8 +1189,8 @@ func _open_drawer(slot_id: String) -> void:
 		icons.append(icon)
 		# A long name wraps onto two lines rather than going below 22 (qa-121).
 		names.append(Kit.text_at(card, String(it.name), NAME_BOX, 36, Kit.BROWN))
-		var owned: bool = app.profile.house_owns(it.id)
-		var in_use: bool = current.get("item", "") == it.id
+		var owned: bool = app.profile.house_owns(it.id) or _is_default(slot, it.id)
+		var in_use: bool = current.get("item", "") == it.id or (current.is_empty() and not app.profile.house_stowed(room.id, slot_id) and _is_default(slot, it.id))
 		if in_use or owned:
 			# Both states use the original pill artwork and its measured slices.
 			var state := Kit.pill("使用中" if in_use else "已拥有", "pink" if in_use else "green", Vector2(220, 64))
@@ -899,13 +1227,14 @@ func _open_drawer(slot_id: String) -> void:
 			price_label.position.x = group_left + 52.0 + 8.0
 			price_label.size.x = text_width
 		var tap := Kit.hit_area(card, Rect2(Vector2.ZERO, card.size))
+		taps.append(tap)
 		tap.pressed.connect(func():
 			app.sound.play("tap")
 			for k in cards.size():
 				(cards[k] as Control).modulate = Color(1.15, 1.15, 1.15) if k == i else Color(0.92, 0.92, 0.92)
 			_show_preview(slot_id, it.id, color)
 			_set_pill(confirm, "使用" if owned else "购买", "" if owned else str(Prices.item(it)))
-			confirm.visible = current.get("item", "") != it.id and (owned or Prices.item(it) >= 0))
+			confirm.visible = not in_use and (owned or Prices.item(it) >= 0))
 	# One size for the drawer's names, the longest one's (as in the garden;
 	# qa-121 on 69: 24/36/36 side by side). A long name wraps onto two lines.
 	var least := 999
@@ -915,6 +1244,9 @@ func _open_drawer(slot_id: String) -> void:
 		Kit.set_card_name(names[k], NAME_BOX, least)
 		Kit.keep_picture_above(icons[k], names[k])
 	confirm.pressed.connect(func(): _buy(slot_id))
+	# A single piece not yet in place is shown straight away with its buy button.
+	if n == 1 and String(current.get("item", "")) != String(slot.items[0].id):
+		taps[0].pressed.emit()
 
 func _set_pill(b: TextureButton, text: String, price: String) -> void:
 	for c in b.get_children():
@@ -1033,7 +1365,11 @@ func _drop_in(slot_id: String) -> void:
 			if n:
 				n.modulate = Color(1.35, 1.35, 1.35)
 				n.create_tween().tween_property(n, "modulate", Color.WHITE, 0.6)
-		for at in [Vector2(200, 330), Vector2(430, 250), Vector2(660, 280), Vector2(880, 380)]:
+		var spots := [Vector2(200, 330), Vector2(430, 250), Vector2(660, 280), Vector2(880, 380)]
+		# Open air: the new ground sparkles on the sand, not in the sky.
+		if room.get("outdoor", false):
+			spots = [Vector2(260, 960), Vector2(540, 880), Vector2(820, 960), Vector2(540, 1180)]
+		for at in spots:
 			_sparkles(at)
 		return
 	for n in drawn.get(slot_id, []):
@@ -1087,20 +1423,34 @@ func _room_done() -> void:
 	if not app.profile.house_reward_ready(room):
 		return
 	_select("")
-	var base := _house_tex("room_base")
+	# What wipes away is the room as it stood empty: the house art, or an
+	# open-air place's ground (Candy Beach has no room_base).
+	var base: Texture2D = shell_base.texture if shell_base else _house_tex("room_base")
 	var clip := Control.new()
 	clip.clip_contents = true
 	clip.position = scene.position
 	clip.scale = scene.scale
 	clip.size = Vector2(1080, PANEL_Y)
+	if design_view:
+		# The empty design picture over the finished one, wiped away.
+		var rect := _exact_rect(_exact_canvas().position, _exact_canvas().size)
+		clip.position = rect.position
+		clip.size = rect.size
 	clip.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(clip)
 	# Over the room only; the header and the list stay on top.
 	move_child(clip, scene.get_index() + 1)
 	if base:
-		var wipe := _sprite(clip, "room_base", Vector2.ZERO)
-		if shell_base:
-			wipe.texture = shell_base.texture
+		var wipe := TextureRect.new()
+		wipe.texture = base
+		wipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if design_view and shell_base:
+			# The ground as shown: shell_base's place, in the clip's coordinates.
+			var k := float(_exact().scale)
+			wipe.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			wipe.position = shell_base.position - _exact_rect(_exact_canvas().position, Vector2.ZERO).position
+			wipe.size = shell_base.size
+		clip.add_child(wipe)
 	else:
 		var c := ColorRect.new()
 		c.color = Color("#FCE4EC")

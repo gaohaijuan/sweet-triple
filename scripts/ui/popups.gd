@@ -234,6 +234,18 @@ func privacy_tip() -> void:
 	_button(info, "知道了", "pink", func(): close(info), Vector2(560, 130))
 	Kit.finish_popup(info)
 
+## A new candy house opened (the second house, after level 100): its name,
+## then off to it; the unlock gift is paid as the house opens.
+func new_house(room_def: Dictionary) -> void:
+	var info := _make("新糖果屋开放了！", false)
+	info.body.add_child(Kit.text_block(tr("%s 已经开放，快去装修吧！") % tr(String(room_def.name)), 48))
+	_button(info, "去看看", "pink", func():
+		close(info)
+		var gift: Dictionary = app.profile.open_house_room(room_def)
+		app.save()
+		app.goto("house", {"room": String(room_def.id), "intro": true, "gift": gift}), Vector2(560, 130))
+	Kit.finish_popup(info)
+
 ## QA builds only: UMP's debug region, a simulated failed or offline request,
 ## a consent reset at the next start, and the consent log.
 func qa_ump() -> void:

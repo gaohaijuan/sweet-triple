@@ -68,6 +68,48 @@ static func band_shift(t: float) -> float:
 	return lerpf(up, down, t)
 
 ## A full-canvas container for one band; build the band's widgets into it.
+## Scene switching between the garden and Candy Beach (producer 2026-12-02,
+## docs/candy_house_design.md §11): one blinking, half-clear arrow at the
+## screen edge's middle (`side` -1 left, 1 right) and a dot per scene in the
+## bottom band at `dot_y`, the `at`-th one lit. Named RoomPrev / RoomNext and
+## RoomDot<i>.
+static func scene_switch(parent: Control, side: int, n: int, at: int, dot_y: float, go: Callable) -> void:
+	var mid := band(parent, 0.5)
+	var b := Button.new()
+	b.name = "RoomPrev" if side < 0 else "RoomNext"
+	b.text = "‹" if side < 0 else "›"
+	b.position = Vector2(18.0 if side < 0 else 1080.0 - 18.0 - 96.0, 912.0)
+	b.size = Vector2(96, 96)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 84)
+	b.add_theme_color_override("font_color", CREAM)
+	b.add_theme_color_override("font_outline_color", Color("#9C3219"))
+	b.add_theme_constant_override("outline_size", 10)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.94, 0.42, 0.62, 0.8)
+	sb.set_corner_radius_all(48)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.pressed.connect(go)
+	mid.add_child(b)
+	var tw := b.create_tween().set_loops()
+	tw.tween_property(b, "modulate:a", 0.45, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(b, "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
+	var low := band(parent, 1.0)
+	for i in n:
+		var d := Panel.new()
+		d.name = "RoomDot%d" % i
+		var dot := StyleBoxFlat.new()
+		dot.bg_color = Color("#F06A9E") if i == at else Color(1, 1, 1, 0.85)
+		dot.set_corner_radius_all(11)
+		dot.border_color = Color("#C2477A")
+		dot.set_border_width_all(2)
+		d.add_theme_stylebox_override("panel", dot)
+		d.size = Vector2(22, 22)
+		d.position = Vector2(540 - n * 18 + i * 36 + 2, dot_y)
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		low.add_child(d)
+
 static func band(parent: Control, t: float) -> Control:
 	var c := Control.new()
 	c.size = Vector2(1080, 1920)

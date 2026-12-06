@@ -10,6 +10,10 @@ uniform float depth = 56.0;   // outer picture rows used (clear of the wall)
 uniform float height_px;      // this rect's height
 uniform vec4 flat_color : source_color;
 uniform float above = 1.0;    // 1: this rect is above the picture
+// How far the rows soften into the average colour (0.45: still patterned;
+// 1: plain colour after `fade_len` x depth px, for skies and open water).
+uniform float fade_to = 0.45;
+uniform float fade_len = 3.0;
 
 void fragment() {
 	float d = (above > 0.5 ? (1.0 - UV.y) : UV.y) * height_px;   // px from the seam
@@ -18,5 +22,5 @@ void fragment() {
 	float t = mod(d, 2.0 * depth);
 	float row = edge_y - dir * (t < depth ? t : 2.0 * depth - t);
 	vec4 c = texture(art, vec2(UV.x, (row + 0.5) / art_size.y));
-	COLOR = vec4(mix(c.rgb, flat_color.rgb, 0.45 * smoothstep(0.0, 3.0 * depth, d)), 1.0);
+	COLOR = vec4(mix(c.rgb, flat_color.rgb, fade_to * smoothstep(0.0, fade_len * depth, d)), 1.0);
 }

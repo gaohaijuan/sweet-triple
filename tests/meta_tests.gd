@@ -400,6 +400,11 @@ func _early_rewards_and_purchase_compatibility() -> void:
 	for room in house.rooms:
 		for slot in room.slots:
 			for item in slot.items:
+				# The +30% economy update applies to the first house; later
+				# places (Candy Beach) are priced new and only need to sell at
+				# their price.
+				if room.id != "living":
+					continue
 				if not previous_house_prices.has(item.id):
 					# New since the +30% repricing: the mint bow curtain takes the
 					# retired gingham curtain's tier (160, 2026-12-02).
@@ -459,7 +464,11 @@ func _early_rewards_and_purchase_compatibility() -> void:
 	for level in legacy.data.stars:
 		preserved = preserved and int(resumed.data.stars.get(level, 0)) == int(legacy.data.stars[level])
 	check(preserved, "economic update preserves old balance, inventory and progress")
-	check(resumed.data.house == legacy.data.house, "economic update preserves owned furniture, placement and colour")
+	var kept_house := true
+	for k in legacy.data.house:
+		kept_house = kept_house and resumed.data.house.get(k) == legacy.data.house[k]
+	check(kept_house, "economic update preserves owned furniture, placement and colour")
+	check(resumed.data.house.seen == [] and resumed.data.house.current == "", "an old save gets no seen houses and no current house (1.2.3)")
 	var sofa: Dictionary = house.rooms[0].slots[3]
 	check(resumed.house_place("living", "sofa", sofa.items[0]) and resumed.data.coins == 87654, "old owned sofa remains free after price increase")
 	check(resumed.house_place("living", "sofa", sofa.items[1]) and resumed.data.coins == 87654 - 780, "previously unowned sofa uses new purchase price")

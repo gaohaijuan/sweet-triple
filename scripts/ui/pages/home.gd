@@ -59,7 +59,7 @@ func setup(owner_app, _args: Dictionary) -> void:
 		["home_icon_shop", "商店", "店", Rect2(34, 1516, 248, 243), func(): app.goto("shop")],
 		["home_icon_checkin", "签到", "签", Rect2(296, 1516, 244, 243), func(): app.popups.checkin()],
 		["home_icon_map", "选关", "图", Rect2(557, 1516, 245, 243), func(): app.goto("map")],
-		["home_icon_house", "糖果屋", "屋", Rect2(808, 1516, 244, 243), func(): app.goto("yard")],
+		["home_icon_house", "糖果屋", "屋", Rect2(808, 1516, 244, 243), _open_house],
 	]
 	var tabs: Array[Label] = []
 	for e in entries:
@@ -135,6 +135,12 @@ func setup(owner_app, _args: Dictionary) -> void:
 	app.wallet_changed.connect(_refresh)
 	if app.age_question_due():
 		app.ask_age.call_deferred()
+	else:
+		var fresh: Dictionary = app.profile.house_new_room(app.house_rooms())
+		if not fresh.is_empty():
+			get_tree().create_timer(0.7).timeout.connect(func():
+				if is_inside_tree() and app.popups.open.is_empty():
+					app.popups.new_house(fresh))
 	fit_android_bands()
 	_refresh()
 
@@ -152,3 +158,12 @@ func _refresh() -> void:
 	chest_fill.visible = k > 0.0
 	chest_fill.size.x = lerpf(60.0, 180.0, k)
 	checkin_dot.visible = app.profile.checkin_today(app.now()) >= 0
+
+## "Candy House" opens the last place looked at: the garden, or Candy Beach
+## (docs/candy_house_design.md §11).
+func _open_house() -> void:
+	var r: Dictionary = app.profile.house_current(app.house_data().rooms)
+	if bool(r.get("outdoor", false)):
+		app.goto("house", {"room": String(r.id)})
+	else:
+		app.goto("yard")

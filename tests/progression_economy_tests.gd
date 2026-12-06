@@ -108,6 +108,17 @@ func _booster_total(p: Profile) -> int:
 		total += p.booster_count(kind)
 	return total
 
+## 1.2.3 adds house.seen / house.current (empty for an old save); drop them
+## when they hold those defaults so older saves still compare field by field.
+func _without_new_house_fields(d: Dictionary) -> Dictionary:
+	var out := d.duplicate(true)
+	if out.has("house") and out.house is Dictionary:
+		if out.house.get("seen", null) == []:
+			out.house.erase("seen")
+		if out.house.get("current", null) == "":
+			out.house.erase("current")
+	return out
+
 func _same_saved_values(first: Dictionary, second: Dictionary) -> bool:
 	# JSON restores numeric Variants as floats. Compare the persisted values
 	# after the same JSON conversion, while testing integer claim IDs separately.
@@ -174,11 +185,11 @@ func _legacy_save() -> void:
 		return
 	var resumed := Profile.new(economy, old.path)
 	resumed.load_or_create(1_800_000_010)
-	check(_same_saved_values(resumed.data, old.data), "loading a 0.4.2 save preserves every saved field without retroactive coins")
+	check(_same_saved_values(_without_new_house_fields(resumed.data), old.data), "loading a 0.4.2 save preserves every saved field without retroactive coins")
 	check(resumed.claim_perfect_chest(1, "normal", []).is_empty() and resumed.claim_chapter_chest(10).is_empty() and resumed.data.coins == 777, "old claimed chests cannot be reclaimed after tier upgrade")
 	var coins: int = resumed.record_win(37, 2, shell.difficulty(36))
 	check(coins == 190 and resumed.data.coins == 967 and resumed.data.unlocked == 38, "old save continues at level thirty-seven using its new reward")
-	check(int(resumed.data.stars["1"]) == 3 and int(resumed.data.stars["36"]) == 1 and resumed.data.boosters == old.data.boosters and resumed.data.house == old.data.house, "continuing keeps past stars, inventory and furniture")
+	check(int(resumed.data.stars["1"]) == 3 and int(resumed.data.stars["36"]) == 1 and resumed.data.boosters == old.data.boosters and _without_new_house_fields(resumed.data).house == old.data.house, "continuing keeps past stars, inventory and furniture")
 	resumed.save()
 	var reopened := Profile.new(economy, old.path)
 	reopened.load_or_create(1_800_000_020)
