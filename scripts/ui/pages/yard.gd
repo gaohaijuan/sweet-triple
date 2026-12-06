@@ -86,12 +86,21 @@ func setup(owner_app, _args: Dictionary) -> void:
 	# before it opens, not even a locked one.
 	for r in app.profile.house_rooms_open(rooms):
 		if bool(r.get("outdoor", false)):
-			var beach_id := String(r.id)
-			Kit.scene_switch(self, 1, 2, 0, 1890.0, func():
-				app.profile.set_house_current(beach_id)
-				app.save()
-				app.goto("house", {"room": beach_id}))
+			var beach: Dictionary = r
+			Kit.scene_switch(self, 1, 2, 0, 1890.0, func(): _go_beach(beach))
 			break
+
+## To Candy Beach. The first visit is its opening, whichever way the player
+## comes (#30: an arrow tapped before the home page's "Go" popup skipped the
+## unlock gift): the same one-time gift, intro and "seen" as that popup.
+func _go_beach(beach: Dictionary) -> void:
+	var gift: Dictionary = app.profile.open_house_room(beach)
+	app.profile.set_house_current(String(beach.id))
+	app.save()
+	if gift.is_empty():
+		app.goto("house", {"room": String(beach.id)})
+	else:
+		app.goto("house", {"room": String(beach.id), "intro": true, "gift": gift})
 
 # ---------------------------------------------------------------- drawing
 
