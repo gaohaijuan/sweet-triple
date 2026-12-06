@@ -8,7 +8,7 @@ labels: art
 - [ ] 
 
 ## 规格
-<!-- 尺寸、透明底、参考图；出图一律 Codex image_gen（gpt-6.2-astra high），不许代码画图 -->
+<!-- 尺寸、透明底、参考图；出图一律 Codex image_gen（gpt-6.2-sol high），不许代码画图 -->
 
 ## 验收
 - [ ] 规格检查通过
