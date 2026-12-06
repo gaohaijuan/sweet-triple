@@ -109,7 +109,7 @@ func _seaside_data() -> Dictionary:
 	var sea: Dictionary = {}
 	for r in house.rooms:
 		if r.id == "beach": sea = r
-	check(not sea.is_empty() and int(sea.get("unlock_level", 0)) == 101, "Candy Beach is in the data and opens at 101")
+	check(not sea.is_empty() and int(sea.get("unlock_level", 0)) == 31, "Candy Beach is in the data and opens with the win on level 30 (producer 2026-12-06)")
 	# Ownership is kept by item id, so no two houses may share one.
 	var seen_ids := {}
 	var dup: Array = []

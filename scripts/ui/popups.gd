@@ -234,7 +234,7 @@ func privacy_tip() -> void:
 	_button(info, "知道了", "pink", func(): close(info), Vector2(560, 130))
 	Kit.finish_popup(info)
 
-## A new candy house opened (the second house, after level 100): its name,
+## A new candy house opened (Candy Beach, after level 30): its name,
 ## then off to it; the unlock gift is paid as the house opens.
 func new_house(room_def: Dictionary) -> void:
 	var info := _make("新糖果屋开放了！", false)

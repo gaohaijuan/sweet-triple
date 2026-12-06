@@ -1032,7 +1032,7 @@ func house_reward_ready(room_def: Dictionary) -> bool:
 
 ## Rooms the player may decorate, in data order. A room opens when the next
 ## level to play reaches its unlock_level (the first room: level 1; the
-## second house: 101, so it opens with the win on level 100). Whether the
+## second house, Candy Beach: 31, so it opens with the win on level 30, producer 2026-12-06). Whether the
 ## earlier rooms are finished does not matter (producer, 2026-12-01).
 func house_rooms_open(rooms: Array) -> Array:
 	var out: Array = []

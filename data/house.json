@@ -1253,7 +1253,7 @@
   {
    "id": "beach",
    "name": "糖果海滩",
-   "unlock_level": 101,
+   "unlock_level": 31,
    "art": "beach/",
    "sky": "#58B9FB",
    "default_shell": "beach_sand_1",
